@@ -48,18 +48,6 @@ Field selection rationale per module:
                 (FK → building.BuildingIDPK), LocalityID
                 (FK → location.LocalityIDPK), plus parent Floor/Building/
                 Locality codes/names, plus SpotTypeName (exclusive to this module)
-
-    Note (2026-09 correction): an earlier version of this file assumed
-    location/building/floor/spot had no numeric ID/PK field and no
-    ID-based FK to their own parent. That was wrong — it was based on an
-    incomplete metadata configuration, not the real database schema. The
-    actual public.location/building/floor/spot tables (verified against
-    their real DDL) do have IDPK primary keys and ID-based FKs
-    (LocalityID, BuildingID, FloorID) alongside the denormalized parent
-    Code/Name fields. NoOfFloors, NoOfSpots, and BuildingArea also
-    genuinely exist on building — they were missing only because the
-    metadata configuration used before this correction was incomplete,
-    not because the real schema lacks them.
 """
 
 # =============================================================================
