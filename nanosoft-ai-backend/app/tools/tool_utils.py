@@ -1,9 +1,40 @@
 """
 Shared date-resolution helpers for the facility management module functions.
 """
+import inspect
 import logging
 import re
 from datetime import date, datetime, timedelta
+
+# Control params every module function handles explicitly (not schema filters).
+_CONTROL_PARAMS = (
+    "user_name", "user_id", "keyword", "date_from", "date_to",
+    "limit", "offset", "is_aggregate", "group_by_columns", "aggregate_function",
+)
+
+
+def signature_from_model(model_cls, *, control_params=_CONTROL_PARAMS):
+    """Return an inspect.Signature exposing every field of a Pydantic model as a
+    keyword parameter (default None).
+
+    ``langchain_service._run_module`` introspects each tool function's signature
+    to decide which mapped filter keys to keep and which to drop as "unmapped".
+    A thin wrapper that collects filters via ``**filters`` would have *every*
+    real filter dropped, because ``**filters`` is invisible to
+    ``inspect.signature(...).parameters``. Assigning the returned Signature to
+    ``fn.__signature__`` makes every schema field a recognised parameter, so the
+    filters the model produced actually reach the stored procedure instead of
+    being silently discarded.
+    """
+    names = list(control_params)
+    for field_name in getattr(model_cls, "model_fields", {}):
+        if field_name not in names:
+            names.append(field_name)
+    params = [
+        inspect.Parameter(name, inspect.Parameter.POSITIONAL_OR_KEYWORD, default=None)
+        for name in names
+    ]
+    return inspect.Signature(params)
 
 logger = logging.getLogger("facility_tools")
 logger.setLevel(logging.INFO)

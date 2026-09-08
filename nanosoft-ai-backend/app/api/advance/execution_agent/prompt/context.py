@@ -119,4 +119,34 @@ is essential for interpreting data correctly across multiple modules.
   thing it landed on — carrying only the broader result forward into the next
   step, while dropping the signal that produced it, answers a broader question
   than the one actually being narrowed down to.
+
+── COMPOSITE ANALYTICAL RELATIONSHIPS ──────────────────────────────────────
+
+  Some questions ask for a derived answer — duration, frequency, compliance
+  against a deadline, lifecycle, performance, trend, or risk — rather than
+  a single stored field. This is not a different kind of planning problem:
+  identify exactly what underlying information the answer depends on
+  (which fields, on which module or modules — per MODULE_FIELDS, never
+  assumed), then choose whichever tool's own computation, per the Tool API
+  Reference, actually produces it. Nothing here names a specific field or
+  tool; both are schema- and catalog-dependent, not fixed in this file.
+
+  When the answer genuinely depends on more than one module — because no
+  single module carries every piece it needs — combine only the modules
+  that actually contribute a relevant signal, not every module that could
+  conceivably relate to the topic. This is the same reasoning that governs
+  any other multi-module question; a derived or composite-sounding
+  question does not change it.
+
+── GAP AND ABSENCE QUERIES ─────────────────────────────────────────────────
+
+  A question asking which entities have NO matching records cannot be answered
+  from the matching/child-side data alone — that data can only show what exists,
+  never what is absent from it. Answering this requires the complete reference
+  set of entities on one side, then identifying which entities never appear in
+  the relevant records on the other side.
+  This applies to parent-child and other entity-to-record absence questions,
+  such as buildings with no maintenance, assets never linked to a complaint,
+  or employees with no work assigned. The reference set must always come from
+  the complete entity list on the side being checked for absence.
 """

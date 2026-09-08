@@ -33,10 +33,33 @@ Field selection rationale per module:
                 location spine, division/discipline
     contracts → ContractCode (PK), ContractName (used as FK in all work modules)
     employees → EmployeeCode (PK), EmployeeFullName, DesignationName
-    location  → LocalityCode (PK), LocalityName
-    building  → BuildingCode (PK), BuildingName, plus parent Location codes/names
-    floor     → FloorCode (PK), FloorName, plus parent Building/Location codes/names
-    spot      → SpotCode (PK), SpotName, plus parent Floor/Building/Location codes/names
+    location  → LocalityIDPK (PK), LocalityCode, LocalityName,
+                plus CityName and LocalityGroupName (regional context)
+    building  → BuildingIDPK (PK), BuildingCode, BuildingName,
+                LocalityID (FK → location.LocalityIDPK) plus parent Locality
+                code/name, plus AssBuildingTypeName, NoOfFloors, NoOfSpots
+                (attributes exclusive to this module)
+    floor     → FloorIDPK (PK), FloorCode, FloorName,
+                BuildingID (FK → building.BuildingIDPK), LocalityID
+                (FK → location.LocalityIDPK), plus parent Building/Locality
+                codes/names
+    spot      → SpotIDPK (PK), SpotCode, SpotName,
+                FloorID (FK → floor.FloorIDPK), BuildingID
+                (FK → building.BuildingIDPK), LocalityID
+                (FK → location.LocalityIDPK), plus parent Floor/Building/
+                Locality codes/names, plus SpotTypeName (exclusive to this module)
+
+    Note (2026-09 correction): an earlier version of this file assumed
+    location/building/floor/spot had no numeric ID/PK field and no
+    ID-based FK to their own parent. That was wrong — it was based on an
+    incomplete metadata configuration, not the real database schema. The
+    actual public.location/building/floor/spot tables (verified against
+    their real DDL) do have IDPK primary keys and ID-based FKs
+    (LocalityID, BuildingID, FloorID) alongside the denormalized parent
+    Code/Name fields. NoOfFloors, NoOfSpots, and BuildingArea also
+    genuinely exist on building — they were missing only because the
+    metadata configuration used before this correction was incomplete,
+    not because the real schema lacks them.
 """
 
 # =============================================================================
@@ -139,42 +162,54 @@ MANDATORY_FIELDS: dict[str, list[str]] = {
     ],
 
     # Locality Register (Parent Node)
-    # PK + Name
     "location": [
-        "LocalityCode",
-        "LocalityName",
+        "LocalityIDPK",       # PK — unique locality identifier
+        "LocalityCode",       # short code (e.g. DXB, DM, RUW)
+        "LocalityName",       # human-readable name (e.g. Dubai, Doha, Ruwi)
+        "CityName",           # city this locality belongs to
+        "LocalityGroupName",  # group/region context
     ],
 
     # Building Register (Parent Node)
-    # PK + Name + Parent Spine
     "building": [
-        "BuildingCode",
-        "BuildingName",
-        "LocalityCode",
-        "LocalityName",
+        "BuildingIDPK",        # PK — unique building identifier
+        "BuildingCode",        # short code (e.g. B1-SB)
+        "BuildingName",        # human-readable name (e.g. Building 1 SB)
+        "LocalityID",          # FK → location.LocalityIDPK (actual join key)
+        "LocalityCode",        # parent locality code (for context)
+        "LocalityName",        # parent locality name (for context)
+        "AssBuildingTypeName", # classification/type — exclusive to this module
+        "NoOfFloors",          # key metric — how many floors this building has
+        "NoOfSpots",           # key metric — how many spots this building has
     ],
 
     # Floor Register (Parent Node)
-    # PK + Name + Parent Spine
     "floor": [
-        "FloorCode",
-        "FloorName",
-        "BuildingCode",
-        "BuildingName",
-        "LocalityCode",
-        "LocalityName",
+        "FloorIDPK",          # PK — unique floor identifier
+        "FloorCode",          # short code (e.g. GF, RF)
+        "FloorName",          # human-readable name (e.g. Ground Floor, Rooftop)
+        "BuildingID",         # FK → building.BuildingIDPK (actual join key)
+        "BuildingCode",       # parent building code (for context)
+        "BuildingName",       # parent building name (for context)
+        "LocalityID",         # FK → location.LocalityIDPK (actual join key)
+        "LocalityCode",       # parent locality code (for context)
+        "LocalityName",       # parent locality name (for context)
     ],
 
     # Spot Register (Parent Node)
-    # PK + Name + Parent Spine
     "spot": [
-        "SpotCode",
-        "SpotName",
-        "FloorCode",
-        "FloorName",
-        "BuildingCode",
-        "BuildingName",
-        "LocalityCode",
-        "LocalityName",
+        "SpotIDPK",           # PK — unique spot identifier
+        "SpotCode",           # short code (e.g. GF-TOM)
+        "SpotName",           # human-readable name (e.g. Tomorrow, Office)
+        "FloorID",            # FK → floor.FloorIDPK (actual join key)
+        "FloorCode",          # parent floor code (for context)
+        "FloorName",          # parent floor name (for context)
+        "BuildingID",         # FK → building.BuildingIDPK (actual join key)
+        "BuildingCode",       # parent building code (for context)
+        "BuildingName",       # parent building name (for context)
+        "LocalityID",         # FK → location.LocalityIDPK (actual join key)
+        "LocalityCode",       # parent locality code (for context)
+        "LocalityName",       # parent locality name (for context)
+        "SpotTypeName",       # type of spot (e.g. Medical Area, Office, Parking)
     ],
 }

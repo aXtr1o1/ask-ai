@@ -1,24 +1,30 @@
 """
 Analysis Metadata — location module
 
-Location Register.
+Locality Register.
 Records represent geographic localities and regional configurations
 registered in the facility management system.
 
-Field names verified against actual SP response data.
+Field names verified against the actual public.location table DDL and a
+real sample record (2026-09).
 """
 
 LOCATION_SCHEMA: dict[str, str] = {
 
     # --- Identifiers ---
+    "LocalityIDPK": (
+        "Internal primary key for the locality record. "
+        "Example: '50'"
+    ),
+
     "LocalityCode": (
         "Unique code assigned to the locality for system reference. "
-        "Example: 'LOC-01','DXB-02'"
+        "Example: 'LOC-01','DXB-02','SEC20'"
     ),
 
     "LocalityName": (
         "Full geographic name of the locality. "
-        "Example: 'Ajman','Bur Dubai'"
+        "Example: 'Ajman','Bur Dubai','Sector 20'"
     ),
 
     "LocAddress1": (
@@ -31,24 +37,61 @@ LOCATION_SCHEMA: dict[str, str] = {
         "Example: 'Near Metro Station'"
     ),
 
-    "CityCode": (
-        "System code representing the city. "
-        "Example: 'CTY-01'"
+    "LocAddress3": (
+        "Additional address line for the locality. Often blank."
     ),
 
-    "CityName": (
-        "Name of the city where the locality resides. "
-        "Example: 'Dubai','Abu Dhabi'"
+    # --- Geography ---
+    "LocalityLatitude": (
+        "GPS latitude coordinate of the locality. Often blank."
+    ),
+
+    "LocalityLongitude": (
+        "GPS longitude coordinate of the locality. Often blank."
+    ),
+
+    "FieldRadius": (
+        "Geofence radius (in meters) used for field-location validation around this locality. "
+        "Often 0 or blank."
+    ),
+
+    # --- Grouping / Classification ---
+    "LocalityGroupID": (
+        "Internal reference ID to the locality group this locality belongs to. "
+        "Example: '7'"
     ),
 
     "LocalityGroupCode": (
         "Code representing the broader group or region this locality belongs to. "
-        "Example: 'GRP-NORTH'"
+        "Example: 'GRP-NORTH','GRM'"
     ),
 
     "LocalityGroupName": (
         "Name of the geographic group or region. "
-        "Example: 'Northern Emirates'"
+        "Example: 'Northern Emirates','Gurugram'"
+    ),
+
+    "CityID": (
+        "Internal reference ID to the city this locality belongs to. "
+        "Example: '9'"
+    ),
+
+    "CityCode": (
+        "System code representing the city. "
+        "Example: 'CTY-01','GRM'"
+    ),
+
+    "CityName": (
+        "Name of the city where the locality resides. "
+        "Example: 'Dubai','Abu Dhabi','Gurugram'"
+    ),
+
+    "AdminLocalityTypeID": (
+        "Internal reference ID to the administrative classification of the locality."
+    ),
+
+    "AdminLocalityTypeCode": (
+        "Code for the administrative classification of the locality."
     ),
 
     "AdminLocalityTypeName": (
@@ -87,9 +130,23 @@ LOCATION_SCHEMA: dict[str, str] = {
         "Example: 'true','false'"
     ),
 
+    "DeleStat": (
+        "Deletion status flag indicating whether the record has been marked as deleted. "
+        "Example: 'true','false'"
+    ),
+
     # --- Auditing ---
+    "CreatedUserID": (
+        "Identifier of the user who created the locality record. "
+        "Example: '1'"
+    ),
+
     "CreatedTtm": (
         "Timestamp indicating when the locality record was created in the system. "
-        "Example: '2023-01-15 10:30:00'"
+        "Example: '2023-01-15 10:30:00','04-08-2026'"
+    ),
+
+    "UpdatedTtm": (
+        "Timestamp indicating when the locality record was last updated. Null if never updated."
     ),
 }

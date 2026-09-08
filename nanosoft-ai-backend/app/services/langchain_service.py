@@ -338,8 +338,7 @@ class LangChainService(LangChainToolPathsMixin, LangChainResponseBuilderMixin):
             logger.info("📶 Level check | level=%s | summary='%s'", level, query_summary[:80])
             if level != 1:
                 redirect = (
-                    "This question needs deeper analysis than Normal ASK-AI can provide. "
-                    "Please switch to Advanced ASK-AI for this request."
+                    "I can help with finding and presenting information from your data, such as filtering records, counting, grouping. For analysis, comparisons, or deeper insights, please switch to Advanced ASK-AI."
                 )
                 conversation_memory.add_turn(
                     session_id, current_user_query, query_summary, intent="db_query", modules=modules,

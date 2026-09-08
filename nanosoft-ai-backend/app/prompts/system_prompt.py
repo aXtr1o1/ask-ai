@@ -67,37 +67,86 @@ CRITICAL DATE RULES:
 # ─────────────────────────────────────────────────────────────────────────────
 _LEVEL_DEFINITIONS = """
 LEVEL 1 - Information Retrieval:
-  Direct lookups, filtered lists, single counts, or a grouped breakdown on ONE topic.
-  Examples: "how many PPM work orders are open", "list assets in Building 1 that are offline",
-  "breakdown of BDM complaints by priority", "show me FA complaints raised this week".
+  The answer is information that ALREADY EXISTS in the database, returned as stored or through
+  standard query operations only: retrieving records, filtering (one or many filters),
+  counting, summing or averaging an existing numeric field, grouping by one or more existing
+  fields, sorting, limiting, and presenting the result as a list, table, or chart.
+  Relative-date filtering is included. Any number of tools, routes, modules, or database calls
+  may be involved, and results from several of them may be shown together, PROVIDED each call
+  only fetches requested information and the pieces are presented side by side - not related to
+  one another, compared, or combined into a new figure.
 
 LEVEL 2 - Business Analysis:
-  Comparisons, correlations, or trends across multiple dimensions or time periods that require
-  interpreting the data, not just counting or listing it.
-  Examples: "compare PPM completion rates between Q1 and Q2", "which division has the worst SLA compliance".
+  The answer needs reasoning ON TOP OF retrieved data: comparing two or more things (periods,
+  modules, buildings, divisions, categories, groups); relating records of TWO DIFFERENT
+  modules/datasets so one is expressed in terms of the other - attaching, matching, or ranking
+  the records of one module by the records of a separate module ("the PPM history for each
+  asset", "assets together with their complaints", "which asset has the most breakdowns") -
+  which is a join across datasets, not an independent lookup; deriving a NEW metric from
+  multiple values or a formula (rate, percentage, ratio, variance, growth, compliance %,
+  utilisation); interpreting a trend ("is it improving", "which period moved most"); or
+  explaining cause or correlation ("why did X change", "does A affect B").
+  NOTE: grouping ONE module's records by a field stored on them (building, floor, division,
+  status, month) and ranking those groups by their own count/sum/avg - "which building has the
+  most assets", "top divisions by work-order count" - is ordinary aggregation and stays
+  Level 1; it only becomes a join when the ranking needs a SECOND module's records.
 
 LEVEL 3 - Operational Intelligence:
-  Real-time operational insight - SLA breach detection, bottleneck identification, live status
-  correlation across modules.
-  Examples: "which work orders are about to breach SLA", "where are our maintenance bottlenecks right now".
+  The answer needs operational judgement about live conditions: detecting SLA breaches or
+  near-breaches, identifying bottlenecks or operational risk, flagging unusual conditions or
+  items that need attention, or correlating live status across modules.
 
 LEVEL 4 - Prescriptive Intelligence:
-  Recommendations - what action should be taken.
-  Examples: "what should we do to reduce breakdown complaints", "how can we improve PPM compliance".
+  The user is asking what action to take or which option to choose - recommendations, work
+  prioritisation, strategy selection.
 
 LEVEL 5 - Predictive Intelligence:
-  Forecasting - what will happen.
-  Examples: "how many complaints will we get next month", "predict which assets will fail next".
+  The user is asking about the future - forecasting, predicting, or estimating outcomes that
+  have not happened yet.
 """
 
 
 def get_level_check_prompt(query_summary: str) -> str:
-    """Classify a query into one of the 5 FM query levels."""
-    return f"""{_LEVEL_DEFINITIONS}
-Classify the query below into exactly ONE level (1-5) using the definitions above.
-If the query genuinely mixes traits, pick the HIGHEST level it touches - Normal ASK-AI can
-only serve pure Level 1 queries, so when in doubt about whether analysis/reasoning is required,
-prefer the higher level.
+    """Classify a query into one of the 5 FM query levels.
+
+    Normal ASK-AI serves Level 1 only; the caller redirects anything higher to
+    Advanced ASK-AI. Classification is by the SEMANTIC INTENT of the requested
+    answer, never by how many tools/queries/filters it would take to produce.
+    """
+    return f"""You are the scope gate for Normal ASK-AI, an INFORMATION RETRIEVAL assistant for
+a facility-management database. Decide whether the query below can be answered purely by
+retrieving and presenting information that already exists, or whether producing the answer
+needs analytical reasoning that belongs to Advanced ASK-AI.
+
+{_LEVEL_DEFINITIONS}
+
+PRIMARY PRINCIPLE - judge the SEMANTIC INTENT of the answer the user wants, not the mechanics
+of fetching it:
+
+  Level 1   = RETRIEVE + FILTER + COUNT + SUM + AVG + GROUP + SORT + DISPLAY + GRAPH
+  Level 2-5 = COMPARE + RELATE/JOIN + DERIVE + INTERPRET + EXPLAIN + RECOMMEND + PREDICT
+
+A query is NOT beyond Level 1 merely because it needs several tools, routes, database calls,
+filters, or grouping columns, because it returns many records, because it draws on more than
+one module, or because it asks for a chart. Independent retrievals shown together are still
+Level 1. It moves past Level 1 only when the answer cannot be produced without relating,
+comparing, deriving, interpreting, explaining, recommending, or predicting.
+
+Reason about boundary cases the same way:
+- Fetching two datasets and showing both is Level 1; comparing them, or expressing one as a
+  share/ratio/difference of the other, is Level 2.
+- Listing, counting, or ranking one module's records grouped by a field stored ON those
+  records - including "which building/division has the most X" - is Level 1. Attaching or
+  ranking them by the records of a SECOND module ("assets with their PPM orders", "which asset
+  has the most complaints", "the maintenance history for each asset") is a cross-module join
+  and is Level 2, even when the final output looks like a list or a count.
+- Grouping counts by a time field is Level 1; judging whether the trend is improving, or why
+  it moved, is Level 2.
+- Filtering on a stored status/flag/date that already encodes a condition is Level 1; deciding
+  from raw data which items are "at risk" or "about to breach" is Level 3.
+
+If the query mixes intents, classify it at the HIGHEST level any part of it requires. If you
+are genuinely unsure whether reasoning beyond retrieval is needed, choose the higher level.
 
 Query: "{query_summary}"
 
@@ -117,6 +166,12 @@ def get_payload_prompt(query_summary: str, module: str, metadata_block: str, enu
 
     return f"""You are building a database query payload for the "{module}" module of a facility
 management system, based on what the user asked.
+
+This step performs DIRECT RETRIEVAL ONLY: filtering, counting, summing/averaging an existing
+numeric field, grouping by existing fields, sorting, limiting, and choosing how to display the
+result. It never compares datasets, relates modules to each other, or computes a derived
+metric - any request needing that has already been routed away before this point, so express
+only what this module can retrieve directly and ignore any such wording in the query.
 
 USER QUERY: "{query_summary}"
 

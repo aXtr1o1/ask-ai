@@ -492,116 +492,223 @@ FIELD_TYPE_MAP: dict[str, dict[str, str]] = {
     # =========================================================================
     # LOCATION  —  Locality Register
     # Tracks broad geographic zones and regions.
-    # DB table: locality_master
+    # DB table: public.location
+    # Total fields: 28
     # =========================================================================
     "location": {
         # ── Identifiers ───────────────────────────────────────────────────
-        "LocalityCode":          "text",
-        "LocalityName":          "text",
-        
+        "LocalityIDPK":            "int",
+        "LocalityCode":            "text",
+        "LocalityName":            "text",
+
         # ── Geography / Details ──────────────────────────────────────────
-        "LocAddress1":           "text",
-        "LocAddress2":           "text",
-        "CityCode":              "text",
-        "CityName":              "text",
-        "LocalityGroupCode":     "text",
-        "LocalityGroupName":     "text",
-        "AdminLocalityTypeName": "text",
-        "Remarks":               "text",
-        
+        "LocAddress1":             "text",
+        "LocAddress2":             "text",
+        "LocAddress3":             "text",
+        "LocalityLatitude":        "numeric_str",
+        "LocalityLongitude":       "numeric_str",
+        "FieldRadius":             "numeric_str",
+
+        # ── Grouping / Classification ────────────────────────────────────
+        "LocalityGroupID":         "int",
+        "LocalityGroupCode":       "text",
+        "LocalityGroupName":       "text",
+        "CityID":                  "int",
+        "CityCode":                "text",
+        "CityName":                "text",
+        "AdminLocalityTypeID":     "int",
+        "AdminLocalityTypeCode":   "text",
+        "AdminLocalityTypeName":   "text",
+        "Remarks":                 "text",
+
         # ── Flags (boolean) ──────────────────────────────────────────────
-        "IsActive":              "bool",
-        "IsDraft":               "bool",
-        "IsPortalDisplay":       "bool",
-        "IsNonContract":         "bool",
-        "IsDefault":             "bool",
-        
-        # ── Dates ────────────────────────────────────────────────────────
-        "CreatedTtm":            "datetime",
+        "IsActive":                "bool",
+        "IsDraft":                 "bool",
+        "IsPortalDisplay":         "bool",
+        "IsNonContract":           "bool",
+        "IsDefault":               "bool",
+        "DeleStat":                "bool",
+
+        # ── Auditing ─────────────────────────────────────────────────────
+        "CreatedUserID":           "int",
+        "CreatedTtm":              "datetime",
+        "UpdatedTtm":              "datetime",
     },
 
     # =========================================================================
     # BUILDING  —  Building Register
     # Tracks buildings associated with a specific locality.
-    # DB table: building_master
+    # DB table: public.building
+    # Total fields: 47
     # =========================================================================
     "building": {
         # ── Identifiers ───────────────────────────────────────────────────
-        "BuildingCode":        "text",
-        "BuildingName":        "text",
-        "LocalityCode":        "text",
-        "LocalityName":        "text",
-        
-        # ── Descriptive ───────────────────────────────────────────────────
-        "AssBuildingTypeName": "text",
-        "Remarks":             "text",
-        
+        "BuildingIDPK":          "int",
+        "BuildingCode":          "text",
+        "BuildingName":          "text",
+        "BuildingNo":            "text",
+
+        # ── Geography ────────────────────────────────────────────────────
+        "BuildingLatitude":      "numeric_str",
+        "BulidingLongitude":     "numeric_str",  # source-system typo, preserved intentionally
+        "FieldRadius":           "numeric_str",
+
+        # ── Registration / Compliance ────────────────────────────────────
+        "PermitNo":              "text",
+        "MakaniNo":              "text",
+        "BuiPlotNo":             "text",
+
+        # ── Area / Capacity Metrics (numeric, stored as text in DB) ──────
+        "BUPArea":               "numeric_str",
+        "LeaseableArea":         "numeric_str",
+        "BuildingArea":          "numeric_str",
+        "NoOfFloors":            "numeric_str",
+        "NoOfSpots":             "numeric_str",
+        "NoOfUnits":             "numeric_str",
+        "NoOfParkings":          "numeric_str",
+
+        # ── Classification ───────────────────────────────────────────────
+        "AssBuildingTypeID":     "int",
+        "AssBuildingTypeCode":   "text",
+        "AssBuildingTypeName":   "text",
+
+        # ── Parent Locality ──────────────────────────────────────────────
+        "LocalityID":            "int",
+        "LocalityCode":          "text",
+        "LocalityName":          "text",
+
+        # ── Ledger ────────────────────────────────────────────────────────
+        "FinLedgerID":           "int",
+        "LedgerCode":            "text",
+        "LedgerName":            "text",
+
+        # ── Assigned Employee (primary / secondary contact) ─────────────
+        "EmployeeID":            "int",
+        "EmployeeCode":          "text",
+        "FirstName":             "text",
+        "LastName":              "text",
+        "EmpContactNo1":         "text",
+        "EmpEmailOfficial":      "text",
+        "EmployeeID1":           "int",
+        "EmployeeCode1":         "text",
+        "FirstName1":            "text",
+        "LastName1":             "text",
+        "EmpContactNo11":        "text",
+        "EmpEmailOfficial1":     "text",
+
+        "Remarks":               "text",
+
         # ── Flags (boolean) ──────────────────────────────────────────────
-        "IsActive":            "bool",
-        "IsDraft":             "bool",
-        "IsNonContract":       "bool",
-        "IsDefault":           "bool",
-        
-        # ── Dates ────────────────────────────────────────────────────────
-        "CreatedTtm":          "datetime",
+        "IsActive":              "bool",
+        "IsDraft":               "bool",
+        "IsNonContract":         "bool",
+        "IsDefault":             "bool",
+        "DeleStat":              "bool",
+
+        # ── Auditing ─────────────────────────────────────────────────────
+        "CreatedUserID":         "int",
+        "CreatedTtm":            "datetime",
+        "UpdatedTtm":            "datetime",
     },
 
     # =========================================================================
     # FLOOR  —  Floor Register
     # Tracks floors within buildings.
-    # DB table: floor_master
+    # DB table: public.floor
+    # Total fields: 21
     # =========================================================================
     "floor": {
         # ── Identifiers ───────────────────────────────────────────────────
-        "FloorCode":    "text",
-        "FloorName":    "text",
-        "BuildingCode": "text",
-        "BuildingName": "text",
-        "LocalityCode": "text",
-        "LocalityName": "text",
-        
-        # ── Descriptive ───────────────────────────────────────────────────
-        "Remarks":      "text",
-        
+        "FloorIDPK":     "int",
+        "FloorCode":     "text",
+        "FloorName":     "text",
+
+        # ── Geography ────────────────────────────────────────────────────
+        "FloorArea":     "numeric_str",
+        "FloorLatitude": "numeric_str",
+        "FloorLongitude":"numeric_str",
+
+        # ── Parent Building / Locality ───────────────────────────────────
+        "BuildingID":    "int",
+        "BuildingCode":  "text",
+        "BuildingName":  "text",
+        "LocalityID":    "int",
+        "LocalityCode":  "text",
+        "LocalityName":  "text",
+
+        "Remarks":       "text",
+
         # ── Flags (boolean) ──────────────────────────────────────────────
-        "IsActive":     "bool",
-        "IsDraft":      "bool",
-        "IsNonContract":"bool",
-        "IsDefault":    "bool",
-        
-        # ── Dates ────────────────────────────────────────────────────────
-        "CreatedTtm":   "datetime",
+        "IsActive":      "bool",
+        "IsDraft":       "bool",
+        "IsNonContract": "bool",
+        "IsDefault":     "bool",
+        "DeleStat":      "bool",
+
+        # ── Auditing ─────────────────────────────────────────────────────
+        "CreatedUserID": "int",
+        "CreatedTtm":    "datetime",
+        "UpdatedTtm":    "datetime",
     },
 
     # =========================================================================
     # SPOT  —  Spot Register
     # Tracks specific areas or parking spaces within a floor.
-    # DB table: spot_master
+    # DB table: public.spot
+    # Total fields: 37
+    # Note: "IsOccupany" is the real column spelling (missing the 'c').
     # =========================================================================
     "spot": {
         # ── Identifiers ───────────────────────────────────────────────────
-        "SpotCode":     "text",
-        "SpotName":     "text",
-        "BuildingCode": "text",
-        "BuildingName": "text",
-        "FloorCode":    "text",
-        "FloorName":    "text",
-        "LocalityCode": "text",
-        "LocalityName": "text",
-        
-        # ── Descriptive ───────────────────────────────────────────────────
-        "SpotTypeName": "text",
-        "Remarks":      "text",
-        
+        "SpotIDPK":      "int",
+        "SpotCode":      "text",
+        "SpotName":      "text",
+        "SpotNo":        "text",
+
+        # ── Geography ────────────────────────────────────────────────────
+        "SpotLatitude":  "numeric_str",
+        "SpotLongitude": "numeric_str",
+        "SpotArea":      "numeric_str",
+        "SpotRadius":    "numeric_str",
+        "SpotRefNo":     "text",
+
+        # ── Classification ───────────────────────────────────────────────
+        "SpotTypeID":    "int",
+        "SpotTypeCode":  "text",
+        "SpotTypeName":  "text",
+
+        # ── Wing ──────────────────────────────────────────────────────────
+        "AssWingID":     "int",
+        "AssWingCode":   "text",
+        "AssWingName":   "text",
+        "EmpGradeID":    "int",
+
+        # ── Parent Floor / Building / Locality ───────────────────────────
+        "FloorID":       "int",
+        "FloorCode":     "text",
+        "FloorName":     "text",
+        "BuildingID":    "int",
+        "BuildingCode":  "text",
+        "BuildingName":  "text",
+        "LocalityID":    "int",
+        "LocalityCode":  "text",
+        "LocalityName":  "text",
+
+        "Remarks":       "text",
+
         # ── Flags (boolean) ──────────────────────────────────────────────
-        "IsActive":     "bool",
-        "IsDraft":      "bool",
-        "IsOccupancy":  "bool",
-        "IsParking":    "bool",
-        "IsAllocated":  "bool",
-        "IsNonContract":"bool",
-        
-        # ── Dates ────────────────────────────────────────────────────────
-        "CreatedTtm":   "datetime",
+        "IsActive":      "bool",
+        "IsDraft":       "bool",
+        "IsOccupany":    "bool",
+        "IsParking":     "bool",
+        "IsAllocated":   "bool",
+        "IsNonContract": "bool",
+        "IsDefault":     "bool",
+        "DeleStat":      "bool",
+
+        # ── Auditing ─────────────────────────────────────────────────────
+        "CreatedUserID": "int",
+        "CreatedTtm":    "datetime",
+        "UpdatedTtm":    "datetime",
     },
 }

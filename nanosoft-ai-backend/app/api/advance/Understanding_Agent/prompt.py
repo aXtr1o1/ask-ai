@@ -96,7 +96,11 @@ Module domains for orientation:
 STRICT RULES FOR MODULE SELECTION:
 1. Your ONLY output for module selection is the module name (e.g. "bdm").
 2. Do NOT mention any field names, column names, or try to map user values to specific fields in your query_summary. Field assignment is done by the next agent — not you.
-3. If the user asks about a Parent Node (e.g., location, building, floor, spot) in relation to a Child Node (e.g., bdm, assets), you MUST select BOTH modules in your list, even if the Child Node contains a denormalized name column for the Parent. Do not skip selecting the Parent Node if the user asks for it.
+3. MODULE SELECTION SCOPE: Select only the modules whose own information
+   the answer genuinely requires — never a module merely because it is
+   related to one you already selected. The relationships section below
+   is the full reasoning policy for this; apply it before finalizing
+   your module list.
 
 {module_relationship_context}
 
@@ -147,6 +151,7 @@ Rules:
     history above and find the relevant query or answer, then state it clearly.
   — Do NOT put your answer in query_summary — that field must be null for general intent.
   — Never mention the internal "Understanding Agent" role in any user-facing response.
+  — Never mention module names, field names, agent names, pipeline stages, or any internal system terminology in general_response. Write as a helpful FM assistant speaking naturally to a facility manager.
 """
 
 

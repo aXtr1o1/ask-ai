@@ -47,6 +47,36 @@ EMPLOYEE_TEXT_FILTER_FIELDS = (
     "nationality", "country",
     "employee_group", "emp_grade", "emp_title", "vehicle_no",
 )
+# Location hierarchy modules (location → building → floor → spot).
+# Ordered so the most identifying text field is tried first for keyword retry.
+LOCATION_TEXT_FILTER_FIELDS = (
+    "locality_name", "locality_code",
+    "loc_address1", "loc_address2", "loc_address3",
+    "locality_group_name", "locality_group_code",
+    "city_name", "city_code",
+    "admin_locality_type_name", "admin_locality_type_code",
+)
+BUILDING_TEXT_FILTER_FIELDS = (
+    "building_name", "building_code", "building_no",
+    "permit_no", "makani_no", "bui_plot_no",
+    "ass_building_type_name", "ass_building_type_code",
+    "locality_name", "locality_code",
+    "ledger_name", "ledger_code",
+    "employee_code", "first_name", "last_name",
+)
+FLOOR_TEXT_FILTER_FIELDS = (
+    "floor_name", "floor_code",
+    "building_name", "building_code",
+    "locality_name", "locality_code",
+)
+SPOT_TEXT_FILTER_FIELDS = (
+    "spot_name", "spot_code", "spot_no", "spot_ref_no",
+    "spot_type_name", "spot_type_code",
+    "ass_wing_name", "ass_wing_code",
+    "floor_name", "floor_code",
+    "building_name", "building_code",
+    "locality_name", "locality_code",
+)
 
 
 def is_empty_query_result(data: dict[str, Any]) -> bool:

@@ -170,34 +170,58 @@ MODULE_FIELDS: dict[str, list[str]] = {
     # Location / Locality
     # Tracks location data and locality regions
     "location": [
-        "LocalityCode", "LocalityName", "LocAddress1", "LocAddress2",
-        "CityCode", "CityName", "LocalityGroupCode", "LocalityGroupName",
-        "AdminLocalityTypeName", "IsActive", "IsDraft", "IsPortalDisplay",
-        "IsNonContract", "IsDefault", "Remarks", "CreatedTtm",
+        "LocalityIDPK", "LocalityCode", "LocalityName",
+        "LocAddress1", "LocAddress2", "LocAddress3",
+        "LocalityLatitude", "LocalityLongitude", "FieldRadius",
+        "LocalityGroupID", "LocalityGroupCode", "LocalityGroupName",
+        "CityID", "CityCode", "CityName",
+        "AdminLocalityTypeID", "AdminLocalityTypeCode", "AdminLocalityTypeName",
+        "IsActive", "IsDraft", "IsPortalDisplay", "IsNonContract", "IsDefault",
+        "DeleStat", "Remarks", "CreatedUserID", "CreatedTtm", "UpdatedTtm",
     ],
 
     # Building
     # Tracks building master data associated with a locality
     "building": [
-        "BuildingCode", "BuildingName", "LocalityCode", "LocalityName",
-        "AssBuildingTypeName", "IsActive", "IsDraft", "IsNonContract",
-        "IsDefault", "Remarks", "CreatedTtm",
+        "BuildingIDPK", "BuildingCode", "BuildingName", "BuildingNo",
+        "BuildingLatitude", "BulidingLongitude",
+        "PermitNo", "MakaniNo", "BuiPlotNo",
+        "BUPArea", "LeaseableArea", "FieldRadius", "BuildingArea",
+        "NoOfFloors", "NoOfSpots", "NoOfUnits", "NoOfParkings",
+        "AssBuildingTypeID", "AssBuildingTypeCode", "AssBuildingTypeName",
+        "LocalityID", "LocalityCode", "LocalityName",
+        "FinLedgerID", "LedgerCode", "LedgerName",
+        "EmployeeID", "EmployeeCode", "FirstName", "LastName",
+        "EmpContactNo1", "EmpEmailOfficial",
+        "EmployeeID1", "EmployeeCode1", "FirstName1", "LastName1",
+        "EmpContactNo11", "EmpEmailOfficial1",
+        "IsActive", "IsDraft", "IsNonContract", "IsDefault", "DeleStat",
+        "Remarks", "CreatedUserID", "CreatedTtm", "UpdatedTtm",
     ],
 
     # Floor
     # Tracks floor master data within buildings
     "floor": [
-        "FloorCode", "FloorName", "BuildingCode", "BuildingName",
-        "LocalityCode", "LocalityName", "IsActive", "IsDraft",
-        "IsNonContract", "IsDefault", "Remarks", "CreatedTtm",
+        "FloorIDPK", "FloorCode", "FloorName", "FloorArea",
+        "FloorLatitude", "FloorLongitude",
+        "BuildingID", "BuildingCode", "BuildingName",
+        "LocalityID", "LocalityCode", "LocalityName",
+        "IsActive", "IsDraft", "IsNonContract", "IsDefault", "DeleStat",
+        "Remarks", "CreatedUserID", "CreatedTtm", "UpdatedTtm",
     ],
 
     # Spot
     # Tracks individual spaces/spots within floors
     "spot": [
-        "SpotCode", "SpotName", "BuildingCode", "BuildingName",
-        "FloorCode", "FloorName", "LocalityCode", "LocalityName",
-        "SpotTypeName", "IsActive", "IsDraft", "IsOccupancy",
-        "IsParking", "IsAllocated", "IsNonContract", "Remarks", "CreatedTtm",
+        "SpotIDPK", "SpotCode", "SpotName", "SpotNo",
+        "SpotLatitude", "SpotLongitude", "SpotArea", "SpotRadius", "SpotRefNo",
+        "SpotTypeID", "SpotTypeCode", "SpotTypeName",
+        "AssWingID", "AssWingCode", "AssWingName", "EmpGradeID",
+        "FloorID", "FloorCode", "FloorName",
+        "BuildingID", "BuildingCode", "BuildingName",
+        "LocalityID", "LocalityCode", "LocalityName",
+        "IsActive", "IsDraft", "IsOccupany", "IsParking", "IsAllocated",
+        "IsNonContract", "IsDefault", "DeleStat",
+        "Remarks", "CreatedUserID", "CreatedTtm", "UpdatedTtm",
     ],
 }
