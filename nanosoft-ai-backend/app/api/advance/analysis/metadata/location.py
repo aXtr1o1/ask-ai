@@ -38,21 +38,20 @@ LOCATION_SCHEMA: dict[str, str] = {
     ),
 
     "LocAddress3": (
-        "Additional address line for the locality. Often blank."
+        "Additional address line for the locality."
     ),
 
     # --- Geography ---
     "LocalityLatitude": (
-        "GPS latitude coordinate of the locality. Often blank."
+        "GPS latitude coordinate of the locality."
     ),
 
     "LocalityLongitude": (
-        "GPS longitude coordinate of the locality. Often blank."
+        "GPS longitude coordinate of the locality."
     ),
 
     "FieldRadius": (
         "Geofence radius (in meters) used for field-location validation around this locality. "
-        "Often 0 or blank."
     ),
 
     # --- Grouping / Classification ---

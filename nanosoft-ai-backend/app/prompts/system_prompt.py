@@ -4,9 +4,9 @@ Prompts for Normal ASK-AI.
 Normal ASK-AI is scope-limited to Level 1 (Information Retrieval) queries.
 Two model-driven steps live here:
 
-  get_level_check_prompt()  -> classifies a query into one of the 5 FM query
-                                levels so Normal can redirect anything beyond
-                                Level 1 to Advanced ASK-AI.
+  get_level_check_prompt()  -> a binary scope check: Level 1 (Information
+                                Retrieval) or not, so Normal can redirect
+                                anything that is not Level 1 to Advanced ASK-AI.
   get_payload_prompt()      -> given the real metadata/enum values for one
                                 selected module, asks the model to produce the
                                 filter values, aggregate decision, and display
@@ -75,43 +75,17 @@ LEVEL 1 - Information Retrieval:
   may be involved, and results from several of them may be shown together, PROVIDED each call
   only fetches requested information and the pieces are presented side by side - not related to
   one another, compared, or combined into a new figure.
-
-LEVEL 2 - Business Analysis:
-  The answer needs reasoning ON TOP OF retrieved data: comparing two or more things (periods,
-  modules, buildings, divisions, categories, groups); relating records of TWO DIFFERENT
-  modules/datasets so one is expressed in terms of the other - attaching, matching, or ranking
-  the records of one module by the records of a separate module ("the PPM history for each
-  asset", "assets together with their complaints", "which asset has the most breakdowns") -
-  which is a join across datasets, not an independent lookup; deriving a NEW metric from
-  multiple values or a formula (rate, percentage, ratio, variance, growth, compliance %,
-  utilisation); interpreting a trend ("is it improving", "which period moved most"); or
-  explaining cause or correlation ("why did X change", "does A affect B").
-  NOTE: grouping ONE module's records by a field stored on them (building, floor, division,
-  status, month) and ranking those groups by their own count/sum/avg - "which building has the
-  most assets", "top divisions by work-order count" - is ordinary aggregation and stays
-  Level 1; it only becomes a join when the ranking needs a SECOND module's records.
-
-LEVEL 3 - Operational Intelligence:
-  The answer needs operational judgement about live conditions: detecting SLA breaches or
-  near-breaches, identifying bottlenecks or operational risk, flagging unusual conditions or
-  items that need attention, or correlating live status across modules.
-
-LEVEL 4 - Prescriptive Intelligence:
-  The user is asking what action to take or which option to choose - recommendations, work
-  prioritisation, strategy selection.
-
-LEVEL 5 - Predictive Intelligence:
-  The user is asking about the future - forecasting, predicting, or estimating outcomes that
-  have not happened yet.
 """
 
 
 def get_level_check_prompt(query_summary: str) -> str:
-    """Classify a query into one of the 5 FM query levels.
+    """Binary scope check: Level 1 (Information Retrieval) or not.
 
-    Normal ASK-AI serves Level 1 only; the caller redirects anything higher to
-    Advanced ASK-AI. Classification is by the SEMANTIC INTENT of the requested
-    answer, never by how many tools/queries/filters it would take to produce.
+    Normal ASK-AI serves Level 1 only; the caller redirects anything else to
+    Advanced ASK-AI. The model returns 1 when the query fully matches the
+    Level 1 definition and 2 for everything else - no other values. Classification
+    is by the SEMANTIC INTENT of the requested answer, never by how many
+    tools/queries/filters it would take to produce.
     """
     return f"""You are the scope gate for Normal ASK-AI, an INFORMATION RETRIEVAL assistant for
 a facility-management database. Decide whether the query below can be answered purely by
@@ -120,38 +94,45 @@ needs analytical reasoning that belongs to Advanced ASK-AI.
 
 {_LEVEL_DEFINITIONS}
 
+DECISION - return exactly one of two values:
+- The query FULLY matches the Level 1 definition above  -> {{"level": 1}}
+- The query does NOT fully match Level 1 - it needs comparison, cross-module relating/joining,
+  a derived metric, trend or cause interpretation, operational judgement, a recommendation, or
+  a prediction  -> {{"level": 2}}
+Only 1 or 2 are valid answers. Never return 3, 4, or 5.
+
 PRIMARY PRINCIPLE - judge the SEMANTIC INTENT of the answer the user wants, not the mechanics
 of fetching it:
 
-  Level 1   = RETRIEVE + FILTER + COUNT + SUM + AVG + GROUP + SORT + DISPLAY + GRAPH
-  Level 2-5 = COMPARE + RELATE/JOIN + DERIVE + INTERPRET + EXPLAIN + RECOMMEND + PREDICT
+  Level 1     = RETRIEVE + FILTER + COUNT + SUM + AVG + GROUP + SORT + DISPLAY + GRAPH
+  Not Level 1 = COMPARE + RELATE/JOIN + DERIVE + INTERPRET + EXPLAIN + RECOMMEND + PREDICT
 
-A query is NOT beyond Level 1 merely because it needs several tools, routes, database calls,
-filters, or grouping columns, because it returns many records, because it draws on more than
-one module, or because it asks for a chart. Independent retrievals shown together are still
-Level 1. It moves past Level 1 only when the answer cannot be produced without relating,
-comparing, deriving, interpreting, explaining, recommending, or predicting.
+A query does NOT fall outside Level 1 merely because it needs several tools, routes, database
+calls, filters, or grouping columns, because it returns many records, because it draws on more
+than one module, or because it asks for a chart. Independent retri  evals shown together are
+still Level 1. It stops being Level 1 only when the answer cannot be produced without
+relating, comparing, deriving, interpreting, explaining, recommending, or predicting.
 
-Reason about boundary cases the same way:
-- Fetching two datasets and showing both is Level 1; comparing them, or expressing one as a
-  share/ratio/difference of the other, is Level 2.
+Boundary cases - in each pair the first half is Level 1, the second half is NOT Level 1 and
+must return 2:
+- Fetching two datasets and showing both / comparing them, or expressing one as a
+  share, ratio, or difference of the other.
 - Listing, counting, or ranking one module's records grouped by a field stored ON those
-  records - including "which building/division has the most X" - is Level 1. Attaching or
-  ranking them by the records of a SECOND module ("assets with their PPM orders", "which asset
-  has the most complaints", "the maintenance history for each asset") is a cross-module join
-  and is Level 2, even when the final output looks like a list or a count.
-- Grouping counts by a time field is Level 1; judging whether the trend is improving, or why
-  it moved, is Level 2.
-- Filtering on a stored status/flag/date that already encodes a condition is Level 1; deciding
-  from raw data which items are "at risk" or "about to breach" is Level 3.
+  records, including "which building or division has the most X" / attaching or ranking them
+  by the records of a SECOND module ("assets with their PPM orders", "which asset has the most
+  complaints", "the maintenance history for each asset") - a cross-module join, even when the
+  output looks like a plain list or count.
+- Grouping counts by a time field / judging whether the trend is improving, or why it moved.
+- Filtering on a stored status, flag, or date that already encodes a condition / deciding from
+  raw data which items are "at risk" or "about to breach".
 
-If the query mixes intents, classify it at the HIGHEST level any part of it requires. If you
-are genuinely unsure whether reasoning beyond retrieval is needed, choose the higher level.
+If the query mixes intents and ANY part of it needs reasoning beyond retrieval, return 2. If
+you are genuinely unsure whether such reasoning is needed, return 2.
 
 Query: "{query_summary}"
 
 Reply with ONLY strict JSON, no markdown fences, no explanation:
-{{"level": <1-5>}}
+{{"level": 1 or 2}}
 """
 
 

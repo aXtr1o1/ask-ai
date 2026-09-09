@@ -27,50 +27,47 @@ BUILDING_SCHEMA: dict[str, str] = {
     ),
 
     "BuildingNo": (
-        "Building number as registered. Often blank."
+        "Building number as registered."
     ),
 
     # --- Geography ---
     "BuildingLatitude": (
-        "GPS latitude coordinate of the building. Often blank."
+        "GPS latitude coordinate of the building."
     ),
 
     "BulidingLongitude": (
-        "GPS longitude coordinate of the building. Source-system spelling — "
-        "this is not a typo to correct, it is the actual column name. Often blank."
+        "GPS longitude coordinate of the building."
     ),
 
     "FieldRadius": (
         "Geofence radius (in meters) used for field-location validation around this building. "
-        "Often 0 or blank."
     ),
 
     # --- Registration / Compliance ---
     "PermitNo": (
-        "Government or municipal permit number for the building. Often blank."
+        "Government or municipal permit number for the building."
     ),
 
     "MakaniNo": (
         "Makani address number (Dubai's official geographic addressing system) "
-        "for the building. Often blank."
+        "for the building."
     ),
 
     "BuiPlotNo": (
-        "Plot number the building is constructed on. Often blank."
+        "Plot number the building is constructed on."
     ),
 
     # --- Area / Capacity Metrics ---
     "BUPArea": (
-        "Built-up area of the building. Often blank."
+        "Built-up area of the building."
     ),
 
     "LeaseableArea": (
-        "Total leaseable area of the building. Often blank."
+        "Total leaseable area of the building."
     ),
 
     "BuildingArea": (
         "Total area of the building. "
-        "Example: '0' (not recorded for this building)"
     ),
 
     "NoOfFloors": (
@@ -85,25 +82,24 @@ BUILDING_SCHEMA: dict[str, str] = {
 
     "NoOfUnits": (
         "Number of units registered for this building. "
-        "Example: '0' (not recorded for this building)"
     ),
 
     "NoOfParkings": (
-        "Number of parking spaces registered for this building. Often blank."
+        "Number of parking spaces registered for this building."
     ),
 
     # --- Classification ---
     "AssBuildingTypeID": (
-        "Internal reference ID to the building's classification type. Often blank."
+        "Internal reference ID to the building's classification type."
     ),
 
     "AssBuildingTypeCode": (
-        "Code for the building's classification type. Often blank."
+        "Code for the building's classification type."
     ),
 
     "AssBuildingTypeName": (
         "Classification or architectural type of the building. "
-        "Example: 'High-Rise Residential','Commercial Mall'. Often blank."
+        "Example: 'High-Rise Residential','Commercial Mall'."
     ),
 
     # --- Parent Locality ---
@@ -124,65 +120,65 @@ BUILDING_SCHEMA: dict[str, str] = {
 
     # --- Ledger ---
     "FinLedgerID": (
-        "Internal reference ID to the financial ledger linked to this building. Often blank."
+        "Internal reference ID to the financial ledger linked to this building."
     ),
 
     "LedgerCode": (
-        "Code of the financial ledger linked to this building. Often blank."
+        "Code of the financial ledger linked to this building."
     ),
 
     "LedgerName": (
-        "Name of the financial ledger linked to this building. Often blank."
+        "Name of the financial ledger linked to this building."
     ),
 
     # --- Assigned Employee (primary contact) ---
     "EmployeeID": (
-        "Internal reference ID to the primary employee assigned to this building. Often blank."
+        "Internal reference ID to the primary employee assigned to this building."
     ),
 
     "EmployeeCode": (
-        "Employee code of the primary employee assigned to this building. Often blank."
+        "Employee code of the primary employee assigned to this building."
     ),
 
     "FirstName": (
-        "First name of the primary employee assigned to this building. Often blank."
+        "First name of the primary employee assigned to this building."
     ),
 
     "LastName": (
-        "Last name of the primary employee assigned to this building. Often blank."
+        "Last name of the primary employee assigned to this building."
     ),
 
     "EmpContactNo1": (
-        "Contact number of the primary employee assigned to this building. Often blank."
+        "Contact number of the primary employee assigned to this building."
     ),
 
     "EmpEmailOfficial": (
-        "Official email of the primary employee assigned to this building. Often blank."
+        "Official email of the primary employee assigned to this building."
     ),
 
     # --- Assigned Employee (secondary contact) ---
     "EmployeeID1": (
-        "Internal reference ID to the secondary employee assigned to this building. Often blank."
+        "Internal reference ID to the secondary employee assigned to this building."
     ),
 
     "EmployeeCode1": (
-        "Employee code of the secondary employee assigned to this building. Often blank."
+        "Employee code of the secondary employee assigned to this building."
     ),
 
     "FirstName1": (
-        "First name of the secondary employee assigned to this building. Often blank."
+        "First name of the secondary employee assigned to this building."
     ),
 
     "LastName1": (
-        "Last name of the secondary employee assigned to this building. Often blank."
+        "Last name of the secondary employee assigned to this building."
     ),
 
     "EmpContactNo11": (
-        "Contact number of the secondary employee assigned to this building. Often blank."
+        "Contact number of the secondary employee assigned to this building."
     ),
 
     "EmpEmailOfficial1": (
-        "Official email of the secondary employee assigned to this building. Often blank."
+        "Official email of the secondary employee assigned to this building."
     ),
 
     "Remarks": (

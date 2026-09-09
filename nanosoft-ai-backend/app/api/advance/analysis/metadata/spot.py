@@ -28,29 +28,28 @@ SPOT_SCHEMA: dict[str, str] = {
     ),
 
     "SpotNo": (
-        "Spot number as registered. Often blank."
+        "Spot number as registered."
     ),
 
     # --- Geography ---
     "SpotLatitude": (
-        "GPS latitude coordinate of the spot. Often blank."
+        "GPS latitude coordinate of the spot."
     ),
 
     "SpotLongitude": (
-        "GPS longitude coordinate of the spot. Often blank."
+        "GPS longitude coordinate of the spot."
     ),
 
     "SpotArea": (
         "Total area of the spot. "
-        "Example: '0' (not recorded for this spot)"
     ),
 
     "SpotRadius": (
-        "Geofence radius (in meters) used for field-location validation around this spot. Often blank."
+        "Geofence radius (in meters) used for field-location validation around this spot."
     ),
 
     "SpotRefNo": (
-        "Reference number for the spot. Often blank."
+        "Reference number for the spot."
     ),
 
     # --- Classification ---
@@ -61,7 +60,6 @@ SPOT_SCHEMA: dict[str, str] = {
 
     "SpotTypeCode": (
         "Code for the spot's classification type. "
-        "Example: 'MA'"
     ),
 
     "SpotTypeName": (
@@ -71,21 +69,20 @@ SPOT_SCHEMA: dict[str, str] = {
 
     # --- Wing ---
     "AssWingID": (
-        "Internal reference ID to the wing this spot belongs to. Often blank."
+        "Internal reference ID to the wing this spot belongs to."
     ),
 
     "AssWingCode": (
         "Code of the wing this spot belongs to. "
-        "Example: 'NA' (not applicable/not assigned)"
     ),
 
     "AssWingName": (
         "Name of the wing this spot belongs to. "
-        "Example: 'NA' (not applicable/not assigned)"
+       
     ),
 
     "EmpGradeID": (
-        "Internal reference ID to the employee grade this spot is restricted or allocated to. Often blank."
+        "Internal reference ID to the employee grade this spot is restricted or allocated to."
     ),
 
     # --- Parent Floor / Building / Locality ---

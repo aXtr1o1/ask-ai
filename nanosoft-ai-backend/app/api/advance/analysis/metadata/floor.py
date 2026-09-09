@@ -29,15 +29,14 @@ FLOOR_SCHEMA: dict[str, str] = {
     # --- Geography ---
     "FloorArea": (
         "Total area of the floor. "
-        "Example: '0' (not recorded for this floor)"
     ),
 
     "FloorLatitude": (
-        "GPS latitude coordinate of the floor. Often blank."
+        "GPS latitude coordinate of the floor."
     ),
 
     "FloorLongitude": (
-        "GPS longitude coordinate of the floor. Often blank."
+        "GPS longitude coordinate of the floor."
     ),
 
     # --- Parent Building / Locality ---
@@ -105,7 +104,6 @@ FLOOR_SCHEMA: dict[str, str] = {
     # --- Auditing ---
     "CreatedUserID": (
         "Identifier of the user who created the floor record. "
-        "Example: '1'"
     ),
 
     "CreatedTtm": (
