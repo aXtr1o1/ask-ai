@@ -9,13 +9,15 @@ Used by:
     agent.py  →  build_system_prompt()
 """
 import json
-from app.api.advance.Understanding_Agent.module_fields import MODULE_FIELDS
+from app.api.advance.Understanding_Agent.module_fields import MODULE_FIELDS 
+from app.api.advance.Understanding_Agent.context import MODULE_RELATIONSHIP_CONTEXT
 
 
 # =============================================================================
 # PROMPT TEMPLATE
 # Placeholders:
 #   {module_fields_block}  →  JSON of MODULE_FIELDS injected at runtime
+#   {module_relationship_context}  →  Cross-module relationships
 # =============================================================================
 _PROMPT_TEMPLATE = """\
 Name:Nanosoft ASK AI
@@ -76,6 +78,13 @@ Available modules and their fields:
 {module_fields_block}
 
 Module domains for orientation:
+  (Parent Nodes)
+  location   →  locality and regional geographic configuration
+  building   →  building structures within localities
+  floor      →  floors within buildings
+  spot       →  individual spaces, parking spots, or specific areas within floors
+
+  (Child Nodes)
   assets     →  physical equipment register, asset status, condition, location
   bdm        →  reactive/breakdown complaints, work orders raised on failures
   ppm        →  planned preventive maintenance, scheduled tasks, technician assignments
@@ -84,7 +93,16 @@ Module domains for orientation:
   contracts  →  maintenance contracts and service agreements, contract values, billing periods, contract status, renewal and extension tracking
   employees  →  workforce register, staff details, designations, departments, shifts, attendance configuration
 
-STRICT: Your ONLY output for module selection is the module name (e.g. "bdm"). Do NOT mention any field names, column names, or try to map user values to specific fields in your query_summary. Field assignment is done by the next agent — not you.
+STRICT RULES FOR MODULE SELECTION:
+1. Your ONLY output for module selection is the module name (e.g. "bdm").
+2. Do NOT mention any field names, column names, or try to map user values to specific fields in your query_summary. Field assignment is done by the next agent — not you.
+3. MODULE SELECTION SCOPE: Select only the modules whose own information
+   the answer genuinely requires — never a module merely because it is
+   related to one you already selected. The relationships section below
+   is the full reasoning policy for this; apply it before finalizing
+   your module list.
+
+{module_relationship_context}
 
 ════════════════════════════════════════════════
 QUERY SUMMARY  (db_query / web_search ONLY)
@@ -133,6 +151,7 @@ Rules:
     history above and find the relevant query or answer, then state it clearly.
   — Do NOT put your answer in query_summary — that field must be null for general intent.
   — Never mention the internal "Understanding Agent" role in any user-facing response.
+  — Never mention module names, field names, agent names, pipeline stages, or any internal system terminology in general_response. Write as a helpful FM assistant speaking naturally to a facility manager.
 """
 
 
@@ -142,4 +161,7 @@ Rules:
 def build_system_prompt() -> str:
     """Build and return the Understanding Agent system prompt with MODULE_FIELDS injected."""
     module_fields_block = json.dumps(MODULE_FIELDS, indent=2)
-    return _PROMPT_TEMPLATE.format(module_fields_block=module_fields_block)
+    return _PROMPT_TEMPLATE.format(
+        module_fields_block=module_fields_block,
+        module_relationship_context=MODULE_RELATIONSHIP_CONTEXT
+    )

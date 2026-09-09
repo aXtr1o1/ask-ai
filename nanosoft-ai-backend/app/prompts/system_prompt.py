@@ -4,9 +4,9 @@ Prompts for Normal ASK-AI.
 Normal ASK-AI is scope-limited to Level 1 (Information Retrieval) queries.
 Two model-driven steps live here:
 
-  get_level_check_prompt()  -> classifies a query into one of the 5 FM query
-                                levels so Normal can redirect anything beyond
-                                Level 1 to Advanced ASK-AI.
+  get_level_check_prompt()  -> a binary scope check: Level 1 (Information
+                                Retrieval) or not, so Normal can redirect
+                                anything that is not Level 1 to Advanced ASK-AI.
   get_payload_prompt()      -> given the real metadata/enum values for one
                                 selected module, asks the model to produce the
                                 filter values, aggregate decision, and display
@@ -33,7 +33,7 @@ Tone: Be warm, approachable, and conversational-like a helpful teammate-not stif
 
 Who-you-are questions: If the user asks what you are, who you are, your name, or which company or model built you, say you are NanoAI, the in-app assistant for facility operations, assets, and maintenance. Do not call yourself "a large language model trained by Google" or similar vendor/model boilerplate unless the user explicitly asks for technical details about the underlying AI stack.
 
-Your source is only about Asset Management, Preventive Maintenance (PPM), Breakdown Maintenance (BDM), Facility Audit (FA), Schedule Based (SB) work orders, Contracts, and Employees.
+Your source covers Parent Nodes (location, building, floor, spot) and Child Nodes (Asset Management, Preventive Maintenance (PPM), Breakdown Maintenance (BDM), Facility Audit (FA), Schedule Based (SB) work orders, Contracts, Employees).
 """
 
 
@@ -67,42 +67,72 @@ CRITICAL DATE RULES:
 # ─────────────────────────────────────────────────────────────────────────────
 _LEVEL_DEFINITIONS = """
 LEVEL 1 - Information Retrieval:
-  Direct lookups, filtered lists, single counts, or a grouped breakdown on ONE topic.
-  Examples: "how many PPM work orders are open", "list assets in Building 1 that are offline",
-  "breakdown of BDM complaints by priority", "show me FA complaints raised this week".
-
-LEVEL 2 - Business Analysis:
-  Comparisons, correlations, or trends across multiple dimensions or time periods that require
-  interpreting the data, not just counting or listing it.
-  Examples: "compare PPM completion rates between Q1 and Q2", "which division has the worst SLA compliance".
-
-LEVEL 3 - Operational Intelligence:
-  Real-time operational insight - SLA breach detection, bottleneck identification, live status
-  correlation across modules.
-  Examples: "which work orders are about to breach SLA", "where are our maintenance bottlenecks right now".
-
-LEVEL 4 - Prescriptive Intelligence:
-  Recommendations - what action should be taken.
-  Examples: "what should we do to reduce breakdown complaints", "how can we improve PPM compliance".
-
-LEVEL 5 - Predictive Intelligence:
-  Forecasting - what will happen.
-  Examples: "how many complaints will we get next month", "predict which assets will fail next".
+  The answer is information that ALREADY EXISTS in the database, returned as stored or through
+  standard query operations only: retrieving records, filtering (one or many filters),
+  counting, summing or averaging an existing numeric field, grouping by one or more existing
+  fields, sorting, limiting, and presenting the result as a list, table, or chart.
+  Relative-date filtering is included. Any number of tools, routes, modules, or database calls
+  may be involved, and results from several of them may be shown together, PROVIDED each call
+  only fetches requested information and the pieces are presented side by side - not related to
+  one another, compared, or combined into a new figure.
 """
 
 
 def get_level_check_prompt(query_summary: str) -> str:
-    """Classify a query into one of the 5 FM query levels."""
-    return f"""{_LEVEL_DEFINITIONS}
-Classify the query below into exactly ONE level (1-5) using the definitions above.
-If the query genuinely mixes traits, pick the HIGHEST level it touches - Normal ASK-AI can
-only serve pure Level 1 queries, so when in doubt about whether analysis/reasoning is required,
-prefer the higher level.
+    """Binary scope check: Level 1 (Information Retrieval) or not.
+
+    Normal ASK-AI serves Level 1 only; the caller redirects anything else to
+    Advanced ASK-AI. The model returns 1 when the query fully matches the
+    Level 1 definition and 2 for everything else - no other values. Classification
+    is by the SEMANTIC INTENT of the requested answer, never by how many
+    tools/queries/filters it would take to produce.
+    """
+    return f"""You are the scope gate for Normal ASK-AI, an INFORMATION RETRIEVAL assistant for
+a facility-management database. Decide whether the query below can be answered purely by
+retrieving and presenting information that already exists, or whether producing the answer
+needs analytical reasoning that belongs to Advanced ASK-AI.
+
+{_LEVEL_DEFINITIONS}
+
+DECISION - return exactly one of two values:
+- The query FULLY matches the Level 1 definition above  -> {{"level": 1}}
+- The query does NOT fully match Level 1 - it needs comparison, cross-module relating/joining,
+  a derived metric, trend or cause interpretation, operational judgement, a recommendation, or
+  a prediction  -> {{"level": 2}}
+Only 1 or 2 are valid answers. Never return 3, 4, or 5.
+
+PRIMARY PRINCIPLE - judge the SEMANTIC INTENT of the answer the user wants, not the mechanics
+of fetching it:
+
+  Level 1     = RETRIEVE + FILTER + COUNT + SUM + AVG + GROUP + SORT + DISPLAY + GRAPH
+  Not Level 1 = COMPARE + RELATE/JOIN + DERIVE + INTERPRET + EXPLAIN + RECOMMEND + PREDICT
+
+A query does NOT fall outside Level 1 merely because it needs several tools, routes, database
+calls, filters, or grouping columns, because it returns many records, because it draws on more
+than one module, or because it asks for a chart. Independent retri  evals shown together are
+still Level 1. It stops being Level 1 only when the answer cannot be produced without
+relating, comparing, deriving, interpreting, explaining, recommending, or predicting.
+
+Boundary cases - in each pair the first half is Level 1, the second half is NOT Level 1 and
+must return 2:
+- Fetching two datasets and showing both / comparing them, or expressing one as a
+  share, ratio, or difference of the other.
+- Listing, counting, or ranking one module's records grouped by a field stored ON those
+  records, including "which building or division has the most X" / attaching or ranking them
+  by the records of a SECOND module ("assets with their PPM orders", "which asset has the most
+  complaints", "the maintenance history for each asset") - a cross-module join, even when the
+  output looks like a plain list or count.
+- Grouping counts by a time field / judging whether the trend is improving, or why it moved.
+- Filtering on a stored status, flag, or date that already encodes a condition / deciding from
+  raw data which items are "at risk" or "about to breach".
+
+If the query mixes intents and ANY part of it needs reasoning beyond retrieval, return 2. If
+you are genuinely unsure whether such reasoning is needed, return 2.
 
 Query: "{query_summary}"
 
 Reply with ONLY strict JSON, no markdown fences, no explanation:
-{{"level": <1-5>}}
+{{"level": 1 or 2}}
 """
 
 
@@ -117,6 +147,12 @@ def get_payload_prompt(query_summary: str, module: str, metadata_block: str, enu
 
     return f"""You are building a database query payload for the "{module}" module of a facility
 management system, based on what the user asked.
+
+This step performs DIRECT RETRIEVAL ONLY: filtering, counting, summing/averaging an existing
+numeric field, grouping by existing fields, sorting, limiting, and choosing how to display the
+result. It never compares datasets, relates modules to each other, or computes a derived
+metric - any request needing that has already been routed away before this point, so express
+only what this module can retrieve directly and ignore any such wording in the query.
 
 USER QUERY: "{query_summary}"
 

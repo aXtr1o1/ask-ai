@@ -33,6 +33,21 @@ Field selection rationale per module:
                 location spine, division/discipline
     contracts → ContractCode (PK), ContractName (used as FK in all work modules)
     employees → EmployeeCode (PK), EmployeeFullName, DesignationName
+    location  → LocalityIDPK (PK), LocalityCode, LocalityName,
+                plus CityName and LocalityGroupName (regional context)
+    building  → BuildingIDPK (PK), BuildingCode, BuildingName,
+                LocalityID (FK → location.LocalityIDPK) plus parent Locality
+                code/name, plus AssBuildingTypeName, NoOfFloors, NoOfSpots
+                (attributes exclusive to this module)
+    floor     → FloorIDPK (PK), FloorCode, FloorName,
+                BuildingID (FK → building.BuildingIDPK), LocalityID
+                (FK → location.LocalityIDPK), plus parent Building/Locality
+                codes/names
+    spot      → SpotIDPK (PK), SpotCode, SpotName,
+                FloorID (FK → floor.FloorIDPK), BuildingID
+                (FK → building.BuildingIDPK), LocalityID
+                (FK → location.LocalityIDPK), plus parent Floor/Building/
+                Locality codes/names, plus SpotTypeName (exclusive to this module)
 """
 
 # =============================================================================
@@ -132,5 +147,57 @@ MANDATORY_FIELDS: dict[str, list[str]] = {
         "EmployeeFullName",     # FK target — matched against TechName fields
         "DesignationName",      # role (Technician, Supervisor, Engineer, etc.)
         "DepartmentName",       # which department this employee belongs to
+    ],
+
+    # Locality Register (Parent Node)
+    "location": [
+        "LocalityIDPK",       # PK — unique locality identifier
+        "LocalityCode",       # short code (e.g. DXB, DM, RUW)
+        "LocalityName",       # human-readable name (e.g. Dubai, Doha, Ruwi)
+        "CityName",           # city this locality belongs to
+        "LocalityGroupName",  # group/region context
+    ],
+
+    # Building Register (Parent Node)
+    "building": [
+        "BuildingIDPK",        # PK — unique building identifier
+        "BuildingCode",        # short code (e.g. B1-SB)
+        "BuildingName",        # human-readable name (e.g. Building 1 SB)
+        "LocalityID",          # FK → location.LocalityIDPK (actual join key)
+        "LocalityCode",        # parent locality code (for context)
+        "LocalityName",        # parent locality name (for context)
+        "AssBuildingTypeName", # classification/type — exclusive to this module
+        "NoOfFloors",          # key metric — how many floors this building has
+        "NoOfSpots",           # key metric — how many spots this building has
+    ],
+
+    # Floor Register (Parent Node)
+    "floor": [
+        "FloorIDPK",          # PK — unique floor identifier
+        "FloorCode",          # short code (e.g. GF, RF)
+        "FloorName",          # human-readable name (e.g. Ground Floor, Rooftop)
+        "BuildingID",         # FK → building.BuildingIDPK (actual join key)
+        "BuildingCode",       # parent building code (for context)
+        "BuildingName",       # parent building name (for context)
+        "LocalityID",         # FK → location.LocalityIDPK (actual join key)
+        "LocalityCode",       # parent locality code (for context)
+        "LocalityName",       # parent locality name (for context)
+    ],
+
+    # Spot Register (Parent Node)
+    "spot": [
+        "SpotIDPK",           # PK — unique spot identifier
+        "SpotCode",           # short code (e.g. GF-TOM)
+        "SpotName",           # human-readable name (e.g. Tomorrow, Office)
+        "FloorID",            # FK → floor.FloorIDPK (actual join key)
+        "FloorCode",          # parent floor code (for context)
+        "FloorName",          # parent floor name (for context)
+        "BuildingID",         # FK → building.BuildingIDPK (actual join key)
+        "BuildingCode",       # parent building code (for context)
+        "BuildingName",       # parent building name (for context)
+        "LocalityID",         # FK → location.LocalityIDPK (actual join key)
+        "LocalityCode",       # parent locality code (for context)
+        "LocalityName",       # parent locality name (for context)
+        "SpotTypeName",       # type of spot (e.g. Medical Area, Office, Parking)
     ],
 }
