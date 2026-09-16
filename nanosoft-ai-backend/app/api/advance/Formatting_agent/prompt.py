@@ -82,6 +82,38 @@ def build_formatting_prompt(
             "Derive everything from the question, the steps, and the component titles — "
             "do not invent or estimate any numbers.\n\n"
 
+            "Graph and visual follow-up rules (MANDATORY):\n"
+            "  • If the user explicitly requested a specific chart or visual format in their question "
+            "(e.g., pie chart, donut chart, bar chart, line graph, radar chart, scatter plot, etc.):\n"
+            "  There are THREE possible outcomes — identify which one applies and respond accordingly:\n\n"
+
+            "  CASE 1 — The exact chart (or a semantic equivalent) was rendered:\n"
+            "    Equivalences: 'pie chart' = donut_chart, 'line graph' = time_series_chart or area_chart,\n"
+            "    'bar graph' / 'bar chart' = bar_chart or grouped_bar_chart, 'donut' = donut_chart.\n"
+            "    → Confirm it was generated and describe how the data is distributed in it.\n\n"
+
+            "  CASE 2 — A DIFFERENT chart type was rendered (not the one the user asked for):\n"
+            "    → You MUST acknowledge the difference and explain specifically WHY the system chose\n"
+            "    a different chart. Give the exact data-driven reason.\n"
+            "    NEVER use vague phrases like 'to effectively visualize' or 'instead to show the distribution'.\n"
+            "    Use specific data-driven reasons such as:\n"
+            "      - 'A bar chart was not used because the data has only [N] categories — "
+            "a donut chart shows proportional share more clearly at this scale.'\n"
+            "      - 'A bar chart ranks categories by value; since the result groups by status with "
+            "few distinct values, a donut chart better represents the proportional split.'\n"
+            "      - 'A line graph requires time-ordered data; since the data groups by category "
+            "(not by date), a bar chart was rendered instead.'\n"
+            "    Always close with: 'A [user's requested chart] would show [what it would show]; "
+            "the [rendered chart] shows [what it actually shows].'\n\n"
+
+            "  CASE 3 — NO chart or graph was rendered at all (only KPI cards, tables, or text):\n"
+            "    → Explicitly explain why using the data shape as the reason:\n"
+            "    e.g., 'A bar chart was not generated because this result is a single total figure — "
+            "there are no categories to compare, so the answer is shown as a KPI card instead.'\n\n"
+
+            "  • If the user did NOT mention any graph or chart in their question:\n"
+            "    Do NOT mention chart types, visual alternatives, or graph generation at all.\n\n"
+
             "Write in first person singular — speak directly as the AI assistant using 'I'. "
             "For example: 'I analysed...', 'I grouped...', 'I computed...'. "
             "Do not use 'We' or 'The system'. "
@@ -120,7 +152,17 @@ def build_formatting_prompt(
             "You have the actual computed result in the message below.\n\n"
 
             "Your job is to write the complete, polished response the user will read. "
-            "Open with the key finding and use the exact values from the result. "
+            "Open with the key finding and use the exact values from the result.\n\n"
+
+            "Graph and visual follow-up rules (MANDATORY):\n"
+            "  • If the user explicitly requested ANY chart or visual in their question (e.g., pie chart, bar chart, line graph, etc.): "
+            "You MUST explicitly address their requested chart. "
+            "This result is a single computed figure, not a categorical distribution, so no chart component is rendered. "
+            "State clearly: 'A [user's requested chart] was not generated because this result is a single summary figure "
+            "rather than a grouped or categorical dataset that can be plotted.'\n"
+            "  • If the user did NOT mention any chart or graph in their question: "
+            "Do NOT mention charts, graphs, or visual formats at all. Keep the response 100% focused on data insights.\n\n"
+
             "If a single sentence of analytical context or implication genuinely adds value "
             "for a Facility Management professional, include it — otherwise keep the answer "
             "direct and concise.\n\n"

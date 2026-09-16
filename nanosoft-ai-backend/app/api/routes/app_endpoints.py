@@ -8,7 +8,10 @@ from app.services.postgres_service import save_session_to_postgres_service
 from app.state import frontend_saved_sessions
 from app.api.database.postgres_client import get_pool
 from app.services.sync.migrate_user import migrate_user
-from app.services.user_profile_service import get_user_usage_stats
+from app.services.user_profile_service import (
+    get_or_create_user_profile,
+    get_user_usage_stats,
+)
 
 logger = logging.getLogger('app_endpoints')
 app_endpoints_router = APIRouter()
@@ -287,9 +290,10 @@ async def get_shared_history(sessionId: str, owner: str = None):
 async def client_insertion(request: ClientInsertionRequest):
     userId     = request.userId.strip()
     userName   = request.userName.strip()
+    email      = request.email.strip() if request.email else None
     service    = request.service.strip()
     client_name = request.clientName.strip()
-    token      = request.token.strip()
+    token      = request.token.strip().removeprefix("Bearer ").strip()
 
     if not userId or not userName:
         logger.info("invalid client insertion payload")
@@ -325,6 +329,22 @@ async def client_insertion(request: ClientInsertionRequest):
             pass
         raise HTTPException(status_code=500, detail="Database error while checking client configuration")
 
+    try:
+        profile = await asyncio.to_thread(
+            get_or_create_user_profile,
+            external_user_id=client_name,
+            name=userName,
+            email=email,
+        )
+    except Exception as e:
+        logger.error(
+            "❌ user profile creation failed | client=%s | error=%s",
+            client_name,
+            e,
+            exc_info=True,
+        )
+        raise HTTPException(status_code=500, detail="User profile creation failed")
+
     # ── Old client — already exists ──
     if row:
         client_name, base_url, db_user_id, db_user_name, db_jwt_token, last_synced_at = row
@@ -338,6 +358,7 @@ async def client_insertion(request: ClientInsertionRequest):
                 "user_name":   db_user_name,
                 "token":       db_jwt_token,
             },
+            "profile": profile,
         }
 
     # ── New client — call migrate_user which handles insert + full data sync ──
@@ -363,6 +384,7 @@ async def client_insertion(request: ClientInsertionRequest):
                 "service":     service,
                 "token":       token,
             },
+            "profile": profile,
             "migration": result,
         }
 

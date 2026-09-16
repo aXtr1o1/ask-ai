@@ -6101,7 +6101,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                   currentPlan={currentPlan}
                   profileName={loggedInUser || "My Account"}
                   subUserName={userIdFromUrl ?? loggedInUser ?? ""}
-                  externalUserId={userIdInt ? String(userIdInt) : (loggedInUser ?? "")}
+                  externalUserId={clientNameFromUrl ?? loggedInUser ?? ""}
                   email={userEmail ?? ""}
                   onMobileSidebarOpenChange={(open) => setIsManageAccountMenuOpen(open)}
                 />

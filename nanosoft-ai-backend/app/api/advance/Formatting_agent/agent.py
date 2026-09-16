@@ -92,11 +92,19 @@ def format_response(
 
     # ── Build human message ────────────────────────────────────────────────────
     if is_data_heavy:
+        comp_list = ""
+        if dashboard_summary:
+            comp_list = "\n\nRendered dashboard components:\n" + "\n".join(
+                f"  • {c.get('type', '')} — {c.get('title', '')}"
+                for c in dashboard_summary
+            )
         human_content = (
             f"Format: {response_format}\n\n"
             f"User question:\n{query_summary or '(not provided)'}\n\n"
-            f"Computation steps:\n{json.dumps(planned_steps, indent=2)}\n"
+            f"Computation steps:\n{json.dumps(planned_steps, indent=2)}"
+            f"{comp_list}\n"
         )
+
     else:
         human_content = (
             f"Format: {response_format}\n\n"

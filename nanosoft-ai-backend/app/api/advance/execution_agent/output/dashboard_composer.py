@@ -673,13 +673,15 @@ def _compose_list_of_dicts(
         is_rat = primary in ratio_keys
         is_pct = primary in percent_keys
         if n <= 8:
-            # Small: KPI per category + donut
+            # Small dataset — KPI cards per category.
             for row in sorted(records, key=lambda r: r.get(primary, 0) or 0, reverse=True):
                 val = row.get(primary)
                 if val is not None:
                     components.append(_kpi(str(row.get(cat_key, "?")), val, is_currency=is_cur, is_ratio=is_rat, is_percent=is_pct))
             components.append(_donut_chart(chart_title, cat_key, primary, records))
             logger.info("[DashboardComposer] → KPI cards + donut (cat=%s, n=%d)", cat_key, n)
+
+
         elif n <= 20:
             # Medium: donut + horizontal bar (side by side on frontend)
             total = sum(r.get(primary, 0) or 0 for r in records)
@@ -714,6 +716,8 @@ def _compose_list_of_dicts(
                 components_prefix.append(_kpi(val, cnt))
             components_prefix.append(_donut_chart(dist_title, "category", "count", grouped))
             logger.info("[DashboardComposer] → KPI cards + donut (key=%s, n=%d)", lc_key, n_unique)
+
+
         else:
             components_prefix.append(_dashboard_summary(dist_title, "category", "count", grouped))
             logger.info("[DashboardComposer] → dashboard_summary distribution (key=%s, n=%d)", lc_key, n_unique)

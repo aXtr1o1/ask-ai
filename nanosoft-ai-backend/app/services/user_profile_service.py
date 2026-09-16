@@ -78,11 +78,10 @@ def get_credits_remaining(
             """
             SELECT credits_remaining
             FROM public.user_profile
-            WHERE external_user_id = %s
-              AND name = %s
+                        WHERE external_user_id = %s
             LIMIT 1
             """,
-            (external_user_id, name),
+                        (external_user_id,),
         )
 
         row = cur.fetchone()
@@ -147,6 +146,144 @@ def get_profile_name_by_external_user_id(
 
 
 # =============================================================================
+# PROFILE CREATION
+# =============================================================================
+
+def get_or_create_user_profile(
+    *,
+    external_user_id: str,
+    name: str,
+    email: str | None = None,
+    plan_name: str = "free",
+    plan_status: str = "active",
+    credits_limit: Decimal | int | float = Decimal("2000"),
+    request_limit: int = 0,
+    graph_limit: int = 0,
+    audio_limit: int = 0,
+    token_limit: int = 0,
+) -> dict:
+    """Fetch a profile by external ID or create it with initial allowances."""
+    if not external_user_id or not name:
+        raise ValueError("external_user_id and name are required")
+
+    credits_limit = Decimal(str(credits_limit or 0))
+    conn = get_pool()
+    conn.rollback()
+
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, name, email, plan_name, plan_status,
+                   credits_limit, credits_used, credits_remaining,
+                   request_limit, graph_limit, audio_limit, token_limit
+            FROM public.user_profile
+            WHERE external_user_id = %s
+              AND name = %s
+            LIMIT 1
+            """,
+            (external_user_id, name),
+        )
+        exact_match = cur.fetchone()
+
+        if exact_match is None:
+            cur.execute(
+                """
+                INSERT INTO public.user_profile
+                    (external_user_id, name, email, plan_name, plan_status,
+                     credits_limit, credits_remaining,
+                     request_limit, graph_limit, audio_limit, token_limit)
+                VALUES
+                    (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (external_user_id) DO NOTHING
+                """,
+                (
+                    external_user_id,
+                    name,
+                    email,
+                    plan_name,
+                    plan_status,
+                    credits_limit,
+                    credits_limit,
+                    request_limit,
+                    graph_limit,
+                    audio_limit,
+                    token_limit,
+                ),
+            )
+
+        if email:
+            cur.execute(
+                """
+                UPDATE public.user_profile
+                SET email = %s,
+                    updated_at = NOW()
+                WHERE external_user_id = %s
+                  AND (email IS NULL OR BTRIM(email) = '')
+                """,
+                (email, external_user_id),
+            )
+
+        cur.execute(
+            """
+            SELECT id, name, email, plan_name, plan_status,
+                   credits_limit, credits_used, credits_remaining,
+                   request_limit, graph_limit, audio_limit, token_limit
+            FROM public.user_profile
+            WHERE external_user_id = %s
+            LIMIT 1
+            """,
+            (external_user_id,),
+        )
+        row = cur.fetchone()
+
+        if row is None:
+            conn.rollback()
+            raise RuntimeError(
+                f"user_profile could not be created for external_user_id={external_user_id}"
+            )
+
+    conn.commit()
+
+    (
+        profile_id,
+        db_name,
+        db_email,
+        db_plan_name,
+        db_plan_status,
+        db_credits_limit,
+        credits_used,
+        credits_remaining,
+        db_request_limit,
+        db_graph_limit,
+        db_audio_limit,
+        db_token_limit,
+    ) = row
+
+    if db_name != name:
+        logger.warning(
+            "⚠️ profile name mismatch for external_user_id=%s: db=%s incoming=%s",
+            external_user_id,
+            db_name,
+            name,
+        )
+
+    return {
+        "id": profile_id,
+        "name": db_name,
+        "email": db_email,
+        "plan_name": db_plan_name,
+        "plan_status": db_plan_status,
+        "credits_limit": db_credits_limit,
+        "credits_used": credits_used,
+        "credits_remaining": credits_remaining,
+        "request_limit": db_request_limit,
+        "graph_limit": db_graph_limit,
+        "audio_limit": db_audio_limit,
+        "token_limit": db_token_limit,
+    }
+
+
+# =============================================================================
 # GRAPH USAGE
 # =============================================================================
 
@@ -170,11 +307,10 @@ def get_graph_count_and_limit(
             """
             SELECT graph_count, graph_limit
             FROM public.user_profile
-            WHERE external_user_id = %s
-              AND name = %s
+                        WHERE external_user_id = %s
             LIMIT 1
             """,
-            (external_user_id, name),
+                        (external_user_id,),
         )
 
         row = cur.fetchone()
@@ -249,8 +385,7 @@ def update_usage_if_exists(
                 ),
                 last_request_at   = NOW(),
                 updated_at        = NOW()
-            WHERE external_user_id = %(external_user_id)s
-              AND name = %(name)s
+                        WHERE external_user_id = %(external_user_id)s
             """,
             {
                 "external_user_id": external_user_id,
@@ -334,7 +469,6 @@ def consume_audio_seconds_if_available(
                     audio_seconds = audio_seconds + %(delta)s,
                     updated_at = NOW()
                 WHERE external_user_id = %(external_user_id)s
-                  AND name = %(name)s
                   AND audio_seconds + %(delta)s <= audio_limit
                 """,
                 {
@@ -367,9 +501,9 @@ def consume_audio_seconds_if_available(
                 audio_limit,
                 audio_seconds
             FROM public.user_profile
-            WHERE name = %s
+            WHERE external_user_id = %s
             """,
-            (name,),
+            (external_user_id,),
         )
 
         row = cur.fetchone()
@@ -468,14 +602,10 @@ def get_user_usage_stats(
                 tokens_used,
                 token_limit
             FROM public.user_profile
-            WHERE external_user_id = %s
-              AND name = %s
+                        WHERE external_user_id = %s
             LIMIT 1
             """,
-            (
-                external_user_id,
-                name,
-            ),
+                        (external_user_id,),
         )
 
         row = cur.fetchone()
@@ -515,15 +645,11 @@ def get_user_usage_stats(
                 request_count,
                 tokens_used
             FROM public.usage_history
-            WHERE external_user_id = %s
-              AND name = %s
+                        WHERE external_user_id = %s
             ORDER BY date DESC
             LIMIT 7
             """,
-            (
-                external_user_id,
-                name,
-            ),
+            (external_user_id,),
         )
 
         history_rows = cur.fetchall()
@@ -622,13 +748,9 @@ def update_daily_history(
             """
             SELECT 1
             FROM public.user_profile
-            WHERE external_user_id = %s
-              AND name = %s
+                        WHERE external_user_id = %s
             """,
-            (
-                external_user_id,
-                name,
-            ),
+                        (external_user_id,),
         )
 
         if not cur.fetchone():
