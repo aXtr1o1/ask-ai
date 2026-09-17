@@ -2,7 +2,11 @@ from fastapi import APIRouter, HTTPException
 import logging
 import asyncio
 import psycopg2
-from app.models.schemas import SessionRequest, ClientInsertionRequest
+from app.models.schemas import (
+    SessionRequest, 
+    ClientInsertionRequest, 
+    UserLimitsUpdate
+)
 from app.services.session_service import get_sessions_for_user, get_chat_history_for_session
 from app.services.postgres_service import save_session_to_postgres_service
 from app.state import frontend_saved_sessions
@@ -11,6 +15,8 @@ from app.services.sync.migrate_user import migrate_user
 from app.services.user_profile_service import (
     get_or_create_user_profile,
     get_user_usage_stats,
+    get_user_profile,
+    update_user_limits,
 )
 
 logger = logging.getLogger('app_endpoints')
@@ -422,7 +428,118 @@ async def get_usage_stats(external_user_id: str, user_name: str):
             external_user_id, user_name, e
         )
         raise HTTPException(status_code=500, detail="Failed to fetch usage stats")
+    
+@app_endpoints_router.get("/user/{external_user_id}", tags=["user"])
+async def get_user(external_user_id: str):
+    external_user_id = external_user_id.strip()
 
+    if not external_user_id:
+        raise HTTPException(
+            status_code=400,
+            detail="external_user_id is required",
+        )
+
+    try:
+        user = await asyncio.to_thread(
+            get_user_profile,
+            external_user_id,
+        )
+
+        if user is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"User not found: {external_user_id}",
+            )
+
+        return {
+            "status": "ok",
+            "user": user,
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "❌ get_user failed | external_user_id=%s | error=%s",
+            external_user_id,
+            e,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to fetch user data",
+        )
+        
+@app_endpoints_router.patch(
+    "/user/{external_user_id}/{user_name}/limits",
+    tags=["user"],
+)
+async def update_user_limits_endpoint(
+    external_user_id: str,
+    user_name: str,
+    request: UserLimitsUpdate,
+):
+    external_user_id = external_user_id.strip()
+    user_name = user_name.strip()
+
+    if not external_user_id:
+        raise HTTPException(
+            status_code=400,
+            detail="external_user_id is required",
+        )
+
+    if not user_name:
+        raise HTTPException(
+            status_code=400,
+            detail="user_name is required",
+        )
+
+    try:
+        user = await asyncio.to_thread(
+            update_user_limits,
+            external_user_id=external_user_id,
+            user_name=user_name,
+            credits_limit=request.credits_limit,
+            request_limit=request.request_limit,
+            graph_limit=request.graph_limit,
+            audio_limit=request.audio_limit,
+        )
+
+        if user is None:
+            raise HTTPException(
+                status_code=404,
+                detail="User not found",
+            )
+
+        return {
+            "status": "ok",
+            "user": user,
+        }
+
+    except HTTPException:
+        raise
+
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e),
+        )
+
+    except Exception as e:
+        logger.error(
+            "❌ update_user_limits failed | external_user_id=%s | name=%s | error=%s",
+            external_user_id,
+            user_name,
+            e,
+            exc_info=True,
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update user limits",
+        )
+        
 @app_endpoints_router.get("/health", tags=["Health"])
 def api_health():
     return {"status": "ok", "service": "Facility Management AI Assistant"}

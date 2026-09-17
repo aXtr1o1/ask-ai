@@ -76,3 +76,9 @@ class GetSpotsInput(BaseModel):
 class GetBookingStatusInput(BaseModel):
     user_name: str = Field(description="The client_name/user_name from the frontend context.")
     booking_id: Optional[str] = Field(default=None, description="The 4-digit booking ID provided by the user. If omitted, returns all bookings for the user.")
+
+class UserLimitsUpdate(BaseModel):
+    credits_limit: float | None = Field(default=None, ge=0)
+    request_limit: int | None = Field(default=None, ge=0)
+    graph_limit: int | None = Field(default=None, ge=0)
+    audio_limit: int | None = Field(default=None, ge=0)

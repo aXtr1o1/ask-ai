@@ -871,3 +871,184 @@ def update_daily_history(
         request_delta,
         tokens_delta,
     )
+    
+    
+# =============================================================================
+# USER PROFILE
+# =============================================================================
+
+def get_user_profile(external_user_id: str) -> dict | None:
+    """
+    Return the complete user_profile row for an external_user_id.
+
+    Returns:
+        dict: User profile data
+        None: User does not exist
+    """
+    if not external_user_id:
+        raise ValueError("external_user_id is required")
+
+    conn = get_pool()
+    conn.rollback()
+
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                id,
+                external_user_id,
+                name,
+                email,
+                plan_name,
+                plan_status,
+                plan_expiry,
+                credits_limit,
+                credits_used,
+                credits_remaining,
+                request_count,
+                graph_count,
+                audio_seconds,
+                graph_limit,
+                audio_limit,
+                has_graph,
+                has_audio,
+                has_file_upload
+            FROM public.user_profile
+            WHERE external_user_id = %s
+            LIMIT 1
+            """,
+            (external_user_id,),
+        )
+
+        row = cur.fetchone()
+
+        if not row:
+            logger.warning(
+                "⚠️ user_profile missing for external_user_id=%s",
+                external_user_id,
+            )
+            return None
+
+        return {
+            "id": str(row[0]) if row[0] else None,
+            "external_user_id": row[1],
+            "name": row[2],
+            "email": row[3],
+            "plan_name": row[4],
+            "plan_status": row[5],
+            "plan_expiry": row[6].isoformat() if row[6] else None,
+
+            "credits_limit": float(row[7] or 0),
+            "credits_used": float(row[8] or 0),
+            "credits_remaining": float(row[9] or 0),
+
+            "request_count": int(row[10] or 0),
+            "graph_count": int(row[11] or 0),
+            "audio_seconds": int(row[12] or 0),
+
+            "graph_limit": int(row[13] or 0),
+            "audio_limit": int(row[14] or 0),
+
+            "has_graph": bool(row[15]),
+            "has_audio": bool(row[16]),
+            "has_file_upload": bool(row[17]),
+        }
+# =============================================================================
+# USER LIMITS UPDATE
+# =============================================================================
+
+def update_user_limits(
+    *,
+    external_user_id: str,
+    user_name: str,
+    credits_limit: float | None = None,
+    request_limit: int | None = None,
+    graph_limit: int | None = None,
+    audio_limit: int | None = None,
+) -> dict | None:
+
+    if not external_user_id:
+        raise ValueError("external_user_id is required")
+    if not user_name:
+        raise ValueError("user_name is required")
+
+    updates = []
+    params = {"external_user_id": external_user_id, "user_name": user_name}
+
+    if credits_limit is not None:
+        updates.append("credits_limit = %(credits_limit)s")
+        params["credits_limit"] = credits_limit
+
+        # Recalculate remaining credits from the new limit.
+        updates.append(
+            "credits_remaining = GREATEST("
+            "CAST(%(credits_limit)s AS numeric) - credits_used, 0)"
+        )
+
+    if request_limit is not None:
+        updates.append("request_limit = %(request_limit)s")
+        params["request_limit"] = request_limit
+
+    if graph_limit is not None:
+        updates.append("graph_limit = %(graph_limit)s")
+        params["graph_limit"] = graph_limit
+
+    if audio_limit is not None:
+        updates.append("audio_limit = %(audio_limit)s")
+        params["audio_limit"] = audio_limit
+
+    if not updates:
+        raise ValueError("At least one limit must be provided")
+
+    updates.append("updated_at = NOW()")
+
+    conn = get_pool()
+    conn.rollback()
+
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            UPDATE public.user_profile
+            SET {", ".join(updates)}
+            WHERE external_user_id = %(external_user_id)s
+                AND name = %(user_name)s
+            RETURNING
+                id,
+                external_user_id,
+                name,
+                credits_limit,
+                credits_used,
+                credits_remaining,
+                request_limit,
+                graph_limit,
+                audio_limit,
+                updated_at
+            """,
+            params,
+        )
+
+        row = cur.fetchone()
+
+        if not row:
+            conn.rollback()
+            logger.warning(
+                "⚠️ user_profile missing for external_user_id=%s, user_name=%s",
+                external_user_id,
+                user_name,
+            )
+            return None
+
+    conn.commit()
+
+    return {
+        "id": str(row[0]),
+        "external_user_id": row[1],
+        "name": row[2],
+        "credits_limit": float(row[3] or 0),
+        "credits_used": float(row[4] or 0),
+        "credits_remaining": float(row[5] or 0),
+        "request_limit": int(row[6] or 0),
+        "graph_limit": int(row[7] or 0),
+        "audio_limit": int(row[8] or 0),
+        "updated_at": row[9].isoformat() if row[9] else None,
+    }
