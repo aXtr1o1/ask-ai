@@ -160,6 +160,14 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
     Each condition is a dict:
         {"field": "WoStatus", "value": "Open"}
 
+    Optionally supports date operators via an "operator" key:
+        {"field": "WoDateTime", "value": "last_6_months", "operator": "last_n_months"}
+        {"field": "WoDateTime", "value": "2025", "operator": "year_eq"}
+
+    Also supports special value strings without explicit operator:
+        {"field": "WoDateTime", "value": "current_year"}
+        {"field": "WoDateTime", "value": "last_year"}
+
     Matching is case-insensitive and normalises internal whitespace (collapses
     runs of spaces to one), so "Mail  Building" (double space, as DB may store it)
     matches a filter value of "Mail Building" (single space) — consistent with how
@@ -190,7 +198,8 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
                 f"Filter condition must be a {{'field': str, 'value': str}} object, got {cond!r}."
             )
         field = cond.get("field", "")
-        value = str(cond.get("value", ""))
+        raw_value = cond.get("value", "")
+        operator = str(cond.get("operator", "")).strip().lower()
 
         actual = resolve_column(df, field)
         if actual is None:
@@ -205,6 +214,15 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
                 f"Available columns: {sorted(df.columns.tolist())}.{hint}"
             )
 
+        if operator == "in":
+            if not isinstance(raw_value, list):
+                raw_value = [raw_value]
+            col = df[actual].fillna("").astype(str).str.strip().str.replace(r"\s+", " ", regex=True).str.lower()
+            norm_values = [" ".join(str(v).split()).lower() for v in raw_value]
+            df = df[col.isin(norm_values)]
+            continue
+
+        value = str(raw_value)
         normalized_operator = value.strip().upper()
 
         if normalized_operator == "IS NOT NULL":
@@ -213,6 +231,112 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
 
         if normalized_operator == "IS NULL":
             df = df[df[actual].isna()]
+            continue
+
+        # ── Date operators ──────────────────────────────────────────────────
+        if operator == "date_between":
+            parts = value.split("|")
+            if len(parts) == 2:
+                start_date = pd.to_datetime(parts[0].strip(), errors="coerce")
+                end_date = pd.to_datetime(parts[1].strip(), errors="coerce")
+                dt_col = pd.to_datetime(df[actual].fillna(""), dayfirst=True, errors="coerce")
+                
+                mask = pd.Series(True, index=df.index)
+                if pd.notna(start_date):
+                    mask &= (dt_col >= start_date)
+                if pd.notna(end_date):
+                    # Make end_date inclusive of the whole day if it's just a date
+                    if end_date.hour == 0 and end_date.minute == 0:
+                        end_date = end_date + pd.Timedelta(days=1, seconds=-1)
+                    mask &= (dt_col <= end_date)
+                
+                df = df[mask]
+            continue
+
+        if operator == "last_n_months":
+            match = re.search(r"(\d+)", value)
+            n = int(match.group(1)) if match else 6
+            now = pd.Timestamp.now()
+            cutoff = now - pd.DateOffset(months=n)
+            dt_col = pd.to_datetime(df[actual].fillna(""), dayfirst=True, errors="coerce")
+            df = df[(dt_col >= cutoff) & (dt_col <= now)]
+            continue
+
+        if operator == "year_eq":
+            try:
+                year = int(value)
+            except ValueError:
+                year = pd.Timestamp.now().year
+            dt_col = pd.to_datetime(df[actual].fillna(""), dayfirst=True, errors="coerce")
+            df = df[dt_col.dt.year == year]
+            continue
+
+        if operator == "month_eq":
+            try:
+                # Value could be "1", "01", "Jan", "January"
+                if value.isdigit():
+                    month = int(value)
+                else:
+                    month = pd.to_datetime(value, format='%b').month if len(value) <= 3 else pd.to_datetime(value, format='%B').month
+            except ValueError:
+                # Default to current month if parsing fails
+                month = pd.Timestamp.now().month
+            dt_col = pd.to_datetime(df[actual].fillna(""), dayfirst=True, errors="coerce")
+            df = df[dt_col.dt.month == month]
+            continue
+
+        # Special value strings without explicit operator
+        if value.lower() == "current_year":
+            dt_col = pd.to_datetime(df[actual].fillna(""), dayfirst=True, errors="coerce")
+            df = df[dt_col.dt.year == pd.Timestamp.now().year]
+            continue
+
+        if value.lower() == "last_year":
+            dt_col = pd.to_datetime(df[actual].fillna(""), dayfirst=True, errors="coerce")
+            df = df[dt_col.dt.year == (pd.Timestamp.now().year - 1)]
+            continue
+
+        # Bare 4-digit year string without explicit operator → year_eq
+        if not operator and re.fullmatch(r"\d{4}", value.strip()):
+            year = int(value.strip())
+            dt_col = pd.to_datetime(df[actual].fillna(""), dayfirst=True, errors="coerce")
+            df = df[dt_col.dt.year == year]
+            continue
+
+        # ── Standard Inequality Operators ───────────────────────────────────
+        if operator in ["gt", "lt", "gte", "lte", "eq", "neq"]:
+            import numpy as np
+            # Attempt to parse as date first if it looks like a date/timestamp column
+            # A simple heuristic: try pd.to_datetime on value, if it works without error and has year/month/day
+            parsed_val = None
+            try:
+                parsed_val = pd.to_datetime(value)
+            except Exception:
+                pass
+            
+            if pd.notna(parsed_val) and ("date" in field.lower() or "time" in field.lower()):
+                col_data = pd.to_datetime(df[actual].fillna(""), dayfirst=True, errors="coerce")
+                compare_val = parsed_val
+            else:
+                col_data = pd.to_numeric(df[actual], errors="coerce")
+                try:
+                    compare_val = float(value)
+                except ValueError:
+                    col_data = df[actual].astype(str)
+                    compare_val = str(value)
+            
+            if operator == "gt":
+                df = df[col_data > compare_val]
+            elif operator == "gte":
+                df = df[col_data >= compare_val]
+            elif operator == "lt":
+                df = df[col_data < compare_val]
+            elif operator == "lte":
+                df = df[col_data <= compare_val]
+            elif operator == "eq":
+                df = df[col_data == compare_val]
+            elif operator == "neq":
+                df = df[col_data != compare_val]
             continue
 
         # Collapse internal whitespace on both sides so "Mail  Building" (DB) matches

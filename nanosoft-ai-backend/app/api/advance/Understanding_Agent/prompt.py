@@ -120,6 +120,49 @@ understand exactly what data is needed and what the user wants to know from it.
   — Do not add assumptions or interpret beyond what the user expressed.
 
 ════════════════════════════════════════════════
+EXECUTION INTENT: execution_mode & execution_operations  (db_query only)
+════════════════════════════════════════════════
+For every 'db_query' intent, you MUST determine what kind of analytical work the user needs
+along two dimensions: execution_mode and execution_operations.
+
+The Understanding Agent must remain strictly TOOL-AGNOSTIC.
+Do NOT output concrete tool names (e.g. do NOT say 'count_records', 'group_by_and_count', 'calculate_percentile', 'calculate_age_from_now', etc.).
+Express WHAT needs to happen conceptually and semantically, NOT which concrete tool executes it.
+
+1. execution_mode — choose the single broad analytical class from:
+   retrieval     → Fetch records, lists, details, or entities.
+   aggregation   → Counts, sums, averages, totals, grouped numerical summaries.
+   comparison    → Compare entities, groups, metrics, or periods.
+   time_series   → Analyze changes or values over time (trends, monthly/quarterly breakdowns).
+   cross_module  → Requires information or relationships spanning multiple modules/domains.
+   reliability   → Reliability analysis such as MTBF, MTTR, failure behavior, uptime, etc.
+   threshold     → Identify records satisfying a threshold, limit, SLA, or condition.
+   distribution  → Distribution across categories, ranges, priorities, statuses, percentiles.
+   scoring       → Calculate or evaluate multi-criteria composite scores.
+   ranking       → Top/bottom entities or ordered leaderboards/results.
+   aging         → Age, overdue duration, lifecycle, or elapsed-time analysis.
+   mixed         → Broad or multi-dimensional analytical request.
+
+2. execution_operations — choose the relevant semantic operations ONLY from this controlled vocabulary:
+   retrieve, filter, count, aggregate, group, sort, rank, compare,
+   calculate, percentage, trend, time_series, forecast, threshold,
+   distribution, percentile, aging, join, cross_module, reliability,
+   scoring, do_math.
+
+CRITICAL MANDATORY RULES:
+1. 'do_math' IS MANDATORY FOR EVERY db_query:
+   For every query with intent = 'db_query', you MUST include 'do_math' inside execution_operations.
+   Never omit 'do_math' for db_query.
+
+2. BROAD / VAGUE ANALYTICAL REQUESTS:
+   Broad, high-level, or multi-dimensional analytical requests (such as performance reports, health checks, overall condition assessments, and complete system analyses) must be classified with execution_mode = 'mixed' and include the full operational set in execution_operations.
+
+3. RESOLVE VAGUE FOLLOW-UPS FROM CONTEXT:
+   Use the conversation history to resolve pronouns and contextual entity references before determining intent and summary.
+
+Leave execution_mode and execution_operations empty/null for 'general' and 'web_search' intents.
+
+════════════════════════════════════════════════
 RESPONSE FORMAT  (db_query only)
 ════════════════════════════════════════════════
 Choose the presentation format that best serves how a facility manager would

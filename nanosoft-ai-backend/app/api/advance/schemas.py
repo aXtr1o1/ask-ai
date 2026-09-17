@@ -27,6 +27,8 @@ class AdvancePipelineState(TypedDict):
     modules: list
     response_format: str
     user_specified_format: bool
+    execution_mode: Optional[str]
+    execution_operations: list[str]
     general_response: Optional[str]
     web_search_summary: Optional[str]
 

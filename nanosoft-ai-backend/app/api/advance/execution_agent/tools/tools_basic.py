@@ -43,6 +43,7 @@ def count_records(
     condition_field: str = "",
     condition_value: str = "",
     conditions: list | None = None,
+    filters: list | None = None,
 ) -> dict:
     """
     Count records in a module.
@@ -52,7 +53,7 @@ def count_records(
         Leave condition_field empty to count all records.
         Pass condition_value="" to count rows where the field is blank or null.
 
-      Multi-condition AND: pass conditions as a list of dicts, e.g.:
+      Multi-condition AND: pass filters (or conditions) as a list of dicts, e.g.:
         [{"field": "WoStatus", "value": "Open"}, {"field": "PriorityName", "value": "High"}]
         All conditions are applied with AND logic.
 
@@ -64,18 +65,21 @@ def count_records(
         condition_field: Column to filter on (single condition, optional)
         condition_value: Value to match in condition_field; "" matches blank/null
         conditions:      List of {"field": str, "value": str} dicts for AND filtering
+        filters:         Alias for conditions (standardized filters argument)
     """
     df = load_records_as_dataframe(state, module)
 
-    if conditions:
-        df, err = _safe_apply(df, conditions)
+    active_filters = filters if filters is not None else conditions
+    if active_filters:
+        df, err = _safe_apply(df, active_filters)
         if err:
             return err
         return {
             "_result_type": "single_number",
             "module": module,
             "count": len(df),
-            "conditions": conditions,
+            "conditions": active_filters,
+            "filters": active_filters,
         }
 
     if condition_field:

@@ -13,7 +13,7 @@ from app.api.advance.Formatting_agent.agent import format_response
 
 logger = logging.getLogger("advance.pipeline")
 
-def understanding_node(*state: AdvancePipelineState) -> dict:
+def understanding_node(state: AdvancePipelineState) -> dict:
     result = classify_query(
         query=state["query"],
         session_id=state["session_id"],
@@ -30,6 +30,8 @@ def understanding_node(*state: AdvancePipelineState) -> dict:
         "modules": result["modules"],
         "response_format": result.get("response_format", "PLAIN_TEXT"),
         "user_specified_format": result.get("user_specified_format", False),
+        "execution_mode": result.get("execution_mode"),
+        "execution_operations": result.get("execution_operations", []),
         "general_response": result.get("general_response"),
         "web_search_summary": result.get("web_search_summary"),
         "ua_token_usage": result.get("token_usage", {}),
@@ -98,6 +100,10 @@ def execution_node(state: AdvancePipelineState) -> dict:
         filtered_records  = preprocessed_data,
         response_format   = response_format,
         user_specified    = user_specified,
+        execution_mode    = state.get("execution_mode"),
+        execution_operations = state.get("execution_operations", []),
+        filter_values     = state.get("filter_values", {}),
+        limit             = state.get("limit"),
     )
 
     # Build the formatting context — resolves format, shape, final answer

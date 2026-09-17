@@ -43,7 +43,14 @@ from app.api.advance.execution_agent.prompt.tool_meta import (
     OPTIONAL_ARGS,
 )
 from app.api.advance.execution_agent.queue.lineage import validate_field_lineage
-from app.api.advance.execution_agent.prompt.prompts import PLANNER_SYSTEM_PROMPT
+from app.api.advance.execution_agent.prompt.prompts import (
+    PLANNER_SYSTEM_PROMPT,
+    build_planner_prompt,
+)
+from app.api.advance.execution_agent.prompt.tool_router import (
+    ALL_TOOLS,
+    route_tools,
+)
 from app.api.advance.execution_agent.queue.queue_runner import run_queue
 from app.api.advance.execution_agent.agent.agent_logger import (
     log_question,
@@ -81,7 +88,7 @@ def _extract_refs(val) -> list[str]:
     return []
 
 
-def _validate_queue(queue: list) -> None:
+def _validate_queue(queue: list, candidate_tools: set[str] | list[str] | None = None) -> None:
     """
     Structural and $ref validation of the planned queue.
 
@@ -138,6 +145,12 @@ def _validate_queue(queue: list) -> None:
         current_idx = step["step"]
         current_tool = step["tool"]
         args = step.get("args", {})
+
+        if candidate_tools is not None and current_tool not in candidate_tools:
+            raise ValueError(
+                f"Step {current_idx}: tool '{current_tool}' is not in candidate_tools. "
+                f"Allowed candidate tools: {sorted(candidate_tools)}"
+            )
 
         # Check required arguments are present (and not None) for known tools.
         required = REQUIRED_ARGS.get(current_tool, [])
@@ -241,6 +254,13 @@ def run_execution(
     progress_callback: callable = None,
     response_format: str = "PLAIN_TEXT",
     user_specified: bool = False,
+    execution_mode: str | None = None,
+    execution_operations: list[str] | None = None,
+    filter_values: dict | None = None,
+    limit: int | None = None,
+    candidate_tools: list[str] | None = None,
+    enum_values: dict | None = None,
+    **kwargs: Any,
 ) -> dict:
     """
     Main entry point for the execution layer.
@@ -287,6 +307,19 @@ def run_execution(
     # ── Phase 1: Plan the queue (LLM called once, streaming) ───────────────
     log_question(question, modules)
 
+    candidate_tools_before = len(ALL_TOOLS)
+    if candidate_tools is None:
+        candidate_tools = route_tools(
+            execution_mode=execution_mode,
+            execution_operations=execution_operations,
+            modules=modules,
+            schema=filter_fields,
+            filter_values=filter_values,
+            limit=limit,
+            records=filtered_records,
+        )
+    candidate_tools_after = len(candidate_tools)
+
     schema_text = (
         json.dumps(filter_fields, indent=2)
         if filter_fields
@@ -300,20 +333,35 @@ def run_execution(
     human_message = (
         f"Question: {question}\n\n"
         f"Available modules: {modules}\n\n"
+        f"Candidate tools: {candidate_tools}\n\n"
         f"Column definitions per module:\n{schema_text}\n\n"
         f"Allowed enum values (use these EXACTLY as filter_value — "
         f"no paraphrasing):\n{enum_text}\n\n"
         f"Intended presentation format: {response_format}\n\n"
-        f"Produce the execution queue as a JSON array."
+        f"Produce the execution queue as a JSON array using ONLY the candidate tools provided."
     )
 
+    planner_prompt = build_planner_prompt(
+        candidate_tools=candidate_tools,
+        modules=modules,
+    )
+
+    if len(modules) <= 1 and len(candidate_tools) <= 5:
+        thinking_budget = 256
+    elif len(modules) <= 1 or len(candidate_tools) <= 8:
+        thinking_budget = 512
+    else:
+        thinking_budget = 1024
+
+    include_thoughts = bool(thought_callback is not None)
+
     config = types.GenerateContentConfig(
-        system_instruction=PLANNER_SYSTEM_PROMPT,
+        system_instruction=planner_prompt,
         response_mime_type="application/json",
         temperature=0,
         thinking_config=types.ThinkingConfig(
-            thinking_budget=1024,
-            include_thoughts=True,
+            thinking_budget=thinking_budget,
+            include_thoughts=include_thoughts,
         ),
     )
 
@@ -460,9 +508,19 @@ def run_execution(
         )
 
     # ── Coerce step args ───────────────────────────────────────────────────
+    # Tools that natively accept 'conditions' — all others use 'filters'
+    _CONDITIONS_TOOLS = {"count_records"}
+
     for step in parsed:
         if isinstance(step, dict):
             args = step.get("args") or {}
+
+            # Coerce conditions ↔ filters
+            tool_name = step.get("tool", "")
+            if "conditions" in args and "filters" not in args and tool_name not in _CONDITIONS_TOOLS:
+                args["filters"] = args.pop("conditions")
+            elif "filters" in args and "conditions" not in args and tool_name in _CONDITIONS_TOOLS:
+                args["conditions"] = list(args["filters"])
 
             for k, v in args.items():
                 if v is None:
@@ -518,7 +576,7 @@ def run_execution(
 
     start_exec = time.perf_counter()
     try:
-        _validate_queue(queue)
+        _validate_queue(queue, candidate_tools=candidate_tools)
         log_queue(queue)
 
         # ── Phase 2: Execute the queue (no LLM) ────────────────────────────
@@ -575,6 +633,18 @@ def run_execution(
         "output_tokens": ea_output_tokens,
         "thought_tokens": ea_thought_tokens,
         "total_tokens": ea_total_tokens,
+    }
+    used_tools = list(dict.fromkeys([step["tool"] for step in queue if isinstance(step, dict) and "tool" in step]))
+    result["metrics"] = {
+        "candidate_tools_before": candidate_tools_before,
+        "candidate_tools_after": candidate_tools_after,
+        "prompt_tool_count": len(candidate_tools),
+        "execution_mode": execution_mode or "unknown",
+        "candidate_tools": candidate_tools,
+        "selected_tools": candidate_tools,
+        "selected_tools_count": len(candidate_tools),
+        "used_tools": used_tools,
+        "used_tools_count": len(used_tools),
     }
 
     return result
