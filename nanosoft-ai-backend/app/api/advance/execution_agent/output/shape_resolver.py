@@ -203,9 +203,10 @@ _COMPATIBLE: dict[str, set[str]] = {
     "summary_metrics":      {"PLAIN_TEXT"},
     "value_list":           {"PLAIN_TEXT", "BULLET_LIST", "NUMBERED_LIST"},
     "grouped_numeric_data": {"GRAPH", "TABLE", "PLAIN_TEXT"},
-    "record_set":           {"TABLE", "PLAIN_TEXT"},
+    "record_set":           {"GRAPH", "TABLE", "PLAIN_TEXT"},
     "mixed_list":           {"TABLE", "PLAIN_TEXT"},
     "error":                {"PLAIN_TEXT"},
+
     "insufficient_data":    {"PLAIN_TEXT"},
     "empty_list":           {"PLAIN_TEXT"},
 }

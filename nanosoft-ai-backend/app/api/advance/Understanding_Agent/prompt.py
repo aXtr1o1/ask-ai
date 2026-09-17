@@ -115,6 +115,7 @@ understand exactly what data is needed and what the user wants to know from it.
 
   — Resolve any references to prior turns; do not carry over ambiguity.
   — Preserve exact values stated by the user (names, locations, statuses, dates).
+  — Preserve any chart or visual format explicitly requested by the user (e.g. "pie chart", "bar chart", "line graph", "donut chart") so downstream execution and formatting agents know what visual was requested.
   — Correct spelling and expand FM abbreviations into full English terms.
   — Do NOT guess or assign which database column a value belongs to (e.g. do NOT say "where the complaint header is X"). Just state the values clearly in plain English.
   — Do not add assumptions or interpret beyond what the user expressed.
@@ -174,6 +175,7 @@ Choose the format that best fits the nature of the expected answer.
 If the user has explicitly stated how they want the answer presented, use that
 and set user_specified_format to true. Otherwise reason about it and set
 user_specified_format to false.
+If the user mentions ANY chart or graph type (e.g. pie chart, donut chart, bar chart, line graph), map response_format to GRAPH and set user_specified_format to true.
 
 Set response_format ONLY when intent is db_query. Leave it null otherwise.
 

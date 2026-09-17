@@ -34,6 +34,7 @@ import {
   IconLayoutGrid, IconMenu2, IconX, IconCrown,
   IconDotsVertical, IconCopy, IconCheck, IconBulb, IconFolder, IconDeviceAnalytics
 } from "@tabler/icons-react";
+import { AIAvatar } from "./components/AIAvatar";
 // ─── Types ───────────────────────────────────────────────────────────────────
 type MultiDatasetView = {
   name: string;
@@ -5502,7 +5503,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                     return (
                       <div key={idx} className={`message-row ${msg.role}`}>
                         {!isUser && !isError && (
-                          <div className="avatar-box"><IconAI /></div>
+                          <AIAvatar status={isStreaming ? 'answering' : 'idle'} />
                         )}
 
                         <div
@@ -5874,7 +5875,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                   const isDarkTheme = typeof window !== 'undefined' ? document.documentElement.getAttribute('data-theme') === 'dark' : (theme === 'dark');
                   return (
                     <div className="loading-indicator" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-                      <div className="avatar-box"><IconAI /></div>
+                      <AIAvatar status="thinking" />
                       {/* Bubble with cycling sliding workflow text */}
                       <div className="ai-bubble" style={{
                         background: isDarkTheme ? '#111111' : '#ffffff',
@@ -6101,7 +6102,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                   currentPlan={currentPlan}
                   profileName={loggedInUser || "My Account"}
                   subUserName={userIdFromUrl ?? loggedInUser ?? ""}
-                  externalUserId={userIdInt ? String(userIdInt) : (loggedInUser ?? "")}
+                  externalUserId={clientNameFromUrl ?? loggedInUser ?? ""}
                   email={userEmail ?? ""}
                   onMobileSidebarOpenChange={(open) => setIsManageAccountMenuOpen(open)}
                 />

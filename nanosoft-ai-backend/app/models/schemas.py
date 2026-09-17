@@ -51,6 +51,7 @@ class ClientInsertionRequest(BaseModel):
     userId: str
     clientName: str
     userName: str
+    email: Optional[str] = None
     service: str
     token: str
 

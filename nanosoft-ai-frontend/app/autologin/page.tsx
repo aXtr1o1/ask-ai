@@ -113,7 +113,7 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
   if (autoLoginOutput?.userID != null && autoLoginOutput?.userName && autoLoginOutput?.service) {
     const backendBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
     const clientInsertionUrl = `${backendBaseUrl}/api/client_insertion`;
-    const authToken = xAuth?.startsWith("Bearer ") ? xAuth : xAuth ? `Bearer ${xAuth}` : "";
+    const authToken = xAuth?.replace(/^Bearer\s+/i, "") ?? "";
     const clientName =
       (() => {
         try {
@@ -143,6 +143,7 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
         body: JSON.stringify({
           userId: String(autoLoginOutput.userID),
           userName: autoLoginOutput.userName,
+          email,
           service: autoLoginOutput.service,
           clientName,
           token: authToken,
