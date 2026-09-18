@@ -59,40 +59,57 @@ def calculate_credits(total_tokens: int) -> Decimal:
 # =============================================================================
 
 def get_credits_remaining(
-    external_user_id: str,
     name: str,
+    external_user_id: str | None = None,
 ) -> Decimal | None:
     """
     Return credits_remaining for an existing user, else None.
 
-    The profile is identified by external_user_id + name.
+    Args:
+        name:             user_profile.name (required — the profile key used by
+                          billing/quota logic throughout the advance pipeline).
+        external_user_id: When supplied the query is additionally filtered by
+                          external_user_id for a tighter match.  Optional so
+                          callers that only have the resolved profile name
+                          (e.g. the advance audio route) do not need to pass it.
     """
-    if not external_user_id or not name:
-        raise ValueError("external_user_id and name are required")
+    if not name:
+        raise ValueError("name is required")
 
     conn = get_pool()
     conn.rollback()
 
     with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT credits_remaining
-            FROM public.user_profile
-                        WHERE external_user_id = %s
-            LIMIT 1
-            """,
-                        (external_user_id,),
-        )
+        if external_user_id:
+            cur.execute(
+                """
+                SELECT credits_remaining
+                FROM public.user_profile
+                WHERE external_user_id = %s
+                  AND name = %s
+                LIMIT 1
+                """,
+                (external_user_id, name),
+            )
+        else:
+            cur.execute(
+                """
+                SELECT credits_remaining
+                FROM public.user_profile
+                WHERE name = %s
+                LIMIT 1
+                """,
+                (name,),
+            )
 
         row = cur.fetchone()
 
         if not row:
             logger.warning(
-                "⚠️ user_profile missing for "
-                "external_user_id=%s name=%s "
+                "⚠️ user_profile missing for name=%s external_user_id=%s "
                 "(credits check skipped)",
-                external_user_id,
                 name,
+                external_user_id,
             )
             return None
 
@@ -100,6 +117,7 @@ def get_credits_remaining(
             return Decimal(str(row[0] or 0))
         except Exception:
             return Decimal("0")
+
 
 
 # =============================================================================
@@ -877,13 +895,12 @@ def update_daily_history(
 # USER PROFILE
 # =============================================================================
 
-def get_user_profile(external_user_id: str) -> dict | None:
+def get_user_profile(external_user_id: str) -> list[dict]:
     """
-    Return the complete user_profile row for an external_user_id.
+    Return all user_profile rows for an external_user_id (organization).
 
     Returns:
-        dict: User profile data
-        None: User does not exist
+        list[dict]: List of user profile data. Empty list if none exist.
     """
     if not external_user_id:
         raise ValueError("external_user_id is required")
@@ -895,7 +912,6 @@ def get_user_profile(external_user_id: str) -> dict | None:
         cur.execute(
             """
             SELECT
-                id,
                 external_user_id,
                 name,
                 email,
@@ -915,51 +931,54 @@ def get_user_profile(external_user_id: str) -> dict | None:
                 has_file_upload
             FROM public.user_profile
             WHERE external_user_id = %s
-            LIMIT 1
+            ORDER BY id ASC
             """,
             (external_user_id,),
         )
 
-        row = cur.fetchone()
+        rows = cur.fetchall()
 
-        if not row:
+        if not rows:
             logger.warning(
                 "⚠️ user_profile missing for external_user_id=%s",
                 external_user_id,
             )
-            return None
+            return []
 
-        return {
-            "id": str(row[0]) if row[0] else None,
-            "external_user_id": row[1],
-            "name": row[2],
-            "email": row[3],
-            "plan_name": row[4],
-            "plan_status": row[5],
-            "plan_expiry": row[6].isoformat() if row[6] else None,
+        profiles = []
+        for row in rows:
+            profiles.append({
+                "organization": row[0],
+                "name": row[1],
+                "email": row[2],
+                "plan_name": row[3],
+                "plan_status": row[4],
+                "plan_expiry": row[5].isoformat() if row[5] else None,
 
-            "credits_limit": float(row[7] or 0),
-            "credits_used": float(row[8] or 0),
-            "credits_remaining": float(row[9] or 0),
+                "credits_limit": float(row[6] or 0),
+                "credits_used": float(row[7] or 0),
+                "credits_remaining": float(row[8] or 0),
 
-            "request_count": int(row[10] or 0),
-            "graph_count": int(row[11] or 0),
-            "audio_seconds": int(row[12] or 0),
+                "request_count": int(row[9] or 0),
+                "graph_count": int(row[10] or 0),
+                "audio_seconds": int(row[11] or 0),
 
-            "graph_limit": int(row[13] or 0),
-            "audio_limit": int(row[14] or 0),
+                "graph_limit": int(row[12] or 0),
+                "audio_limit": int(row[13] or 0),
 
-            "has_graph": bool(row[15]),
-            "has_audio": bool(row[16]),
-            "has_file_upload": bool(row[17]),
-        }
+                "has_graph": bool(row[14]),
+                "has_audio": bool(row[15]),
+                "has_file_upload": bool(row[16]),
+            })
+            
+        return profiles
 # =============================================================================
 # USER LIMITS UPDATE
 # =============================================================================
 
 def update_user_limits(
     *,
-    external_user_id: str,
+    organization: str,
     user_name: str,
     credits_limit: float | None = None,
     request_limit: int | None = None,
@@ -967,13 +986,13 @@ def update_user_limits(
     audio_limit: int | None = None,
 ) -> dict | None:
 
-    if not external_user_id:
-        raise ValueError("external_user_id is required")
+    if not organization:
+        raise ValueError("organization is required")
     if not user_name:
         raise ValueError("user_name is required")
 
     updates = []
-    params = {"external_user_id": external_user_id, "user_name": user_name}
+    params = {"organization": organization, "user_name": user_name}
 
     if credits_limit is not None:
         updates.append("credits_limit = %(credits_limit)s")
@@ -1010,10 +1029,9 @@ def update_user_limits(
             f"""
             UPDATE public.user_profile
             SET {", ".join(updates)}
-            WHERE external_user_id = %(external_user_id)s
+            WHERE external_user_id = %(organization)s
                 AND name = %(user_name)s
             RETURNING
-                id,
                 external_user_id,
                 name,
                 credits_limit,
@@ -1032,8 +1050,8 @@ def update_user_limits(
         if not row:
             conn.rollback()
             logger.warning(
-                "⚠️ user_profile missing for external_user_id=%s, user_name=%s",
-                external_user_id,
+                "⚠️ user_profile missing for organization=%s, user_name=%s",
+                organization,
                 user_name,
             )
             return None
@@ -1041,14 +1059,14 @@ def update_user_limits(
     conn.commit()
 
     return {
-        "id": str(row[0]),
-        "external_user_id": row[1],
-        "name": row[2],
-        "credits_limit": float(row[3] or 0),
-        "credits_used": float(row[4] or 0),
-        "credits_remaining": float(row[5] or 0),
-        "request_limit": int(row[6] or 0),
-        "graph_limit": int(row[7] or 0),
-        "audio_limit": int(row[8] or 0),
-        "updated_at": row[9].isoformat() if row[9] else None,
+        "organization": row[0],
+        "name": row[1],
+        "credits_limit": float(row[2] or 0),
+        "credits_used": float(row[3] or 0),
+        "credits_remaining": float(row[4] or 0),
+        "request_limit": int(row[5] or 0),
+        "graph_limit": int(row[6] or 0),
+        "audio_limit": int(row[7] or 0),
+        "updated_at": row[8].isoformat() if row[8] else None,
     }
+    

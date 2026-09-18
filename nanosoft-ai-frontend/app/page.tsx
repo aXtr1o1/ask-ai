@@ -34,7 +34,6 @@ import {
   IconLayoutGrid, IconMenu2, IconX, IconCrown,
   IconDotsVertical, IconCopy, IconCheck, IconBulb, IconFolder, IconDeviceAnalytics
 } from "@tabler/icons-react";
-import { AIAvatar } from "./components/AIAvatar";
 // ─── Types ───────────────────────────────────────────────────────────────────
 type MultiDatasetView = {
   name: string;
@@ -155,7 +154,6 @@ function md(text: string): string {
   text = text.replace(/\*(.+?)\*/g, "<em>$1</em>");
   return text;
 }
-
 // ── Format Multi-line Context Summary (safely render markdown & newlines) ──
 function formatContextSummary(text: string): string {
   if (!text) return "";
@@ -5503,7 +5501,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                     return (
                       <div key={idx} className={`message-row ${msg.role}`}>
                         {!isUser && !isError && (
-                          <AIAvatar status={isStreaming ? 'answering' : 'idle'} />
+                          <div className="avatar-box"><IconAI /></div>
                         )}
 
                         <div
@@ -5875,7 +5873,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                   const isDarkTheme = typeof window !== 'undefined' ? document.documentElement.getAttribute('data-theme') === 'dark' : (theme === 'dark');
                   return (
                     <div className="loading-indicator" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-                      <AIAvatar status="thinking" />
+                      <div className="avatar-box"><IconAI /></div>
                       {/* Bubble with cycling sliding workflow text */}
                       <div className="ai-bubble" style={{
                         background: isDarkTheme ? '#111111' : '#ffffff',

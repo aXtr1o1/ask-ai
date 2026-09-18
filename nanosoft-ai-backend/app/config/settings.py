@@ -32,3 +32,6 @@ SYNC_INTERVAL_MINUTES = int(os.getenv("SYNC_INTERVAL_MINUTES", "20"))
 SYNC_PAGE_SIZE = int(os.getenv("SYNC_PAGE_SIZE", "1000"))
 LOGIN_USERNAME = os.getenv("SYNC_LOGIN_USERNAME", "test_user")  
 LOGIN_PASSWORD = os.getenv("SYNC_LOGIN_PASSWORD", "test_pass")
+
+# Admin API key — used to authenticate /user/* endpoints
+APP_API_KEY = os.getenv("APP_API_KEY", "")

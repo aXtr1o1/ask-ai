@@ -429,31 +429,37 @@ async def get_usage_stats(external_user_id: str, user_name: str):
         )
         raise HTTPException(status_code=500, detail="Failed to fetch usage stats")
     
-@app_endpoints_router.get("/user/{external_user_id}", tags=["user"])
-async def get_user(external_user_id: str):
-    external_user_id = external_user_id.strip()
+@app_endpoints_router.get(
+    "/user/{organization}",
+    tags=["user"],
+    summary="Get user profile by organisation (external_user_id)",
+)
+async def get_user(
+    organization: str,
+):
+    organization = organization.strip()
 
-    if not external_user_id:
+    if not organization:
         raise HTTPException(
             status_code=400,
-            detail="external_user_id is required",
+            detail="organization is required",
         )
 
     try:
         user = await asyncio.to_thread(
             get_user_profile,
-            external_user_id,
+            organization,
         )
 
-        if user is None:
+        if not user or len(user) == 0:
             raise HTTPException(
                 status_code=404,
-                detail=f"User not found: {external_user_id}",
+                detail=f"User not found: {organization}",
             )
 
         return {
             "status": "ok",
-            "user": user,
+            "users": user,
         }
 
     except HTTPException:
@@ -461,8 +467,8 @@ async def get_user(external_user_id: str):
 
     except Exception as e:
         logger.error(
-            "❌ get_user failed | external_user_id=%s | error=%s",
-            external_user_id,
+            "❌ get_user failed | organization=%s | error=%s",
+            organization,
             e,
             exc_info=True,
         )
@@ -472,21 +478,22 @@ async def get_user(external_user_id: str):
         )
         
 @app_endpoints_router.patch(
-    "/user/{external_user_id}/{user_name}/limits",
+    "/user/{organization}/{user_name}/limits",
     tags=["user"],
+    summary="Update usage limits for a user within an organisation",
 )
 async def update_user_limits_endpoint(
-    external_user_id: str,
+    organization: str,
     user_name: str,
     request: UserLimitsUpdate,
 ):
-    external_user_id = external_user_id.strip()
+    organization = organization.strip()
     user_name = user_name.strip()
 
-    if not external_user_id:
+    if not organization:
         raise HTTPException(
             status_code=400,
-            detail="external_user_id is required",
+            detail="organization is required",
         )
 
     if not user_name:
@@ -498,7 +505,7 @@ async def update_user_limits_endpoint(
     try:
         user = await asyncio.to_thread(
             update_user_limits,
-            external_user_id=external_user_id,
+            organization=organization,
             user_name=user_name,
             credits_limit=request.credits_limit,
             request_limit=request.request_limit,
@@ -528,8 +535,8 @@ async def update_user_limits_endpoint(
 
     except Exception as e:
         logger.error(
-            "❌ update_user_limits failed | external_user_id=%s | name=%s | error=%s",
-            external_user_id,
+            "❌ update_user_limits failed | organization=%s | name=%s | error=%s",
+            organization,
             user_name,
             e,
             exc_info=True,

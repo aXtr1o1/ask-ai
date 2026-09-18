@@ -848,7 +848,11 @@ async def ws_chat_endpoint(websocket: WebSocket):
             try:
                 # ── Credits gate: if credits_remaining == 0, skip model ───────
                 try:
-                    credits_remaining = await asyncio.to_thread(get_credits_remaining, user_name, sub_user_name)  # TODO: swap to real external user id from auth
+                    credits_remaining = await asyncio.to_thread(
+                        get_credits_remaining,
+                        sub_user_name,   # name  (profile key)
+                        user_name,       # external_user_id  (organisation / client_name)
+                    )
                 except Exception as e:
                     logger.warning("⚠️ credits check failed (continuing): %s", str(e)[:200])
                     credits_remaining = None

@@ -92,7 +92,7 @@ async def advance_ask_ai_audio(
 
         credits_remaining = await asyncio.to_thread(
             get_credits_remaining,
-            profile_name,
+            profile_name,  # name — resolved above via get_profile_name_by_external_user_id
         )
         if credits_remaining is not None and credits_remaining <= 0:
             raise HTTPException(
