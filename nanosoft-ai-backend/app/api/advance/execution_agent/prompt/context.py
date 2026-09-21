@@ -10,7 +10,7 @@ Purpose:
     group results correctly, and give a complete, accurate answer.
 
 Usage:
-    from app.api.advance.execution_agent.context import MODULE_RELATIONSHIP_CONTEXT
+    from app.api.advance.execution_agent.prompt.context import MODULE_RELATIONSHIP_CONTEXT
     # Inject MODULE_RELATIONSHIP_CONTEXT into the Execution Agent system prompt.
 """
 
@@ -151,123 +151,7 @@ is essential for interpreting data correctly across multiple modules.
   the complete entity list on the side being checked for absence.
 """
 
+
 def build_relationship_context(modules: list[str] | None = None) -> str:
-    """
-    Dynamically build FM module relationship documentation scoped ONLY
-    to the active modules in the query. Single module queries omit cross-module links.
-    """
-    if not modules or len(modules) <= 1:
-        return ""
-
-    mod_set = {m.lower().strip() for m in modules if m}
-    sections = []
-
-    # 1. Location hierarchy if any hierarchy nodes are involved
-    hierarchy_nodes = {"location", "building", "floor", "spot"}
-    if mod_set & hierarchy_nodes:
-        sections.append(
-            "  [location → building → floor → spot]\n"
-            "    Link: spot.FloorCode = floor.FloorCode\n"
-            "          spot.BuildingCode = floor.BuildingCode = building.BuildingCode\n"
-            "          spot.LocalityCode = floor.LocalityCode = building.LocalityCode = location.LocalityCode"
-        )
-
-        operational_nodes = {"assets", "bdm", "ppm", "fa", "sb"}
-        active_ops = mod_set & operational_nodes
-        if active_ops:
-            op_str = ", ".join(sorted(active_ops))
-            sections.append(
-                f"  [({op_str}) → location / building / floor / spot]\n"
-                "    Link: Operational modules link to the hierarchy via name matching:\n"
-                f"          ({op_str}).LocalityName = location.LocalityName\n"
-                f"          ({op_str}).BuildingName = building.BuildingName\n"
-                f"          ({op_str}).FloorName = floor.FloorName\n"
-                f"          ({op_str}).SpotName = spot.SpotName"
-            )
-
-    # 2. bdm / ppm to assets
-    if "bdm" in mod_set and "assets" in mod_set:
-        sections.append(
-            "  [bdm → assets]\n"
-            "    Link: bdm.AssetTagNo = assets.AssetTagNo\n"
-            "          bdm.EquipmentRefNo = assets.EquipmentRefNo\n"
-            "          bdm.AssetBarcode = assets.AssetBarcode\n"
-            "    Condition: assets.EnableBDM = true"
-        )
-
-    if "ppm" in mod_set and "assets" in mod_set:
-        sections.append(
-            "  [ppm → assets]\n"
-            "    Link: ppm.AssetTagNo = assets.AssetTagNo\n"
-            "          ppm.EquipmentRefNo = assets.EquipmentRefNo\n"
-            "    Condition: assets.EnablePPM = true"
-        )
-
-    # 3. contracts relationships
-    if "contracts" in mod_set:
-        if "bdm" in mod_set:
-            sections.append(
-                "  [bdm → contracts]\n"
-                "    Link: bdm.ContractName = contracts.ContractName\n"
-                "    Condition: contracts.IsBDM = true"
-            )
-        if "ppm" in mod_set:
-            sections.append(
-                "  [ppm → contracts]\n"
-                "    Link: ppm.ContractName = contracts.ContractName\n"
-                "    Condition: contracts.IsPPM = true"
-            )
-        if "fa" in mod_set:
-            sections.append(
-                "  [fa → contracts]\n"
-                "    Link: fa.ContractName = contracts.ContractName\n"
-                "          fa.ContractCode = contracts.ContractCode"
-            )
-        if "sb" in mod_set:
-            sections.append(
-                "  [sb → contracts]\n"
-                "    Link: sb.ContractName = contracts.ContractName\n"
-                "          sb.ContractCode = contracts.ContractCode"
-            )
-
-    # 4. employees relationships
-    if "employees" in mod_set:
-        emp_links = []
-        if "bdm" in mod_set:
-            emp_links.append("bdm: bdm.AnalysisTechName / bdm.ExecutionTechName ≈ employees.EmployeeFullName")
-        if "ppm" in mod_set:
-            emp_links.append("ppm: ppm.PMTechName ≈ employees.EmployeeFullName")
-        if "fa" in mod_set:
-            emp_links.append("fa: fa.RMTechName ≈ employees.EmployeeFullName")
-        if "sb" in mod_set:
-            emp_links.append("sb: sb.SBTechName ≈ employees.EmployeeFullName")
-        if emp_links:
-            sections.append(
-                "  [Operational modules → employees]\n" + "\n".join(f"    {l}" for l in emp_links)
-            )
-
-    # 5. Capability flags
-    if "assets" in mod_set and ("ppm" in mod_set or "bdm" in mod_set):
-        sections.append(
-            "  [ASSET CAPABILITY FLAGS (on assets module)]\n"
-            "    assets.IsEnablePPM = true → PPM work orders can be created for this asset.\n"
-            "    assets.IsEnableBDM = true → BDM complaints can be raised for this asset."
-        )
-
-    if "contracts" in mod_set and ("ppm" in mod_set or "bdm" in mod_set):
-        sections.append(
-            "  [CONTRACT CAPABILITY FLAGS (on contracts module)]\n"
-            "    contracts.IsPPM = true → Contract covers Planned Preventive Maintenance.\n"
-            "    contracts.IsBDM = true → Contract covers Breakdown Maintenance."
-        )
-
-    if not sections:
-        return ""
-
-    header = (
-        "════════════════════════════════════════════════\n"
-        f"FM MODULE RELATIONSHIPS (relevant to: {', '.join(sorted(mod_set))})\n"
-        "════════════════════════════════════════════════\n"
-    )
-    return header + "\n\n".join(sections)
-
+    """Return all FM module relationships context unconditionally."""
+    return MODULE_RELATIONSHIP_CONTEXT

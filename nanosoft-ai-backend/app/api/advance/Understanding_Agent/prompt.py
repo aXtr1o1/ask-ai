@@ -161,6 +161,10 @@ CRITICAL MANDATORY RULES:
 3. RESOLVE VAGUE FOLLOW-UPS FROM CONTEXT:
    Use the conversation history to resolve pronouns and contextual entity references before determining intent and summary.
 
+4. STRICT CONTROLLED VOCABULARY:
+   You MUST select values for execution_mode and execution_operations strictly and verbatim from the controlled vocabulary above.
+   Do not use unlisted synonyms, plurals, or variations (e.g. use 'aggregate' not 'aggregation', 'rank' not 'ranking' for operations; use 'ranking' not 'rank' for execution_mode).
+
 Leave execution_mode and execution_operations empty/null for 'general' and 'web_search' intents.
 
 ════════════════════════════════════════════════

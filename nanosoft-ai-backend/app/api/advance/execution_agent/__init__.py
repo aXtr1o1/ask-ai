@@ -7,4 +7,4 @@ continues to work regardless of internal restructuring.
 """
 from app.api.advance.execution_agent.agent.agent          import run_execution          # noqa: F401
 from app.api.advance.execution_agent.output.context_builder import build_formatting_context  # noqa: F401
-from app.api.advance.execution_agent.router import route_tools  # noqa: F401
+from app.api.advance.execution_agent.prompt.tool_router import route_tools  # noqa: F401

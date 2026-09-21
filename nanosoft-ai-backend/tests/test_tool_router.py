@@ -526,9 +526,10 @@ class TestExecutionPlannerScopingAndValidation:
         assert reduction_pct >= 40.0, f"Expected >= 40% reduction, got {reduction_pct:.1f}%"
 
     def test_relationship_context_scoping(self):
-        """Single module queries omit relationship context; multi-module includes it."""
+        """Module relationship context is sent unconditionally no matter what."""
         single_rel = build_relationship_context(["assets"])
-        assert single_rel == "", "Single-module query must have empty relationship context"
+        assert "FM MODULE RELATIONSHIPS" in single_rel
+        assert "[bdm → assets]" in single_rel
 
         multi_rel = build_relationship_context(["assets", "bdm"])
         assert "[bdm → assets]" in multi_rel
@@ -604,7 +605,7 @@ class TestEndToEndSemanticRoutingSimulation:
         assert "count_records" in planner_prompt
         assert "final_answer_tool" in planner_prompt
         assert "### forecast_linear" not in planner_prompt
-        assert "FM MODULE RELATIONSHIPS" not in planner_prompt  # single module
+        assert "FM MODULE RELATIONSHIPS" in planner_prompt  # relationships always included
 
         # Step 4: Planner generates queue using candidate tools
         planned_queue = [
@@ -655,10 +656,8 @@ class TestEndToEndSemanticRoutingSimulation:
         assert "calculate_date_difference_stats" not in candidates
 
     def test_re_export_compatibility(self):
-        """Verify that execution_agent.router and execution_agent.tool_router export the same API."""
-        from app.api.advance.execution_agent.router import route_tools as rt_router
-        from app.api.advance.execution_agent.tool_router import route_tools as rt_tool_router
+        """Verify that execution_agent re-exports route_tools from prompt.tool_router."""
+        from app.api.advance.execution_agent import route_tools as rt_pkg
         from app.api.advance.execution_agent.prompt.tool_router import route_tools as rt_prompt_router
-        assert rt_router is rt_prompt_router
-        assert rt_tool_router is rt_prompt_router
+        assert rt_pkg is rt_prompt_router
 

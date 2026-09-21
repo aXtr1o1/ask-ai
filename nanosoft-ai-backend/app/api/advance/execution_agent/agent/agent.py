@@ -346,13 +346,6 @@ def run_execution(
         modules=modules,
     )
 
-    if len(modules) <= 1 and len(candidate_tools) <= 5:
-        thinking_budget = 256
-    elif len(modules) <= 1 or len(candidate_tools) <= 8:
-        thinking_budget = 512
-    else:
-        thinking_budget = 1024
-
     include_thoughts = bool(thought_callback is not None)
 
     config = types.GenerateContentConfig(
@@ -360,7 +353,7 @@ def run_execution(
         response_mime_type="application/json",
         temperature=0,
         thinking_config=types.ThinkingConfig(
-            thinking_budget=thinking_budget,
+            thinking_budget=1024,
             include_thoughts=include_thoughts,
         ),
     )

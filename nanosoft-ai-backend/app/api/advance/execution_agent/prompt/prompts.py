@@ -56,7 +56,7 @@ Steps are numbered from 0. A step can only reference steps that come before it.
 DATE & TIME FILTERING (CRITICAL)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-When the user asks for a date range or specific time period (e.g., "from jan to june this year", "last 3 months", "2025", "since yesterday"), you MUST translate this into formal operators. NEVER pass natural language like "Jan to June" or "this year" directly as a plain value without the appropriate operator! Assume the current year is 2026.
+When the user asks for a date range or specific time period (e.g., "from jan to june this year", "last 3 months", "2025", "since yesterday"), you MUST translate this into formal operators. NEVER pass natural language like "Jan to June" or "this year" directly as a plain value without the appropriate operator! Assume the current year is current_year.
 
 Available Date Operators:
 1. `date_between`: For explicit ranges. Value MUST be formatted as `YYYY-MM-DD|YYYY-MM-DD`.
