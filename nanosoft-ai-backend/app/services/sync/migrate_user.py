@@ -8,7 +8,7 @@ import logging
 from datetime import datetime, timezone
 
 from app.api.database.postgres_client import get_pool
-from .config import ENDPOINTS
+from .config import ENDPOINTS,LOGIN_USERNAME,LOGIN_PASSWORD
 from .fetcher import fetch_single_page
 from .upsert_assets import upsert_assets
 from .upsert_ppm import upsert_ppm
@@ -32,6 +32,40 @@ def _dedup(records: list, key: str) -> list:
     for r in records:
         seen[r.get(key) or ""] = r
     return list(seen.values())
+
+import requests
+
+def get_tokens(base_url, username, password):
+    """
+    Authenticate against the SmartFM API and return the token response.
+    """
+
+    login_url = f"{base_url.rstrip('/')}/login"
+
+    payload = {
+        "username": username,
+        "password": password,
+    }
+
+    try:
+        response = requests.post(
+            login_url,
+            json=payload,
+            timeout=30,
+        )
+
+        response.raise_for_status()
+        data = response.json()
+
+        return {
+            "token": data["token"],
+            "userId": data["userId"],
+        }
+
+    except requests.RequestException as e:
+        raise RuntimeError(
+            f"Failed to authenticate with SmartFM API: {e}"
+        ) from e    
 
 
 # ─────────────────────────────────────────────────────────────
