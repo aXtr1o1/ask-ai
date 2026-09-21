@@ -36,9 +36,6 @@ def _dedup(records: list, key: str) -> list:
 import requests
 
 def get_tokens(base_url, username, password):
-    """
-    Authenticate against the SmartFM API and return the token response.
-    """
 
     login_url = f"{base_url.rstrip('/')}/login"
 
@@ -46,6 +43,7 @@ def get_tokens(base_url, username, password):
         "username": username,
         "password": password,
     }
+    logging.info("Login URL: %s", login_url)
 
     try:
         response = requests.post(
@@ -54,20 +52,51 @@ def get_tokens(base_url, username, password):
             timeout=30,
         )
 
+        logging.info("SmartFM login response | status=%s",response.status_code)
+        logging.info("SmartFM login response body: %s",response.text)
+
         response.raise_for_status()
         data = response.json()
 
+        logging.info("SmartFM login JSON parsed | keys=%s", list(data.keys()) if isinstance(data, dict) else type(data))
+
+        token = data.get("token")
+        user_id = data.get("userId")
+
+        logging.info("SmartFM login result | token_exists=%s | token_length=%s | userId=%s",bool(token),len(token) if token else 0,user_id)
+
+        if not token:
+            logging.error("❌ SmartFM login succeeded but token is missing")
+
+        if not user_id:
+            logging.warning("⚠️ SmartFM login succeeded but userId is missing")
+
         return {
-            "token": data["token"],
-            "userId": data["userId"],
+            "token": token,
+            "userId": user_id,
         }
 
     except requests.RequestException as e:
+        logging.error(
+            "❌ SmartFM authentication request failed: %s",
+            e,
+            exc_info=True
+        )
+
         raise RuntimeError(
             f"Failed to authenticate with SmartFM API: {e}"
-        ) from e    
+        ) from e
 
+    except (ValueError, KeyError) as e:
+        logging.error(
+            "❌ Failed to parse SmartFM login response: %s",
+            e,
+            exc_info=True
+        )
 
+        raise RuntimeError(
+            f"Invalid SmartFM login response: {e}"
+        ) from e
 # ─────────────────────────────────────────────────────────────
 # MIGRATE USER — 5 endpoints: Assets, PPM, BDM, FA, SB
 # 1. Insert new row into client_sync_config (last_synced_at = NULL)
@@ -83,6 +112,15 @@ def migrate_user(
     user_name:   str,
     jwt_token:   str,
 ) -> dict:
+
+    if not jwt_token:
+        logging.info("Bro jwt empty bro")
+        token,userId = get_tokens(base_url=base_url, username=LOGIN_USERNAME, password=LOGIN_PASSWORD)
+        logging.info("got the token broo: %s", token)
+        jwt_token=token
+
+    if jwt_token:
+        logging.info("got the jwt token from the header gng",jwt_token)
 
     migrate_start = datetime.now(timezone.utc)
     log.info("=" * 60)

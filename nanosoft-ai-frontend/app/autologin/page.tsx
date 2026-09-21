@@ -32,6 +32,7 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
     p1Length: p1?.length,
     hasXAuth: !!xAuth,
     hasUserId: !!userId,
+    p1: p1
   });
 
   if (!p1) {
@@ -129,6 +130,7 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
       service: autoLoginOutput.service,
       clientName,
       hasToken: !!authToken,
+      Token: authToken,
     });
 
 

@@ -293,15 +293,14 @@ async def client_insertion(request: ClientInsertionRequest):
     email      = request.email.strip() if request.email else None
     service    = request.service.strip()
     client_name = request.clientName.strip()
-    token      = request.token.strip().removeprefix("Bearer ").strip()
+    token      = request.token.strip() 
 
 
-    logger.info(f"This is the token broo {token}")
+    logger.info(f"This is the token broo from the client insertion endppoint {token}")
 
     if not userId or not userName:
         logger.info("invalid client insertion payload")
         raise HTTPException(status_code=400, detail="userId and userName are required")
-    
     conn = None
     try:
         conn = get_pool()
@@ -320,7 +319,7 @@ async def client_insertion(request: ClientInsertionRequest):
         )
         row = cursor.fetchone()
         cursor.close()
-        logger.info("fetched data broo")
+        logger.info(f"fetched data broo{row}")
 
     except Exception as e:
         logger.error(

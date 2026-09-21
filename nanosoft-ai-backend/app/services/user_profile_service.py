@@ -263,6 +263,7 @@ def get_or_create_user_profile(
         db_graph_limit,
         db_audio_limit,
         db_token_limit,
+        db_user_id,
     ) = row
 
     if db_name != name:
@@ -286,6 +287,7 @@ def get_or_create_user_profile(
         "graph_limit": db_graph_limit,
         "audio_limit": db_audio_limit,
         "token_limit": db_token_limit,
+        "user_id": db_user_id,
     }
 
 
