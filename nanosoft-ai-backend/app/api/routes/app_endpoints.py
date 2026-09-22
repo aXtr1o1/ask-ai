@@ -295,7 +295,7 @@ async def client_insertion(request: ClientInsertionRequest):
     client_name = request.clientName.strip()
     token      = request.token.strip() 
 
-
+    logger.info(f"Received client insertion request | client_name={client_name} | userId={userId} | userName={userName} | service={service} | email={email}")
     logger.info(f"This is the token broo from the client insertion endppoint {token}")
 
     if not userId or not userName:
@@ -396,7 +396,7 @@ async def client_insertion(request: ClientInsertionRequest):
         }
 
     except Exception as e:
-        logger.error(f"❌ migrate_user failed | client={client_name} | error={e}", exc_info=True)
+        logger.error(f"❌ migrate_user failed | client={client_name}| user_id={user_id} {userId}| error={e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Client migration failed. Please try again.")
 
 

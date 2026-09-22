@@ -153,27 +153,27 @@ def run_sync() -> dict:
             ins = upd = err = 0
             try:
                 if endpoint == "/getAssets":
-                    ins, upd, err = upsert_assets(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_assets(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getPPM":
-                    ins, upd, err = upsert_ppm(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_ppm(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getBDM":
-                    ins, upd, err = upsert_bdm(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_bdm(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getFA":
-                    ins, upd, err = upsert_fa(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_fa(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getSB":
-                    ins, upd, err = upsert_sb(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_sb(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getContract":
-                    ins, upd, err = upsert_contract(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_contract(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getEmployee":
-                    ins, upd, err = upsert_employee(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_employee(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getLocation":
-                    ins, upd, err = upsert_location(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_location(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getBuilding":
-                    ins, upd, err = upsert_building(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_building(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getFloor":
-                    ins, upd, err = upsert_floor(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_floor(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getSpot":
-                    ins, upd, err = upsert_spot(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_spot(cursor, all_records, user_id, client_name)
                 else:
                     log.warning(f"  Unknown endpoint {endpoint} — skipping.")
                     del all_records

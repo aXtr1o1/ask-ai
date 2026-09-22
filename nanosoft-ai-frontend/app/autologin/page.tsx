@@ -82,13 +82,14 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
     userID?: number;
     userName?: string;
     service?: string;
+    email?: string;
   } | null = null;
 
   // call autoLogin FRONTEND API
   try {
     const response = await fetch(autoLoginUrl, { cache: "no-store" });
     const result = (await response.json().catch(() => ({}))) as {
-      Output?: { userID?: number; userName?: string; service?: string };
+      Output?: { userID?: number; userName?: string; service?: string; email?: string; Email?: string };
     };
     console.log("[autologin] autoLogin result", {
       status: response.status,
@@ -101,6 +102,7 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
         userID: result.Output.userID,
         userName: result.Output.userName,
         service: result.Output.service,
+        email: result.Output.email || result.Output.Email,
       };
     }
   } catch (err) {
@@ -145,7 +147,7 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
         body: JSON.stringify({
           userId: String(autoLoginOutput.userID),
           userName: autoLoginOutput.userName,
-          email,
+          email: autoLoginOutput.email || email,
           service: autoLoginOutput.service,
           clientName,
           token: authToken,
@@ -219,8 +221,8 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
       {
         userName: autoLoginOutput.userName,
         clientName: clientName,
-        userId: "1",
-        email: email,
+        userId: String(autoLoginOutput.userID),
+        email: autoLoginOutput.email || email,
         cl: LoginPageClientLogoPath ?? "",
         fl: LoginFooterLogoPath ?? "",
       },
@@ -230,7 +232,7 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
     console.log("[autologin] signing JWT payload", {
       userName: autoLoginOutput.userName,
       clientName: clientName,
-      userId: "1",
+      userId: String(autoLoginOutput.userID),
       cl: LoginPageClientLogoPath ?? "",
       fl: LoginFooterLogoPath ?? "",
     });
