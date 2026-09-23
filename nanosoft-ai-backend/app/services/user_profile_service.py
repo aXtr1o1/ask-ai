@@ -153,6 +153,7 @@ def get_or_create_user_profile(
     *,
     external_user_id: str,
     name: str,
+    user_id: int,
     email: str | None = None,
     plan_name: str = "free",
     plan_status: str = "active",
@@ -163,8 +164,8 @@ def get_or_create_user_profile(
     token_limit: int = 0,
 ) -> dict:
     """Fetch a profile by external ID or create it with initial allowances."""
-    if not external_user_id or not name:
-        raise ValueError("external_user_id and name are required")
+    if not external_user_id or not name or not user_id:
+        raise ValueError("external_user_id, name and user id are required")
 
     credits_limit = Decimal(str(credits_limit or 0))
     conn = get_pool()
@@ -175,26 +176,26 @@ def get_or_create_user_profile(
             """
             SELECT id, name, email, plan_name, plan_status,
                    credits_limit, credits_used, credits_remaining,
-                   request_limit, graph_limit, audio_limit, token_limit
+                   request_limit, user_id, graph_limit, audio_limit, token_limit
             FROM public.user_profile
             WHERE external_user_id = %s
               AND name = %s
+              AND user_id = %s
             LIMIT 1
             """,
-            (external_user_id, name),
+            (external_user_id, name, user_id),
         )
         exact_match = cur.fetchone()
-
         if exact_match is None:
+            logger.info("bro did not get any match T-T")
             cur.execute(
                 """
                 INSERT INTO public.user_profile
                     (external_user_id, name, email, plan_name, plan_status,
                      credits_limit, credits_remaining,
-                     request_limit, graph_limit, audio_limit, token_limit)
+                     request_limit, graph_limit, audio_limit, token_limit, user_id)
                 VALUES
-                    (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (external_user_id) DO NOTHING
+                    (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     external_user_id,
@@ -208,6 +209,7 @@ def get_or_create_user_profile(
                     graph_limit,
                     audio_limit,
                     token_limit,
+                    user_id,
                 ),
             )
 
@@ -218,21 +220,25 @@ def get_or_create_user_profile(
                 SET email = %s,
                     updated_at = NOW()
                 WHERE external_user_id = %s
-                  AND (email IS NULL OR BTRIM(email) = '')
+                AND name = %s
+                AND user_id = %s
+                AND (email IS NULL OR BTRIM(email) = '')
                 """,
-                (email, external_user_id),
+                (email, external_user_id, name, user_id),
             )
 
         cur.execute(
             """
             SELECT id, name, email, plan_name, plan_status,
-                   credits_limit, credits_used, credits_remaining,
-                   request_limit, graph_limit, audio_limit, token_limit
+                credits_limit, credits_used, credits_remaining,
+                request_limit, user_id, graph_limit, audio_limit, token_limit
             FROM public.user_profile
             WHERE external_user_id = %s
+            AND name = %s
+            AND user_id = %s
             LIMIT 1
             """,
-            (external_user_id,),
+            (external_user_id, name, user_id),
         )
         row = cur.fetchone()
 
@@ -257,6 +263,7 @@ def get_or_create_user_profile(
         db_graph_limit,
         db_audio_limit,
         db_token_limit,
+        db_user_id,
     ) = row
 
     if db_name != name:
@@ -280,6 +287,7 @@ def get_or_create_user_profile(
         "graph_limit": db_graph_limit,
         "audio_limit": db_audio_limit,
         "token_limit": db_token_limit,
+        "user_id": db_user_id,
     }
 
 

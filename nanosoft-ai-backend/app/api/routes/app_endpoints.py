@@ -293,12 +293,14 @@ async def client_insertion(request: ClientInsertionRequest):
     email      = request.email.strip() if request.email else None
     service    = request.service.strip()
     client_name = request.clientName.strip()
-    token      = request.token.strip().removeprefix("Bearer ").strip()
+    token      = request.token.strip() 
+
+    logger.info(f"Received client insertion request | client_name={client_name} | userId={userId} | userName={userName} | service={service} | email={email}")
+    logger.info(f"This is the token broo from the client insertion endppoint {token}")
 
     if not userId or not userName:
         logger.info("invalid client insertion payload")
         raise HTTPException(status_code=400, detail="userId and userName are required")
-    
     conn = None
     try:
         conn = get_pool()
@@ -310,12 +312,14 @@ async def client_insertion(request: ClientInsertionRequest):
             SELECT client_name, base_url, user_id, user_name, jwt_token, last_synced_at
             FROM client_sync_config
             WHERE client_name = %s
+            AND user_id = %s
             LIMIT 1
             """,
-            (client_name,),
+            (client_name, userId),
         )
         row = cursor.fetchone()
         cursor.close()
+        logger.info(f"fetched data broo{row}")
 
     except Exception as e:
         logger.error(
@@ -333,6 +337,7 @@ async def client_insertion(request: ClientInsertionRequest):
         profile = await asyncio.to_thread(
             get_or_create_user_profile,
             external_user_id=client_name,
+            user_id=userId,
             name=userName,
             email=email,
         )
@@ -346,7 +351,9 @@ async def client_insertion(request: ClientInsertionRequest):
         raise HTTPException(status_code=500, detail="User profile creation failed")
 
     # ── Old client — already exists ──
+    
     if row:
+        logger.info(f"look at this row brosik {row}")
         client_name, base_url, db_user_id, db_user_name, db_jwt_token, last_synced_at = row
         return {
             "client_type": "old",
@@ -389,7 +396,7 @@ async def client_insertion(request: ClientInsertionRequest):
         }
 
     except Exception as e:
-        logger.error(f"❌ migrate_user failed | client={client_name} | error={e}", exc_info=True)
+        logger.error(f"❌ migrate_user failed | client={client_name}| user_id={user_id} {userId}| error={e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Client migration failed. Please try again.")
 
 
