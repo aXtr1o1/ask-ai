@@ -126,8 +126,6 @@ def upsert_contract(cursor, records: list, user_id: int, user_name: str):
                 "ShiftNoofPrimary", "ShiftNoofSecondary"
             ) VALUES %s
             ON CONFLICT (user_id, user_name, "ContractIDPK") DO UPDATE SET
-                user_id                = EXCLUDED.user_id,
-                user_name              = EXCLUDED.user_name,
                 "ContractCode"         = EXCLUDED."ContractCode",
                 "ContractName"         = EXCLUDED."ContractName",
                 "ContractDate"         = EXCLUDED."ContractDate",

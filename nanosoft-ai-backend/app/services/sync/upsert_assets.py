@@ -65,8 +65,6 @@ def upsert_assets(cursor, records: list, user_id: int, user_name: str):
                 "ServiceAreaName", "TradeGroupName", "DrawingNo", "Remarks"
             ) VALUES %s
             ON CONFLICT (user_id, user_name, "AssetTagNo") DO UPDATE SET
-                user_id               = EXCLUDED.user_id,
-                user_name             = EXCLUDED.user_name,
                 "AssetBarcode"         = EXCLUDED."AssetBarcode",
                 "EquipmentName"        = EXCLUDED."EquipmentName",
                 "EquipmentRefNo"       = EXCLUDED."EquipmentRefNo",

@@ -73,8 +73,6 @@ def upsert_location(cursor, records: list, user_id: int, user_name: str):
                 "AdminLocalityTypeCode", "AdminLocalityTypeName"
             ) VALUES %s
             ON CONFLICT (user_id, user_name, "LocalityIDPK") DO UPDATE SET
-                user_id                 = EXCLUDED.user_id,
-                user_name               = EXCLUDED.user_name,
                 "LocalityCode"          = EXCLUDED."LocalityCode",
                 "LocalityName"          = EXCLUDED."LocalityName",
                 "LocAddress1"           = EXCLUDED."LocAddress1",

@@ -8,7 +8,6 @@ Location, Building, Floor, Spot
 
 import logging
 import requests
-
 from datetime import datetime, timezone
 
 from app.api.database.postgres_client import get_pool
@@ -723,6 +722,7 @@ def migrate_user(
                 conn.rollback()
 
             else:
+                conn.commit()
 
                 log.info(
                     f"  [{endpoint}] ✅ Upsert returned | "

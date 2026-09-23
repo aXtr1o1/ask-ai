@@ -82,8 +82,6 @@ def upsert_spot(cursor, records: list, user_id: int, user_name: str):
                 "AssWingCode", "AssWingName"
             ) VALUES %s
             ON CONFLICT (user_id, user_name, "SpotIDPK") DO UPDATE SET
-                user_id         = EXCLUDED.user_id,
-                user_name       = EXCLUDED.user_name,
                 "SpotCode"      = EXCLUDED."SpotCode",
                 "SpotName"      = EXCLUDED."SpotName",
                 "SpotNo"        = EXCLUDED."SpotNo",

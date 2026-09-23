@@ -88,8 +88,6 @@ def upsert_building(cursor, records: list, user_id: int, user_name: str):
                 "EmployeeCode1", "FirstName1", "EmpContactNo11", "EmpEmailOfficial1", "LastName1"
             ) VALUES %s
             ON CONFLICT (user_id, user_name, "BuildingIDPK") DO UPDATE SET
-                user_id                 = EXCLUDED.user_id,
-                user_name               = EXCLUDED.user_name,
                 "BuildingCode"          = EXCLUDED."BuildingCode",
                 "BuildingName"          = EXCLUDED."BuildingName",
                 "BuildingNo"            = EXCLUDED."BuildingNo",

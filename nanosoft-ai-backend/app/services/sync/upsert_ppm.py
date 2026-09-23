@@ -55,8 +55,6 @@ def upsert_ppm(cursor, records: list, user_id: int, user_name: str):
                 "LastStandByRemarks", "PPMPendingPeriod", "SLADuration"
             ) VALUES %s
             ON CONFLICT (user_id, user_name, "WorkOrder") DO UPDATE SET
-                user_id                = EXCLUDED.user_id,
-                user_name              = EXCLUDED.user_name,
                 "AssetTagNo"           = EXCLUDED."AssetTagNo",
                 "EquipmentRefNo"       = EXCLUDED."EquipmentRefNo",
                 "PPMStatus"            = EXCLUDED."PPMStatus",

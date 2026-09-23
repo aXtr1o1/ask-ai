@@ -142,8 +142,6 @@ def upsert_employee(cursor, records: list, user_id: int, user_name: str):
                 "Color", "VehicleNo"
             ) VALUES %s
             ON CONFLICT (user_id, user_name, "EmployeeIDPK") DO UPDATE SET
-                user_id                = EXCLUDED.user_id,
-                user_name              = EXCLUDED.user_name,
                 "EmployeeCode"         = EXCLUDED."EmployeeCode",
                 "EmployeeFullName"     = EXCLUDED."EmployeeFullName",
                 "FirstName"            = EXCLUDED."FirstName",

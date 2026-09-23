@@ -71,8 +71,6 @@ def upsert_bdm(cursor, records: list, user_id: int, user_name: str):
                 "StandByRemarks"
             ) VALUES %s
             ON CONFLICT (user_id, user_name, "ComplaintNo") DO UPDATE SET
-                user_id               = EXCLUDED.user_id,
-                user_name             = EXCLUDED.user_name,
                 "AssetTagNo"           = EXCLUDED."AssetTagNo",
                 "AssetBarcode"         = EXCLUDED."AssetBarcode",
                 "ClientWoNo"           = EXCLUDED."ClientWoNo",

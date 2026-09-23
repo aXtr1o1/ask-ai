@@ -69,8 +69,6 @@ def upsert_floor(cursor, records: list, user_id: int, user_name: str):
                 "BuildingCode", "BuildingName"
             ) VALUES %s
             ON CONFLICT (user_id, user_name, "FloorIDPK") DO UPDATE SET
-                user_id         = EXCLUDED.user_id,
-                user_name       = EXCLUDED.user_name,
                 "FloorCode"     = EXCLUDED."FloorCode",
                 "FloorName"     = EXCLUDED."FloorName",
                 "IsNonContract" = EXCLUDED."IsNonContract",
