@@ -19,8 +19,8 @@ def upsert_fa(cursor, records: list, user_id: int, user_name: str):
 
         # ── COUNT before upsert ───────────────────────────────
         cursor.execute(
-            'SELECT COUNT(*) FROM public."FacilityAudit" WHERE user_name = %s',
-            (user_name,)
+            'SELECT COUNT(*) FROM public."FacilityAudit" WHERE user_name = %s AND user_id = %s',
+            (user_name, user_id)
         )
         before_count = cursor.fetchone()[0]
         log.info(f"    [FA] Records in DB before upsert: {before_count}")
@@ -137,36 +137,73 @@ def upsert_fa(cursor, records: list, user_id: int, user_name: str):
                 "Remarks", "FilePath",
                 "CreatedUserID", "CreatedTtm", "UpdatedTtm"
             ) VALUES %s
-            ON CONFLICT (user_name, "RMComplaintNo") DO UPDATE SET
-                user_id                  = EXCLUDED.user_id,
-                user_name                = EXCLUDED.user_name,
-                "RMBDMWOCompletedDate"   = EXCLUDED."RMBDMWOCompletedDate",
-                "RMOverDueTime"          = EXCLUDED."RMOverDueTime",
-                "RMTechnicalFindings"    = EXCLUDED."RMTechnicalFindings",
-                "RMMaintenanceRemarks"   = EXCLUDED."RMMaintenanceRemarks",
-                "RMMaintenanceHrs"       = EXCLUDED."RMMaintenanceHrs",
-                "RMResponseTime"         = EXCLUDED."RMResponseTime",
-                "RMResolutionTime"       = EXCLUDED."RMResolutionTime",
-                "IsRMRework"             = EXCLUDED."IsRMRework",
-                "IsRMWithdraw"           = EXCLUDED."IsRMWithdraw",
-                "IsRMCCMAnaliyseClosed"  = EXCLUDED."IsRMCCMAnaliyseClosed",
-                "IsActive"               = EXCLUDED."IsActive",
-                "ReworkRemarks"          = EXCLUDED."ReworkRemarks",
-                "RMWithdrawRemarks"      = EXCLUDED."RMWithdrawRemarks",
-                "RMTechName"             = EXCLUDED."RMTechName",
-                "RMTechRemarks"          = EXCLUDED."RMTechRemarks",
-                "RMTeStartDateTime"      = EXCLUDED."RMTeStartDateTime",
-                "RMTeEndDateTime"        = EXCLUDED."RMTeEndDateTime",
-                "RMStageName"            = EXCLUDED."RMStageName",
-                "RMStageSeqNo"           = EXCLUDED."RMStageSeqNo",
-                "UpdatedTtm"             = EXCLUDED."UpdatedTtm",
-                updated_at               = NOW()
+            ON CONFLICT (user_id, user_name, "RMComplaintNo") DO UPDATE SET
+                "RMCCMComplaintIDPK"   = EXCLUDED."RMCCMComplaintIDPK",
+                "RMCCMComplaintCode"   = EXCLUDED."RMCCMComplaintCode",
+                "RMComplainedDateTime" = EXCLUDED."RMComplainedDateTime",
+                "RMBDMWOCompletedDate" = EXCLUDED."RMBDMWOCompletedDate",
+                "RMOverDueTime"        = EXCLUDED."RMOverDueTime",
+                "RMETADate"            = EXCLUDED."RMETADate",
+                "RMRequestDetailsDesc" = EXCLUDED."RMRequestDetailsDesc",
+                "RMTechnicalFindings"  = EXCLUDED."RMTechnicalFindings",
+                "RMMaintenanceRemarks" = EXCLUDED."RMMaintenanceRemarks",
+                "RMDownloadStat"       = EXCLUDED."RMDownloadStat",
+                "RMTotalAmount"        = EXCLUDED."RMTotalAmount",
+                "RMMaintenanceHrs"     = EXCLUDED."RMMaintenanceHrs",
+                "RMManPower"           = EXCLUDED."RMManPower",
+                "RMManHours"           = EXCLUDED."RMManHours",
+                "RMFlowSeqNo"          = EXCLUDED."RMFlowSeqNo",
+                "RMBDMStageDesc"       = EXCLUDED."RMBDMStageDesc",
+                "RMXComplaintNo"       = EXCLUDED."RMXComplaintNo",
+                "RMXComplaintDate"     = EXCLUDED."RMXComplaintDate",
+                "RMResponseTime"       = EXCLUDED."RMResponseTime",
+                "RMResolutionTime"     = EXCLUDED."RMResolutionTime",
+                "IsRMBMS"              = EXCLUDED."IsRMBMS",
+                "IsRMRework"           = EXCLUDED."IsRMRework",
+                "IsRMWithdraw"         = EXCLUDED."IsRMWithdraw",
+                "IsRMTechManual"       = EXCLUDED."IsRMTechManual",
+                "IsRMCCMAnaliyseClosed" = EXCLUDED."IsRMCCMAnaliyseClosed",
+                "IsDraft"              = EXCLUDED."IsDraft",
+                "IsActive"             = EXCLUDED."IsActive",
+                "DeleStat"             = EXCLUDED."DeleStat",
+                "ReworkRemarks"        = EXCLUDED."ReworkRemarks",
+                "RMWithdrawRemarks"    = EXCLUDED."RMWithdrawRemarks",
+                "RMTechName"           = EXCLUDED."RMTechName",
+                "RMTechRemarks"        = EXCLUDED."RMTechRemarks",
+                "RMTeStartDateTime"    = EXCLUDED."RMTeStartDateTime",
+                "RMTeEndDateTime"      = EXCLUDED."RMTeEndDateTime",
+                "BDMLongitude"         = EXCLUDED."BDMLongitude",
+                "BDMLattitude"         = EXCLUDED."BDMLattitude",
+                "LocalityCode"         = EXCLUDED."LocalityCode",
+                "LocalityName"         = EXCLUDED."LocalityName",
+                "BuildingCode"         = EXCLUDED."BuildingCode",
+                "BuildingName"         = EXCLUDED."BuildingName",
+                "FloorName"            = EXCLUDED."FloorName",
+                "SpotName"             = EXCLUDED."SpotName",
+                "ContractCode"         = EXCLUDED."ContractCode",
+                "ContractName"         = EXCLUDED."ContractName",
+                "DivisionCode"         = EXCLUDED."DivisionCode",
+                "DivisionName"         = EXCLUDED."DivisionName",
+                "RMStageSeqNo"         = EXCLUDED."RMStageSeqNo",
+                "RMStageName"          = EXCLUDED."RMStageName",
+                "FrequencyCode"        = EXCLUDED."FrequencyCode",
+                "FrequencyName"        = EXCLUDED."FrequencyName",
+                "PriorityName"         = EXCLUDED."PriorityName",
+                "RMCategoryName"       = EXCLUDED."RMCategoryName",
+                "RMCategorySubName"    = EXCLUDED."RMCategorySubName",
+                "Remarks"              = EXCLUDED."Remarks",
+                "FilePath"             = EXCLUDED."FilePath",
+                "CreatedUserID"        = EXCLUDED."CreatedUserID",
+                "CreatedTtm"           = EXCLUDED."CreatedTtm",
+                "UpdatedTtm"           = EXCLUDED."UpdatedTtm",
+                updated_at             = NOW()
         """, rows, page_size=1000)
 
         # ── COUNT after upsert ────────────────────────────────
         cursor.execute(
-            'SELECT COUNT(*) FROM public."FacilityAudit" WHERE user_name = %s',
-            (user_name,)
+            'SELECT COUNT(*) FROM public."FacilityAudit" '
+            'WHERE user_id = %s AND user_name = %s',
+            (user_id, user_name)
         )
         after_count = cursor.fetchone()[0]
         log.info(f"    [FA] Records in DB after upsert: {after_count}")

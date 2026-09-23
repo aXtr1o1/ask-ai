@@ -29,8 +29,8 @@ def upsert_floor(cursor, records: list, user_id: int, user_name: str):
 
         # ── COUNT before upsert ───────────────────────────────
         cursor.execute(
-            'SELECT COUNT(*) FROM public.floor WHERE user_name = %s',
-            (user_name,)
+            'SELECT COUNT(*) FROM public.floor WHERE user_name = %s AND user_id = %s',
+            (user_name, user_id)
         )
         before_count = cursor.fetchone()[0]
         log.info(f"    [Floor] Records in DB before upsert: {before_count}")
@@ -68,7 +68,7 @@ def upsert_floor(cursor, records: list, user_id: int, user_name: str):
                 "LocalityCode", "LocalityName",
                 "BuildingCode", "BuildingName"
             ) VALUES %s
-            ON CONFLICT ("FloorIDPK") DO UPDATE SET
+            ON CONFLICT (user_id, user_name, "FloorIDPK") DO UPDATE SET
                 user_id         = EXCLUDED.user_id,
                 user_name       = EXCLUDED.user_name,
                 "FloorCode"     = EXCLUDED."FloorCode",
@@ -96,8 +96,8 @@ def upsert_floor(cursor, records: list, user_id: int, user_name: str):
 
         # ── COUNT after upsert ────────────────────────────────
         cursor.execute(
-            'SELECT COUNT(*) FROM public.floor WHERE user_name = %s',
-            (user_name,)
+            'SELECT COUNT(*) FROM public.floor WHERE user_name = %s AND user_id = %s',
+            (user_name, user_id)
         )
         after_count = cursor.fetchone()[0]
         log.info(f"    [Floor] Records in DB after upsert: {after_count}")

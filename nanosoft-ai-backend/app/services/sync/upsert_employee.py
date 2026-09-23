@@ -72,8 +72,8 @@ def upsert_employee(cursor, records: list, user_id: int, user_name: str):
 
         # ── COUNT before upsert ───────────────────────────────
         cursor.execute(
-            "SELECT COUNT(*) FROM public.employee_master WHERE user_name = %s",
-            (user_name,)
+            "SELECT COUNT(*) FROM public.employee_master WHERE user_name = %s AND user_id = %s",
+            (user_name, user_id)
         )
         before_count = cursor.fetchone()[0]
         log.info(f"    [Employee] Records in DB before upsert: {before_count}")
@@ -141,7 +141,7 @@ def upsert_employee(cursor, records: list, user_id: int, user_name: str):
                 "EmployeeGroupName", "EmpGradeName", "EmpTitleName",
                 "Color", "VehicleNo"
             ) VALUES %s
-            ON CONFLICT ("EmployeeIDPK") DO UPDATE SET
+            ON CONFLICT (user_id, user_name, "EmployeeIDPK") DO UPDATE SET
                 user_id                = EXCLUDED.user_id,
                 user_name              = EXCLUDED.user_name,
                 "EmployeeCode"         = EXCLUDED."EmployeeCode",
@@ -184,8 +184,8 @@ def upsert_employee(cursor, records: list, user_id: int, user_name: str):
 
         # ── COUNT after upsert ────────────────────────────────
         cursor.execute(
-            "SELECT COUNT(*) FROM public.employee_master WHERE user_name = %s",
-            (user_name,)
+            "SELECT COUNT(*) FROM public.employee_master WHERE user_name = %s AND user_id = %s",
+            (user_name, user_id)
         )
         after_count = cursor.fetchone()[0]
         log.info(f"    [Employee] Records in DB after upsert: {after_count}")
