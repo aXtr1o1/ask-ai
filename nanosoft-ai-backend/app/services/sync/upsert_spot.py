@@ -29,8 +29,8 @@ def upsert_spot(cursor, records: list, user_id: int, user_name: str):
 
         # ── COUNT before upsert ───────────────────────────────
         cursor.execute(
-            'SELECT COUNT(*) FROM public.spot WHERE user_name = %s',
-            (user_name,)
+            'SELECT COUNT(*) FROM public.spot WHERE user_name = %s AND user_id = %s',
+            (user_name, user_id)
         )
         before_count = cursor.fetchone()[0]
         log.info(f"    [Spot] Records in DB before upsert: {before_count}")
@@ -81,9 +81,7 @@ def upsert_spot(cursor, records: list, user_id: int, user_name: str):
                 "FloorCode", "FloorName",
                 "AssWingCode", "AssWingName"
             ) VALUES %s
-            ON CONFLICT ("SpotIDPK") DO UPDATE SET
-                user_id         = EXCLUDED.user_id,
-                user_name       = EXCLUDED.user_name,
+            ON CONFLICT (user_id, user_name, "SpotIDPK") DO UPDATE SET
                 "SpotCode"      = EXCLUDED."SpotCode",
                 "SpotName"      = EXCLUDED."SpotName",
                 "SpotNo"        = EXCLUDED."SpotNo",
@@ -125,8 +123,8 @@ def upsert_spot(cursor, records: list, user_id: int, user_name: str):
 
         # ── COUNT after upsert ────────────────────────────────
         cursor.execute(
-            'SELECT COUNT(*) FROM public.spot WHERE user_name = %s',
-            (user_name,)
+            'SELECT COUNT(*) FROM public.spot WHERE user_name = %s AND user_id = %s',
+            (user_name, user_id)
         )
         after_count = cursor.fetchone()[0]
         log.info(f"    [Spot] Records in DB after upsert: {after_count}")

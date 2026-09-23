@@ -8,7 +8,6 @@ Location, Building, Floor, Spot
 
 import logging
 import requests
-
 from datetime import datetime, timezone
 
 from app.api.database.postgres_client import get_pool
@@ -198,8 +197,6 @@ def migrate_user(
 
     if not jwt_token:
 
-        logging.info("Bro jwt empty bro")
-
         auth = get_tokens(
             base_url=base_url,
             username=LOGIN_USERNAME,
@@ -210,11 +207,11 @@ def migrate_user(
         smfm_user_id = auth["userId"]
 
         logging.info(
-            "got the token broo: %s",
+            "token: %s",
             token
         )
 
-        jwt_token = token
+        jwt_token = "Bearer " + token # Ensure the token is prefixed with "Bearer "
 
         # NOTE:
         # Do NOT overwrite user_id here.
@@ -233,7 +230,7 @@ def migrate_user(
     if jwt_token:
 
         logging.info(
-            "got the jwt token from the header gng %s",
+            "got jwt token %s",
             jwt_token
         )
 
@@ -725,6 +722,7 @@ def migrate_user(
                 conn.rollback()
 
             else:
+                conn.commit()
 
                 log.info(
                     f"  [{endpoint}] ✅ Upsert returned | "
