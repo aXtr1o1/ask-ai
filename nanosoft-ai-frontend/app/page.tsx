@@ -1591,6 +1591,15 @@ export default function Home() {
 
             console.log("[auth] token verified");
 
+            // --- Clear old cache on fresh login ---
+            localStorage.removeItem("userEmail");
+            localStorage.removeItem("userName");
+            localStorage.removeItem("clientName");
+            localStorage.removeItem("loggedInUser");
+            localStorage.removeItem("userId");
+            localStorage.removeItem("loginPageClientLogoPath");
+            localStorage.removeItem("loginFooterLogoPath");
+
             if (email) {
               setUserEmail(email);
               localStorage.setItem("userEmail", email);
