@@ -286,8 +286,22 @@ async def get_shared_history(sessionId: str, owner: str = None):
         raise HTTPException(status_code=404, detail="Shared session not found or private")
     return {"status": "ok", **shared_session}
     
+# Concurrency lock & tracker for active migrations: (client_name, user_id) -> asyncio.Task
+_active_migrations: dict[tuple[str, int], asyncio.Task] = {}
+_active_migrations_lock = asyncio.Lock()
+
+
+def is_migration_in_progress(client_name: str, user_id: int | str) -> bool:
+    """Check if an initial data migration is currently running for this client."""
+    try:
+        uid = int(user_id)
+        return (client_name.strip(), uid) in _active_migrations
+    except Exception:
+        return False
+
+
 @app_endpoints_router.post("/client_insertion")
-async def client_insertion(request: ClientInsertionRequest):
+async def client_insertion(request: ClientInsertionRequest, wait: bool = False):
     userId     = request.userId.strip()
     userName   = request.userName.strip()
     email      = request.email.strip() if request.email else None
@@ -296,11 +310,18 @@ async def client_insertion(request: ClientInsertionRequest):
     token      = request.token.strip() 
 
     logger.info(f"Received client insertion request | client_name={client_name} | userId={userId} | userName={userName} | service={service} | email={email}")
-    logger.info(f"This is the token broo from the client insertion endppoint {token}")
+    logger.info(f"Token received from client insertion endpoint (length={len(token)})")
 
     if not userId or not userName:
         logger.info("invalid client insertion payload")
         raise HTTPException(status_code=400, detail="userId and userName are required")
+
+    try:
+        user_id_int = int(userId)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="userId must be an integer or integer string")
+
+    migration_key = (client_name, user_id_int)
     conn = None
     try:
         conn = get_pool()
@@ -315,11 +336,11 @@ async def client_insertion(request: ClientInsertionRequest):
             AND user_id = %s
             LIMIT 1
             """,
-            (client_name, userId),
+            (client_name, user_id_int),
         )
         row = cursor.fetchone()
         cursor.close()
-        logger.info(f"fetched data broo{row}")
+        logger.info(f"Client sync config lookup result: {'found' if row else 'not found'} | client={client_name} | user_id={user_id_int}")
 
     except Exception as e:
         logger.error(
@@ -337,7 +358,7 @@ async def client_insertion(request: ClientInsertionRequest):
         profile = await asyncio.to_thread(
             get_or_create_user_profile,
             external_user_id=client_name,
-            user_id=userId,
+            user_id=user_id_int,
             name=userName,
             email=email,
         )
@@ -351,15 +372,16 @@ async def client_insertion(request: ClientInsertionRequest):
         raise HTTPException(status_code=500, detail="User profile creation failed")
 
     # ── Old client — already exists ──
-    
     if row:
-        logger.info(f"look at this row brosik {row}")
-        client_name, base_url, db_user_id, db_user_name, db_jwt_token, last_synced_at = row
+        logger.info(f"Existing client record found | client={client_name} | user_id={row[2]}")
+        client_name_val, base_url, db_user_id, db_user_name, db_jwt_token, last_synced_at = row
         return {
             "client_type": "old",
             "exists": True,
+            "is_migrating": False,
+            "status": "completed",
             "client": {
-                "client_name": client_name,
+                "client_name": client_name_val,
                 "base_url":    base_url,
                 "user_id":     db_user_id,
                 "user_name":   db_user_name,
@@ -368,21 +390,81 @@ async def client_insertion(request: ClientInsertionRequest):
             "profile": profile,
         }
 
-    # ── New client — call migrate_user which handles insert + full data sync ──
-    try:
-        result = await asyncio.to_thread(
-            migrate_user,
-            client_name = client_name,
-            base_url    = service,
-            user_id     = int(userId),
-            user_name   = userName,
-            jwt_token   = token,
-        )
-        logger.info(f"✅ migrate_user completed | client={client_name} | status={result.get('status')}")
+    # ── Concurrency check: If already migrating, do NOT start a new migration ──
+    async with _active_migrations_lock:
+        if migration_key in _active_migrations:
+            logger.warning(
+                f"⚠️ Migration ALREADY running for client={client_name} | user_id={userId}. Rejecting duplicate trigger."
+            )
+            existing_task = _active_migrations[migration_key]
+            if wait:
+                result = await existing_task
+                return {
+                    "client_type": "new",
+                    "exists": False,
+                    "is_migrating": False,
+                    "status": "completed",
+                    "client": {
+                        "client_name": client_name,
+                        "base_url":    service,
+                        "user_id":     userId,
+                        "user_name":   userName,
+                        "service":     service,
+                        "token":       token,
+                    },
+                    "profile": profile,
+                    "migration": result,
+                }
+            return {
+                "client_type": "new",
+                "exists": False,
+                "is_migrating": True,
+                "status": "in_progress",
+                "message": "Migration is already in progress for this client.",
+                "client": {
+                    "client_name": client_name,
+                    "base_url":    service,
+                    "user_id":     userId,
+                    "user_name":   userName,
+                    "service":     service,
+                    "token":       token,
+                },
+                "profile": profile,
+            }
 
+        # ── New client — launch migration in background worker ──
+        async def _run_migration_background():
+            try:
+                res = await asyncio.to_thread(
+                    migrate_user,
+                    client_name = client_name,
+                    base_url    = service,
+                    user_id     = user_id_int,
+                    user_name   = userName,
+                    jwt_token   = token,
+                )
+                logger.info(f"✅ migrate_user completed | client={client_name} | status={res.get('status')}")
+                return res
+            except Exception as ex:
+                logger.error(f"❌ migrate_user failed | client={client_name}| user_id={userId}| error={ex}", exc_info=True)
+                return {"status": "error", "error": str(ex)}
+            finally:
+                async with _active_migrations_lock:
+                    _active_migrations.pop(migration_key, None)
+                logger.info(f"🧹 Removed migration lock for client={client_name} | user_id={userId}")
+
+        task = asyncio.create_task(_run_migration_background())
+        _active_migrations[migration_key] = task
+
+    logger.info(f"🚀 Started initial background migration for client={client_name} | user_id={userId}")
+
+    if wait:
+        result = await task
         return {
             "client_type": "new",
-            "exists":      False,
+            "exists": False,
+            "is_migrating": False,
+            "status": "completed",
             "client": {
                 "client_name": client_name,
                 "base_url":    service,
@@ -395,28 +477,94 @@ async def client_insertion(request: ClientInsertionRequest):
             "migration": result,
         }
 
+    return {
+        "client_type": "new",
+        "exists": False,
+        "is_migrating": True,
+        "status": "in_progress",
+        "message": "Initial migration started in background.",
+        "client": {
+            "client_name": client_name,
+            "base_url":    service,
+            "user_id":     userId,
+            "user_name":   userName,
+            "service":     service,
+            "token":       token,
+        },
+        "profile": profile,
+    }
+
+
+@app_endpoints_router.get("/migration_status/{client_name}/{user_id}")
+async def get_migration_status(client_name: str, user_id: int):
+    """Check if initial data migration is currently running, completed, or not started."""
+    client_name = client_name.strip()
+    key = (client_name, int(user_id))
+
+    async with _active_migrations_lock:
+        is_running = key in _active_migrations
+
+    if is_running:
+        return {
+            "client_name": client_name,
+            "user_id": user_id,
+            "is_migrating": True,
+            "status": "in_progress",
+            "message": "Initial migration is currently in progress."
+        }
+
+    try:
+        conn = get_pool()
+        conn.rollback()
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT last_synced_at
+                FROM client_sync_config
+                WHERE client_name = %s
+                AND user_id = %s
+                LIMIT 1
+                """,
+                (client_name, user_id),
+            )
+            row = cur.fetchone()
+            if row:
+                return {
+                    "client_name": client_name,
+                    "user_id": user_id,
+                    "is_migrating": False,
+                    "status": "completed",
+                    "last_synced_at": row[0].isoformat() if row[0] else None
+                }
     except Exception as e:
-        logger.error(f"❌ migrate_user failed | client={client_name}| user_id={user_id} {userId}| error={e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Client migration failed. Please try again.")
+        logger.error(f"Failed to check migration status: {e}", exc_info=True)
+
+    return {
+        "client_name": client_name,
+        "user_id": user_id,
+        "is_migrating": False,
+        "status": "not_started"
+    }
 
 
-@app_endpoints_router.get("/usage/{external_user_id}/{user_name}", tags=["usage"])
-async def get_usage_stats(external_user_id: str, user_name: str):
 
-    if not external_user_id or not user_name:
-        raise HTTPException(status_code=400, detail="external_user_id and user_name are required")
+@app_endpoints_router.get("/usage/{external_user_id}/{user_id}", tags=["usage"])
+async def get_usage_stats(external_user_id: str, user_id: int):
+
+    if not external_user_id or user_id is None:
+        raise HTTPException(status_code=400, detail="external_user_id and user_id are required")
 
     try:
         stats = await asyncio.to_thread(
             get_user_usage_stats,
-            external_user_id.strip(),  # ✅ pass both
-            user_name.strip()
+            external_user_id.strip(),
+            user_id
         )
 
         if not stats:
             raise HTTPException(
                 status_code=404,
-                detail=f"No usage data found for user: {user_name}"
+                detail=f"No usage data found for user: {user_id}"
             )
 
         return stats
@@ -425,8 +573,8 @@ async def get_usage_stats(external_user_id: str, user_name: str):
         raise
     except Exception as e:
         logger.error(
-            "❌ get_usage_stats failed | external_user_id=%s user_name=%s | error=%s",
-            external_user_id, user_name, e
+            "❌ get_usage_stats failed | external_user_id=%s user_id=%s | error=%s",
+            external_user_id, user_id, e
         )
         raise HTTPException(status_code=500, detail="Failed to fetch usage stats")
 

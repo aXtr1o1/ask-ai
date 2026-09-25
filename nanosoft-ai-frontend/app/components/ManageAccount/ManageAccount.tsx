@@ -21,6 +21,7 @@ interface ManageAccountProps {
   profileName?: string;
   subUserName?: string;
   externalUserId?: string;
+  userId?: string | number | null;
   email?: string;
   // When the mobile sidebar (inside ManageAccount) is opened/closed,
   // inform the parent so it can hide unrelated UI (e.g. the overlay close X).
@@ -35,6 +36,7 @@ export default function ManageAccount({
   profileName = "My Account",
   subUserName, // ← NEW prop received
   externalUserId,
+  userId,
   email,
   onMobileSidebarOpenChange,
 }: ManageAccountProps) {
@@ -304,8 +306,8 @@ export default function ManageAccount({
               maxWidth: responsive.isDesktop ? "1400px" : "100%",
             }}>
               {/* ── Pass queryUserName to both Usage and RateLimit ── */}
-              {dashboardView === "usage" && <Usage externalUserId={queryExternalUser} subUserName={queryUserName} />}
-              {dashboardView === "rate-limit" && <RateLimit externalUserId={queryExternalUser} subUserName={queryUserName} />}
+              {dashboardView === "usage" && <Usage externalUserId={queryExternalUser} userId={userId} subUserName={queryUserName} />}
+              {dashboardView === "rate-limit" && <RateLimit externalUserId={queryExternalUser} userId={userId} subUserName={queryUserName} />}
             </div>
           )}
 

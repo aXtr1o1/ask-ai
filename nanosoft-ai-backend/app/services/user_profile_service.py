@@ -61,6 +61,7 @@ def calculate_credits(total_tokens: int) -> Decimal:
 def get_credits_remaining(
     external_user_id: str,
     name: str,
+    user_id: int,
 ) -> Decimal | None:
     """
     Return credits_remaining for an existing user, else None.
@@ -78,10 +79,10 @@ def get_credits_remaining(
             """
             SELECT credits_remaining
             FROM public.user_profile
-                        WHERE external_user_id = %s
+                        WHERE external_user_id = %s AND user_id = %s
             LIMIT 1
             """,
-                        (external_user_id,),
+                        (external_user_id, user_id),
         )
 
         row = cur.fetchone()
@@ -108,13 +109,17 @@ def get_credits_remaining(
 
 def get_profile_name_by_external_user_id(
     external_user_id: str,
-) -> str | None:
+    user_id: int | None = None,
+) -> tuple[str, int] | None:
     """
-    Resolve user_profile.name from external_user_id.
+    Resolve user_profile.name from external_user_id (and optionally user_id).
+
+    When user_id is provided the lookup is scoped to that exact user,
+    preventing the wrong profile from being returned in multi-user orgs.
 
     Example:
-        external_user_id='poc'
-        -> name='vishal'
+        external_user_id='poc', user_id=42
+        -> ('vishal', 42)
     """
     if not external_user_id:
         return None
@@ -123,26 +128,39 @@ def get_profile_name_by_external_user_id(
     conn.rollback()
 
     with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT name
-            FROM public.user_profile
-            WHERE external_user_id = %s
-            LIMIT 1
-            """,
-            (external_user_id,),
-        )
+        if user_id is not None:
+            cur.execute(
+                """
+                SELECT name, user_id
+                FROM public.user_profile
+                WHERE external_user_id = %s
+                  AND user_id = %s
+                LIMIT 1
+                """,
+                (external_user_id, user_id),
+            )
+        else:
+            cur.execute(
+                """
+                SELECT name, user_id
+                FROM public.user_profile
+                WHERE external_user_id = %s
+                LIMIT 1
+                """,
+                (external_user_id,),
+            )
 
         row = cur.fetchone()
 
         if not row:
             logger.warning(
-                "⚠️ user_profile missing for external_user_id=%s",
+                "⚠️ user_profile missing for external_user_id=%s user_id=%s",
                 external_user_id,
+                user_id,
             )
             return None
 
-        return row[0]
+        return (row[0], row[1])
 
 
 # =============================================================================
@@ -187,7 +205,7 @@ def get_or_create_user_profile(
         )
         exact_match = cur.fetchone()
         if exact_match is None:
-            logger.info("bro did not get any match T-T")
+            logger.info("No existing profile found — inserting new row for external_user_id=%s user_id=%s", external_user_id, user_id)
             cur.execute(
                 """
                 INSERT INTO public.user_profile
@@ -260,10 +278,10 @@ def get_or_create_user_profile(
         credits_used,
         credits_remaining,
         db_request_limit,
+        db_user_id,
         db_graph_limit,
         db_audio_limit,
         db_token_limit,
-        db_user_id,
     ) = row
 
     if db_name != name:
@@ -298,6 +316,7 @@ def get_or_create_user_profile(
 def get_graph_count_and_limit(
     external_user_id: str,
     name: str,
+    user_id: int,
 ) -> tuple[int, int] | None:
     """
     Return (graph_count, graph_limit) for an existing user, else None.
@@ -315,10 +334,10 @@ def get_graph_count_and_limit(
             """
             SELECT graph_count, graph_limit
             FROM public.user_profile
-                        WHERE external_user_id = %s
+                        WHERE external_user_id = %s AND user_id = %s
             LIMIT 1
             """,
-                        (external_user_id,),
+                        (external_user_id, user_id),
         )
 
         row = cur.fetchone()
@@ -351,6 +370,7 @@ def update_usage_if_exists(
     *,
     external_user_id: str,
     name: str,
+    user_id: int,
     tokens_used_delta: int = 0,
     request_delta: int = 1,
     graph_delta: int = 0,
@@ -393,11 +413,12 @@ def update_usage_if_exists(
                 ),
                 last_request_at   = NOW(),
                 updated_at        = NOW()
-                        WHERE external_user_id = %(external_user_id)s
+                        WHERE external_user_id = %(external_user_id)s AND user_id = %(user_id)s
             """,
             {
                 "external_user_id": external_user_id,
                 "name": name,
+                "user_id": user_id,
                 "tokens_used_delta": tokens_used_delta,
                 "request_delta": request_delta,
                 "graph_delta": graph_delta,
@@ -441,6 +462,7 @@ def consume_audio_seconds_if_available(
     *,
     external_user_id: str,
     name: str,
+    user_id: int,
     audio_seconds_delta: int,
 ) -> bool | None:
     """
@@ -476,12 +498,13 @@ def consume_audio_seconds_if_available(
                 SET
                     audio_seconds = audio_seconds + %(delta)s,
                     updated_at = NOW()
-                WHERE external_user_id = %(external_user_id)s
+                WHERE external_user_id = %(external_user_id)s AND user_id = %(user_id)s
                   AND audio_seconds + %(delta)s <= audio_limit
                 """,
                 {
                     "external_user_id": external_user_id,
                     "name": name,
+                    "user_id": user_id,
                     "delta": audio_seconds_delta,
                 },
             )
@@ -509,9 +532,9 @@ def consume_audio_seconds_if_available(
                 audio_limit,
                 audio_seconds
             FROM public.user_profile
-            WHERE external_user_id = %s
+            WHERE external_user_id = %s AND user_id = %s
             """,
-            (external_user_id,),
+            (external_user_id, user_id),
         )
 
         row = cur.fetchone()
@@ -574,7 +597,8 @@ def consume_audio_seconds_if_available(
 
 def get_user_usage_stats(
     external_user_id: str,
-    name: str,
+    user_id: int,
+    name: str = None,
 ) -> dict:
     """
     Return current user usage plus the last 7 days of usage history.
@@ -583,9 +607,9 @@ def get_user_usage_stats(
     fractional credits.
     """
 
-    if not external_user_id or not name:
+    if not external_user_id:
         raise ValueError(
-            "external_user_id and name are required"
+            "external_user_id is required"
         )
 
     conn = get_pool()
@@ -608,12 +632,13 @@ def get_user_usage_stats(
                 request_count,
                 request_limit,
                 tokens_used,
-                token_limit
+                token_limit,
+                name
             FROM public.user_profile
-                        WHERE external_user_id = %s
+                        WHERE external_user_id = %s AND user_id = %s
             LIMIT 1
             """,
-                        (external_user_id,),
+                        (external_user_id, user_id),
         )
 
         row = cur.fetchone()
@@ -639,7 +664,11 @@ def get_user_usage_stats(
             request_limit,
             tokens_used,
             token_limit,
+            fetched_name,
         ) = row
+
+        # Use fetched name for usage_history query
+        name = name or fetched_name
 
         # ── Query 2: usage_history ────────────────────────────
 
@@ -653,11 +682,11 @@ def get_user_usage_stats(
                 request_count,
                 tokens_used
             FROM public.usage_history
-                        WHERE external_user_id = %s
+                        WHERE external_user_id = %s AND name = %s
             ORDER BY date DESC
             LIMIT 7
             """,
-            (external_user_id,),
+            (external_user_id, name),
         )
 
         history_rows = cur.fetchall()
@@ -719,6 +748,7 @@ def update_daily_history(
     *,
     external_user_id: str,
     name: str,
+    user_id: int,
     credits_delta: Decimal | int | float = Decimal("0"),
     audio_seconds_delta: int = 0,
     graph_delta: int = 0,
@@ -756,9 +786,9 @@ def update_daily_history(
             """
             SELECT 1
             FROM public.user_profile
-                        WHERE external_user_id = %s
+                        WHERE external_user_id = %s AND user_id = %s
             """,
-                        (external_user_id,),
+                        (external_user_id, user_id),
         )
 
         if not cur.fetchone():

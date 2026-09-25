@@ -188,4 +188,19 @@ RULES:
     "count" -> the user wants only a single total number, nothing else.
     "graph" -> the user explicitly asked for a chart, graph, or visual breakdown.
     "list"  -> the user wants to see the actual records or a grouped table.
+
+CRITICAL GUARDRAILS — AGGREGATE vs COUNT (these rules are absolute, never violate them):
+
+A simple count question (no grouping category) — "How many assets are there?" or "Count of assets in Building A":
+  is_aggregate MUST be false. The total number comes from p_count, not sp_aggregate.
+  group_by_columns MUST be null. aggregate_function MUST be null. response_type = "count".
+
+A grouped breakdown question (has a grouping category) — "Show assets by status" or "Asset count per building":
+  is_aggregate MUST be true. group_by_columns MUST contain the category column. Never null.
+  aggregate_function = "COUNT" (or SUM/AVG if the user asks for a numeric total).
+  response_type = "list" (or "graph" if the user asks for a chart).
+
+BINDING RULE: is_aggregate and group_by_columns are always paired.
+  is_aggregate=false -> group_by_columns=null, aggregate_function=null (always).
+  is_aggregate=true  -> group_by_columns=[...one or more column names...] (NEVER null).
 """
