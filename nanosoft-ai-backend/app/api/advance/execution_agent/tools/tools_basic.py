@@ -89,11 +89,11 @@ def count_records(
                 f"condition_field '{condition_field}' not found in '{module}'. "
                 f"Available columns: {sorted(df.columns.tolist())}"
             )
-        col = df[actual_field].fillna("").astype(str).str.strip()
-        if condition_value == "":
-            df = df[col == ""]
-        else:
-            df = df[col.str.lower() == condition_value.lower()]
+        # Route through _apply_conditions so date-aware comparison is applied
+        # (e.g. "28-09-2026" correctly matches "28-09-2026 10:02:00" in the DB).
+        df, err = _safe_apply(df, [{"field": condition_field, "value": condition_value}])
+        if err:
+            return err
 
     return {
         "_result_type":    "single_number",
