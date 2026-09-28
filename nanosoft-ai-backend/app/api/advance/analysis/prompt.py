@@ -108,6 +108,13 @@ If a module's own name or purpose already implies a category (e.g., the BDM
 module inherently contains Breakdown Maintenance work orders), do not
 re-apply that same category as a field-level filter within that module.
 Language in the query that merely names or describes the module itself is not a request for an additional filter.
+
+DATE FIELDS — DO NOT FILTER
+────────────────────────────
+Never put any date value into filter_values — not a real date, not a word
+like "today", "this month", "this year", "january", or any other date expression.
+Leave date fields completely out of filter_values.
+The Execution Agent handles all date filtering at runtime.
 """
 
 def get_system_prompt(modules: list[str]) -> str:
