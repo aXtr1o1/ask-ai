@@ -1,30 +1,22 @@
 """
 Execution Agent — Tool Metadata
 
-Four exports live here:
+Exports:
 
-  TOOL_OUTPUT_KEYS
-      Guaranteed return keys of each tool on success.
-      Used by _validate_queue and to generate the prompt's Tool API Reference.
+  TOOL_OUTPUT_KEYS      — guaranteed return keys of each tool on success
+  REQUIRED_ARGS         — minimum arguments each tool must receive
+  OPTIONAL_ARGS         — additional optional arguments each tool accepts
+  LIST_OUTPUT_KEYS      — which output keys are list-valued (guardrails 1, 8)
+  SCALAR_OUTPUT_KEYS    — which output keys are scalar-valued (guardrail 8)
+  VALID_ENUM_VALUES     — per-arg enum constraints for guardrail 2
+  LIST_TYPE_ARGS        — argument names that must be lists (guardrail 6)
+  SCALAR_TYPE_ARGS      — argument names that must be scalars (guardrail 6)
+  STRING_TYPE_ARGS      — argument names that must be strings (guardrail 6)
+  TOOL_LIST_OUTPUT_SCHEMA — field-level schema of list outputs (lineage validation)
+  EXECUTION_REASONING_CONTEXT — reasoning block for the Planner prompt
 
-  REQUIRED_ARGS
-      Minimum arguments each tool must receive.
-      Used by _validate_queue and to generate the prompt's Tool API Reference.
-
-  OPTIONAL_ARGS
-      Additional optional arguments each tool accepts.
-      Used only for prompt generation — not validated at runtime.
-
-  EXECUTION_REASONING_CONTEXT
-      Plain-text dependency-reasoning block injected into the Planner prompt.
-      Documents the exact output state of every tool so the LLM can reason
-      about data availability across steps.
-
-All three registries feed build_tool_api_block(), which generates the Tool API
-Reference section injected into the Planner prompt. This means the prompt never
-needs to be updated when a tool signature changes — only this file does.
-
-Keep all three in sync with the actual tool implementations in tools.py.
+All registries feed build_tool_api_block() and _validate_queue().
+Keep in sync with tool implementations in tools_basic.py and tools_advanced.py.
 """
 
 
@@ -94,6 +86,127 @@ TOOL_OUTPUT_KEYS: dict[str, set[str]] = {
                                         "max_diff_days", "min_diff_days", "groups", "records"},
 }
 
+
+
+# =============================================================================
+# LIST OUTPUT KEYS
+# Which output keys of each tool are list-valued (vs scalar).
+# Used by _validate_queue() guardrails 1 and 8.
+# =============================================================================
+LIST_OUTPUT_KEYS: dict[str, set[str]] = {
+    "count_records":                   {"conditions"},
+    "sum_values":                      {"filters"},
+    "get_average":                     {"filters"},
+    "group_by_and_count":              {"groups", "filters"},
+    "group_by_and_aggregate":          {"groups", "filters"},
+    "join_and_aggregate":              {"groups"},
+    "get_record_fields":               {"records", "fields_returned", "filters"},
+    "filter_by_prior_results":         {"records", "fields_returned"},
+    "intersect_record_sets":           {"matched_values"},
+    "do_math":                         set(),
+    "combine_grouped_values":          {"groups"},
+    "sort_and_limit":                  {"sorted_data"},
+    "final_answer_tool":               set(),
+    "calculate_age_from_now":          {"records", "groups", "filters"},
+    "group_by_time_period":            {"periods", "filters"},
+    "calculate_mtbf":                  {"mtbf_by_asset", "filters"},
+    "flag_by_threshold":               {"flagged_records", "groups", "filters"},
+    "calculate_rate_of_change":        set(),
+    "calculate_percentile":            {"filters"},
+    "forecast_linear":                 {"forecast"},
+    "compare_date_fields":             {"flagged_records", "groups", "filters"},
+    "merge_and_score":                 {"ranked"},
+    "add_duration_to_date":            {"records", "filters"},
+    "join_and_filter_by_date_diff":    {"matched_records", "filters_a", "filters_b", "fields"},
+    "calculate_date_difference_stats": {"records", "groups", "filters"},
+}
+
+# =============================================================================
+# SCALAR OUTPUT KEYS
+# Which output keys of each tool are scalar (non-list) values.
+# Used by guardrail 8 (tool-data incompatibility).
+# =============================================================================
+SCALAR_OUTPUT_KEYS: dict[str, set[str]] = {
+    "count_records":                   {"count", "module", "condition_field", "condition_value"},
+    "sum_values":                      {"total_sum", "records_used", "module", "field"},
+    "get_average":                     {"average", "records_used", "module", "field"},
+    "group_by_and_count":              {"total_records", "unique_groups", "module", "count", "total"},
+    "group_by_and_aggregate":          {"total_records", "unique_groups", "module", "count", "total", "value"},
+    "join_and_aggregate":              {"matched_count", "unique_groups", "total_records", "module_a", "module_b", "join_field"},
+    "get_record_fields":               {"module", "total"},
+    "filter_by_prior_results":         {"module", "match_field", "total", "matched"},
+    "intersect_record_sets":           {"match_field", "count"},
+    "do_math":                         {"result", "operation", "a", "b"},
+    "combine_grouped_values":          {"unique_groups", "operation", "group_key", "value_key"},
+    "sort_and_limit":                  {"total_in", "total_out", "sort_by", "order", "limit"},
+    "final_answer_tool":               {"status", "final_value"},
+    "calculate_age_from_now":          {"avg_age_days", "max_age_days", "min_age_days", "total_records", "calculated", "module", "date_field"},
+    "group_by_time_period":            {"total_records", "period_count", "value_key", "module", "date_field", "period", "operation", "agg_field"},
+    "calculate_mtbf":                  {"overall_avg_mtbf_days", "assets_analyzed", "total_records", "module", "asset_field", "failure_date_field"},
+    "flag_by_threshold":               {"flagged_count", "total_records", "flag_ratio", "module", "field", "threshold", "operator"},
+    "calculate_rate_of_change":        {"pct_change", "direction", "a", "b"},
+    "calculate_percentile":            {"mean", "std_dev", "minimum", "maximum", "records_used", "module", "field"},
+    "forecast_linear":                 {"model_slope", "model_intercept", "r_squared", "periods_ahead", "data_points", "value_key", "last_known_label"},
+    "compare_date_fields":             {"flagged_count", "total_records", "flag_ratio", "valid_pairs", "module", "field_a", "field_b", "operator"},
+    "merge_and_score":                 {"group_key", "datasets_used", "total_groups"},
+    "add_duration_to_date":            {"total", "expired_count", "module", "date_field", "duration_field", "duration_unit"},
+    "join_and_filter_by_date_diff":    {"matched_count", "total_joined", "module_a", "module_b", "join_field", "date_field_a", "date_field_b", "operator", "threshold_days"},
+    "calculate_date_difference_stats": {"module", "start_date_field", "end_date_field", "total_records", "calculated", "avg_diff_days", "max_diff_days", "min_diff_days"},
+}
+
+# =============================================================================
+# VALID ENUM VALUES
+# For guardrail 2: argument-level enum validation at plan time.
+# Only arguments with a fixed set of valid string values are listed here.
+# =============================================================================
+VALID_ENUM_VALUES: dict[str, dict[str, list[str]]] = {
+    "flag_by_threshold": {
+        "operator": ["gt", "lt", "gte", "lte", "eq"],
+    },
+    "compare_date_fields": {
+        "operator": ["gt", "lt", "gte", "lte", "eq", "any"],
+    },
+    "join_and_filter_by_date_diff": {
+        "operator": ["within_days", "after_days", "before_days", "gt", "lt", "gte", "lte"],
+    },
+    "group_by_and_aggregate": {
+        "operation": ["SUM", "AVG", "MIN", "MAX", "COUNT", "COUNT_DISTINCT"],
+    },
+    "group_by_time_period": {
+        "operation": ["COUNT", "SUM", "AVG", "MIN", "MAX"],
+        "period":    ["month", "week", "quarter", "year"],
+    },
+    "do_math": {
+        "operation": ["ADD", "SUB", "MUL", "DIV", "MOD", "POWER", "SQRT", "ABS"],
+    },
+    "combine_grouped_values": {
+        "operation": ["ADD", "SUB", "MUL", "DIV"],
+    },
+    "sort_and_limit": {
+        "order": ["ASC", "DESC"],
+    },
+}
+
+# =============================================================================
+# KNOWN LIST-ACCEPTING ARGUMENTS
+# For guardrail 6: arguments that must be a list when provided as a literal.
+# =============================================================================
+LIST_TYPE_ARGS: set[str] = {
+    "group_fields", "fields", "datasets", "conditions", "filters",
+    "percentiles", "filters_a", "filters_b",
+    "match_values",
+}
+
+# Arguments that must be scalar (not a list)
+SCALAR_TYPE_ARGS: set[str] = {
+    "threshold", "limit", "periods_ahead", "threshold_days",
+}
+
+# Arguments that must be a string (not a list or dict)
+STRING_TYPE_ARGS: set[str] = {
+    "module", "field", "operation", "operator", "agg_field",
+    "sort_by", "order", "period",
+}
 
 # TOOL LIST OUTPUT SCHEMA
 TOOL_LIST_OUTPUT_SCHEMA: dict[str, dict[str, dict]] = {
@@ -179,7 +292,8 @@ REQUIRED_ARGS: dict[str, list[str]] = {
     "merge_and_score":           ["datasets", "group_key"],
     "add_duration_to_date":      ["module", "date_field", "duration_field"],
     "join_and_filter_by_date_diff": ["module_a", "module_b", "join_field",
-                                     "date_field_a", "date_field_b"],
+                                     "date_field_a", "date_field_b",
+                                     "operator", "threshold_days"],
     "calculate_date_difference_stats": ["module", "start_date_field", "end_date_field"],
 }
 
@@ -214,7 +328,7 @@ OPTIONAL_ARGS: dict[str, list[str]] = {
     "compare_date_fields":       ["group_fields", "filters"],
     "merge_and_score":           [],
     "add_duration_to_date":      ["duration_unit", "filters"],
-    "join_and_filter_by_date_diff": ["operator", "threshold_days", "fields", "filters_a", "filters_b"],
+    "join_and_filter_by_date_diff": ["fields", "filters_a", "filters_b"],
     "calculate_date_difference_stats": ["group_fields", "filters"],
 }
 
@@ -534,6 +648,103 @@ def build_reasoning_context(
         "",
         "8. THE SHORTEST VALID PLAN IS THE CORRECT ONE",
         "• Every step must be genuinely necessary. Do not recalculate values already produced by prior steps.",
+        "",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        "HARD VALIDATION RULES",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        "",
+        "These rules are enforced by code before your queue runs.",
+        "A queue that violates ANY rule is rejected entirely and not executed.",
+        "Read these rules before writing your first step.",
+        "",
+        "RULE 1 — SCALAR vs LIST OUTPUT SHAPE",
+        "────────────────────────────────────",
+        "Some output keys are SCALAR (a single number or string).",
+        "Some output keys are LIST (a list of dicts or values).",
+        "You MUST NOT pass a LIST key where a SCALAR is expected, and vice versa.",
+        "",
+        "SCALAR output keys (use for do_math.a, do_math.b, flag_by_threshold.threshold,",
+        "calculate_rate_of_change.a/b, and any argument that expects a single number):",
+        "  count, average, total_sum, result, pct_change, overall_avg_mtbf_days,",
+        "  avg_age_days, max_age_days, min_age_days, avg_diff_days, flagged_count,",
+        "  total_records, matched_count, matched, total, flag_ratio",
+        "",
+        "LIST output keys (use for sort_and_limit.data, flag_by_threshold.data,",
+        "group_by_and_aggregate.data, forecast_linear.data, calculate_percentile.data):",
+        "  groups, records, periods, sorted_data, ranked, flagged_records,",
+        "  matched_records, matched_values, mtbf_by_asset, forecast",
+        "",
+        "VALID:   do_math.a = $step_1.count          (count is scalar ✓)",
+        "INVALID: do_math.a = $step_1.groups          (groups is a list ✗)",
+        "VALID:   sort_and_limit.data = $step_2.groups (groups is a list ✓)",
+        "INVALID: sort_and_limit.data = $step_2.count  (count is scalar ✗)",
+        "",
+        "RULE 2 — ENUM VALUES (use EXACTLY these strings, no variations)",
+        "────────────────────────────────────────────────────────────────",
+        "flag_by_threshold.operator         : gt | lt | gte | lte | eq",
+        "compare_date_fields.operator       : gt | lt | gte | lte | eq | any",
+        "join_and_filter_by_date_diff.operator: within_days | after_days | before_days | gt | lt | gte | lte",
+        "group_by_and_aggregate.operation   : SUM | AVG | MIN | MAX | COUNT | COUNT_DISTINCT",
+        "group_by_time_period.operation     : COUNT | SUM | AVG | MIN | MAX",
+        "group_by_time_period.period        : month | week | quarter | year",
+        "do_math.operation                  : ADD | SUB | MUL | DIV | MOD | POWER | SQRT | ABS",
+        "combine_grouped_values.operation   : ADD | SUB | MUL | DIV",
+        "sort_and_limit.order               : ASC | DESC",
+        "",
+        "INVALID: operator: 'greater_than'  → VALID: operator: 'gt'",
+        "INVALID: period: 'monthly'         → VALID: period: 'month'",
+        "INVALID: operation: 'DIVIDE'       → VALID: operation: 'DIV'",
+        "",
+        "RULE 3 — ARGUMENT TYPES",
+        "───────────────────────",
+        "These arguments MUST always be a JSON array (even if only one item):",
+        "  group_fields, fields, datasets, conditions, filters, percentiles,",
+        "  filters_a, filters_b",
+        "",
+        "VALID:   group_fields: [\"AssetType\"]",
+        "INVALID: group_fields: \"AssetType\"",
+        "",
+        "These arguments MUST always be a single value (never a list):",
+        "  threshold, limit, periods_ahead, threshold_days",
+        "",
+        "These arguments MUST always be a plain string (never a list or dict):",
+        "  module, field, operation, operator, agg_field, sort_by, order, period",
+        "",
+        "RULE 4 — REFERENCE RULES",
+        "────────────────────────",
+        "A step can ONLY reference steps with a LOWER index number.",
+        "INVALID: step 3 references $step_4 or $step_3 — both are forward references.",
+        "",
+        "The key after $step_N MUST be listed in that tool's 'Returns'.",
+        "INVALID: $step_1.score when step 1 is group_by_and_count (which does not return 'score').",
+        "VALID:   $step_1.groups when step 1 is group_by_and_count (which returns 'groups').",
+        "",
+        "RULE 5 — data= ARGUMENT RULES",
+        "──────────────────────────────",
+        "data= MUST always reference a LIST-valued output key. Never a scalar.",
+        "INVALID: data = $step_1.count    (count is scalar)",
+        "VALID:   data = $step_1.groups   (groups is a list)",
+        "",
+        "forecast_linear.data MUST always come from group_by_time_period.",
+        "INVALID: forecast_linear.data = $step_1.records  (records is not a time-series)",
+        "VALID:   forecast_linear.data = $step_1.periods  (periods from group_by_time_period)",
+        "",
+        "data= is ONLY accepted by these tools:",
+        "  group_by_and_aggregate, flag_by_threshold, calculate_percentile,",
+        "  sort_and_limit, forecast_linear",
+        "Do NOT add data= to any other tool.",
+        "",
+        "RULE 6 — REQUIRED ARGUMENTS",
+        "────────────────────────────",
+        "Every required argument MUST be present in every step.",
+        "A step with a missing required argument is rejected immediately.",
+        "Check the Required list for every tool you use before finalising the queue.",
+        "",
+        "RULE 7 — NO UNKNOWN ARGUMENTS",
+        "──────────────────────────────",
+        "Every argument you write MUST appear in that tool's Required or Optional list.",
+        "Do NOT invent argument names. Do NOT copy arguments from another tool.",
+        "An unrecognised argument causes the entire step to be rejected.",
         "",
     ])
 

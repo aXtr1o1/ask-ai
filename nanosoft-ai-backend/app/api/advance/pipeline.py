@@ -4,6 +4,7 @@ from langgraph.graph import StateGraph, START, END
 from app.api.advance.schemas import AdvancePipelineState
 from app.api.advance.Understanding_Agent.agent import classify_query
 from app.api.advance.Understanding_Agent.conversation_memory import conversation_memory
+from app.api.advance.Understanding_Agent.schemas import VALID_EXECUTION_OPERATIONS
 from app.api.advance.analysis.agent import analyze_query
 from app.api.advance.retrieval.layer import run_retrieval_layer
 from app.api.advance.preprocessing.layer import preprocess_records
@@ -12,6 +13,7 @@ from app.api.advance.execution_agent.output.context_builder import build_formatt
 from app.api.advance.Formatting_agent.agent import format_response
 
 logger = logging.getLogger("advance.pipeline")
+
 
 def understanding_node(state: AdvancePipelineState) -> dict:
     result = classify_query(
@@ -81,32 +83,74 @@ def preprocessing_node(state: AdvancePipelineState) -> dict:
     }
 
 
+def _is_giveup_result(execution_result: dict) -> bool:
+    """Detect when the planner gave up — returned only an error key instead of real data."""
+    answer = execution_result.get("answer")
+    return isinstance(answer, dict) and set(answer.keys()) == {"error"}
+
+
 def execution_node(state: AdvancePipelineState) -> dict:
-    """Run the Execution Agent: plan the tool queue (LLM once), then execute (no LLM)."""
+    """Run the Execution Agent: plan the tool queue (LLM once), then execute (no LLM).
+
+    Feedback loop: if the planner gives up (returns an error-only answer because it
+    lacked the right tools), retry once with mode=mixed and the full operation vocabulary.
+    """
     preprocessed_data  = state.get("retrieved_data", {})
     modules            = state.get("modules", [])
     question           = state.get("query_summary") or state.get("query", "")
     filter_fields      = state.get("filter_fields", {})
     response_format    = state.get("response_format", "PLAIN_TEXT")
     user_specified     = state.get("user_specified_format", False)
+    execution_mode     = state.get("execution_mode")
+    execution_ops      = state.get("execution_operations", [])
 
     logger.info("[Pipeline] → execution_node | question=%s | modules=%s",
                 question[:100], modules)
 
     execution_result = run_execution(
-        question          = question,
-        filter_fields     = filter_fields,
-        modules           = modules,
-        filtered_records  = preprocessed_data,
-        response_format   = response_format,
-        user_specified    = user_specified,
-        execution_mode    = state.get("execution_mode"),
-        execution_operations = state.get("execution_operations", []),
-        filter_values     = state.get("filter_values", {}),
-        limit             = state.get("limit"),
+        question             = question,
+        filter_fields        = filter_fields,
+        modules              = modules,
+        filtered_records     = preprocessed_data,
+        response_format      = response_format,
+        user_specified       = user_specified,
+        execution_mode       = execution_mode,
+        execution_operations = execution_ops,
+        filter_values        = state.get("filter_values", {}),
+        limit                = state.get("limit"),
     )
 
-    # Build the formatting context — resolves format, shape, final answer
+    # ── Feedback loop ──────────────────────────────────────────────────────────
+    # If the planner returned an error-only answer, it means it didn't have the
+    # right tools available. Retry once with mode=mixed so it gets all tools.
+    if _is_giveup_result(execution_result):
+        logger.warning(
+            "[Pipeline] ⚠ execution_node: planner gave up "
+            "(mode=%s ops=%s). Retrying with mode=mixed + full toolset.",
+            execution_mode, execution_ops,
+        )
+        retry_result = run_execution(
+            question             = question,
+            filter_fields        = filter_fields,
+            modules              = modules,
+            filtered_records     = preprocessed_data,
+            response_format      = response_format,
+            user_specified       = user_specified,
+            execution_mode       = "mixed",
+            execution_operations = sorted(VALID_EXECUTION_OPERATIONS),
+            filter_values        = state.get("filter_values", {}),
+            limit                = state.get("limit"),
+        )
+        if not _is_giveup_result(retry_result):
+            logger.info("[Pipeline] ✔ execution_node: retry succeeded with mode=mixed.")
+            execution_result = retry_result
+        else:
+            logger.warning(
+                "[Pipeline] ✘ execution_node: retry also gave up. "
+                "Returning original give-up result to user."
+            )
+    # ──────────────────────────────────────────────────────────────────────────
+
     formatting_context = build_formatting_context(
         execution_result = execution_result,
         suggested_format = response_format,
@@ -117,10 +161,11 @@ def execution_node(state: AdvancePipelineState) -> dict:
                 execution_result.get("status"), formatting_context.get("response_format"))
 
     return {
-        "execution_result": execution_result,
+        "execution_result":  execution_result,
         "formatting_context": formatting_context,
-        "ea_token_usage": execution_result.get("token_usage", {}),
+        "ea_token_usage":    execution_result.get("token_usage", {}),
     }
+
 
 
 

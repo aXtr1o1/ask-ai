@@ -320,8 +320,11 @@ def _check_merge_and_score_consumers(args: dict, step_schemas: dict) -> list:
 
 def validate_field_lineage(queue: list) -> None:
     """Walk the queue in plan order, tracking each step's own output-list
-    schema, and reject the first step whose field-referencing args ask for a
+    schema, and reject any step whose field-referencing args ask for a
     field that provably does not exist in whatever list it is chaining from.
+
+    Collects ALL statically-provable violations before raising so the full
+    error picture is available to the recovery system.
 
     Only raises when a violation is statically provable from the plan's own
     literal args — every other case (module reads, unresolvable/ambiguous
@@ -329,6 +332,7 @@ def validate_field_lineage(queue: list) -> None:
     at execution time, exactly as it already does.
     """
     step_schemas: dict[str, dict] = {}
+    all_violations: list[str] = []
 
     for step in queue:
         if not isinstance(step, dict):
@@ -341,7 +345,10 @@ def validate_field_lineage(queue: list) -> None:
         step_key = f"step_{step_idx}"
 
         violations = _check_consumer_fields(tool_name, args, step_schemas)
-        if violations:
-            raise ValueError(violations[0])
+        all_violations.extend(violations)
 
         step_schemas[step_key] = compute_step_output_schema(tool_name, args, step_schemas)
+
+    if all_violations:
+        raise ValueError("\n\n---\n\n".join(all_violations))
+

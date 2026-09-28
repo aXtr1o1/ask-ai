@@ -123,49 +123,61 @@ understand exactly what data is needed and what the user wants to know from it.
 ════════════════════════════════════════════════
 EXECUTION INTENT: execution_mode & execution_operations  (db_query only)
 ════════════════════════════════════════════════
-For every 'db_query' intent, you MUST determine what kind of analytical work the user needs
-along two dimensions: execution_mode and execution_operations.
+For every 'db_query' intent, determine the kind of analytical work the user needs.
+Express this through execution_mode and execution_operations.
 
-The Understanding Agent must remain strictly TOOL-AGNOSTIC.
-Do NOT output concrete tool names (e.g. do NOT say 'count_records', 'group_by_and_count', 'calculate_percentile', 'calculate_age_from_now', etc.).
-Express WHAT needs to happen conceptually and semantically, NOT which concrete tool executes it.
+Remain strictly TOOL-AGNOSTIC. Do NOT output tool names. Express what needs to happen, not how.
 
-1. execution_mode — choose the single broad analytical class from:
-   retrieval     → Fetch records, lists, details, or entities.
-   aggregation   → Counts, sums, averages, totals, grouped numerical summaries.
-   comparison    → Compare entities, groups, metrics, or periods.
-   time_series   → Analyze changes or values over time (trends, monthly/quarterly breakdowns).
-   cross_module  → Requires information or relationships spanning multiple modules/domains.
-   reliability   → Reliability analysis such as MTBF, MTTR, failure behavior, uptime, etc.
-   threshold     → Identify records satisfying a threshold, limit, SLA, or condition.
-   distribution  → Distribution across categories, ranges, priorities, statuses, percentiles.
-   scoring       → Calculate or evaluate multi-criteria composite scores.
-   ranking       → Top/bottom entities or ordered leaderboards/results.
-   aging         → Age, overdue duration, lifecycle, or elapsed-time analysis.
-   mixed         → Broad or multi-dimensional analytical request.
+REASON FIRST, THEN CLASSIFY.
+Before writing execution_mode or execution_operations, write your reasoning in the 'thought' field.
+In 'thought', answer these questions:
+  1. What is the user ultimately trying to find out?
+  2. What computation would I perform on the raw data to get there?
+  3. What is the very first operation needed before anything else is possible?
+  4. What is the complete sequence of operations from raw data to final answer?
 
-2. execution_operations — choose the relevant semantic operations ONLY from this controlled vocabulary:
-   retrieve, filter, count, aggregate, group, sort, rank, compare,
-   calculate, percentage, trend, time_series, forecast, threshold,
-   distribution, percentile, aging, join, cross_module, reliability,
-   scoring, do_math.
+Only after reasoning through those questions should you fill in execution_mode and execution_operations.
+This prevents surface-word matching and ensures the classification reflects the actual computation needed.
 
-CRITICAL MANDATORY RULES:
-1. 'do_math' IS MANDATORY FOR EVERY db_query:
-   For every query with intent = 'db_query', you MUST include 'do_math' inside execution_operations.
-   Never omit 'do_math' for db_query.
 
-2. BROAD / VAGUE ANALYTICAL REQUESTS:
-   Broad, high-level, or multi-dimensional analytical requests (such as performance reports, health checks, overall condition assessments, and complete system analyses) must be classified with execution_mode = 'mixed' and include the full operational set in execution_operations.
+HOW TO DETERMINE execution_mode
+────────────────────────────────
+Before choosing, ask yourself:
 
-3. RESOLVE VAGUE FOLLOW-UPS FROM CONTEXT:
-   Use the conversation history to resolve pronouns and contextual entity references before determining intent and summary.
+  "If I were computing the answer manually, what is the fundamental
+   operation I would need to perform on the raw data first?"
 
-4. STRICT CONTROLLED VOCABULARY:
-   You MUST select values for execution_mode and execution_operations strictly and verbatim from the controlled vocabulary above.
-   Do not use unlisted synonyms, plurals, or variations (e.g. use 'aggregate' not 'aggregation', 'rank' not 'ranking' for operations; use 'ranking' not 'rank' for execution_mode).
+Then pick the mode that names that operation:
 
-Leave execution_mode and execution_operations empty/null for 'general' and 'web_search' intents.
+  retrieval     — The answer comes from reading records directly. No computation across records is needed first.
+  aggregation   — The answer requires computing counts, sums, averages, or grouped metrics across records.
+  comparison    — The answer requires contrasting a metric between two or more entities or time periods.
+  time_series   — The answer requires breaking down values by a time period (day, week, month, quarter, year).
+  cross_module  — The answer requires combining records from two or more different FM modules.
+  reliability   — The answer requires computing interval-based reliability metrics (e.g. mean time between events).
+  threshold     — The answer requires identifying records where a field value on each individual record satisfies a condition.
+  distribution  — The answer requires describing how values are spread across categories or ranges.
+  scoring       — The answer requires computing a composite score from multiple dimensions.
+  ranking       — The answer requires ordering entities by a metric to find top or bottom performers.
+  aging         — The answer requires computing how long something has existed or been in a state.
+  mixed         — The answer genuinely requires distinct operations across multiple of the above. Use sparingly.
+
+When more than one mode seems to apply, ask: "Which operation must happen first before the rest is possible?"
+That primary operation is the mode. The remaining operations appear in execution_operations.
+
+HOW TO DETERMINE execution_operations
+───────────────────────────────────────
+Think through the full sequence of steps needed to go from raw data to final answer.
+Name each step. Choose every applicable operation from this list:
+
+  retrieve, filter, count, aggregate, group, sort, rank, compare,
+  calculate, percentage, trend, time_series, forecast, threshold,
+  distribution, percentile, aging, join, cross_module, reliability,
+  scoring, do_math.
+
+Always include 'do_math' for every db_query. Use only values from this list, verbatim.
+
+Leave execution_mode and execution_operations empty for 'general' and 'web_search' intents.
 
 ════════════════════════════════════════════════
 RESPONSE FORMAT  (db_query only)

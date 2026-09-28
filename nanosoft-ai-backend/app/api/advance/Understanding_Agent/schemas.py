@@ -171,11 +171,21 @@ class UnderstandingOutput(BaseModel):
             "employees", "location", "building", "floor", "spot"
         }
         result: list[str] = []
+        dropped: list[str] = []
         for item in v:
             if isinstance(item, str):
                 m = item.strip().lower()
                 if m in valid_modules and m not in result:
                     result.append(m)
+                elif m not in valid_modules:
+                    dropped.append(m)
+        if dropped:
+            import logging
+            logging.getLogger("advance.understanding").warning(
+                "[UA Schema] normalize_modules: dropped unrecognised module names %s. "
+                "Check UA prompt — valid modules are: %s",
+                dropped, sorted(valid_modules),
+            )
         return result
 
     @field_validator("execution_mode", mode="before")
@@ -199,6 +209,7 @@ class UnderstandingOutput(BaseModel):
             return []
 
         normalized: list[str] = []
+        dropped: list[str] = []
         for item in v:
             if isinstance(item, str):
                 cleaned = item.strip().lower().replace("-", "_")
@@ -206,6 +217,15 @@ class UnderstandingOutput(BaseModel):
                     cleaned = "do_math"
                 if cleaned in VALID_EXECUTION_OPERATIONS and cleaned not in normalized:
                     normalized.append(cleaned)
+                elif cleaned not in VALID_EXECUTION_OPERATIONS:
+                    dropped.append(cleaned)
+        if dropped:
+            import logging
+            logging.getLogger("advance.understanding").warning(
+                "[UA Schema] normalize_execution_operations: dropped out-of-vocabulary "
+                "operations %s. Check UA prompt — valid ops are: %s",
+                dropped, sorted(VALID_EXECUTION_OPERATIONS),
+            )
         return normalized
 
     @field_validator("response_format", mode="before")
@@ -234,18 +254,19 @@ class UnderstandingOutput(BaseModel):
         """
         Contract guarantee:
         For every intent == 'db_query':
-          1. Default execution_mode to 'retrieval' if omitted.
-          2. Default execution_operations to ['retrieve', 'do_math'] if empty.
-          3. 'do_math' MUST be present in execution_operations.
-        For non-db_query intents (general, web_search):
-          Preserves current non-db_query behavior.
+          1. Default execution_mode to 'mixed' if omitted — gives the execution
+             agent the full toolset rather than the most restricted set.
+          2. Default execution_operations to ALL valid operations if empty —
+             not a hardcoded subset, the complete vocabulary, so the router
+             can select what's actually needed.
+          3. 'do_math' MUST always be present in execution_operations.
         """
         if self.intent == "db_query":
             if not self.execution_mode:
-                self.execution_mode = "retrieval"
+                self.execution_mode = "mixed"
 
             if not self.execution_operations:
-                self.execution_operations = ["retrieve", "do_math"]
+                self.execution_operations = sorted(VALID_EXECUTION_OPERATIONS)
             elif "do_math" not in self.execution_operations:
                 self.execution_operations.append("do_math")
 

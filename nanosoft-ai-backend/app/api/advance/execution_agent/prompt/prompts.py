@@ -89,6 +89,53 @@ Words in the question that describe the business domain, entity, or module defin
 Tool filters must strictly reflect explicit user constraints stated in the question (e.g. explicit dates or date ranges, specific statuses, locations, priorities, or numeric thresholds). If a constraint is not explicitly requested, do not invent one.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+DATA ARGUMENT RULE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+`data` is tool-specific. Check the tool contract before using it.
+
+REQUIRED — tool cannot work without it:
+  sort_and_limit  → data = a list-valued $step_N.key from a prior step
+  forecast_linear → data = $step_N.periods from group_by_time_period only
+
+OPTIONAL — pass to chain a prior step's output; omit to read from module:
+  group_by_and_aggregate, flag_by_threshold, calculate_percentile
+
+  Even when data= is provided, module is still a required argument
+  and must be set to the source module name.
+  Never omit module regardless of whether data= is present.
+
+All other tools do not accept `data`. Never pass it to them.
+
+When a prior step produces computed fields, pass those records through
+`data` to any downstream tool that supports it. Do not treat computed
+fields as raw module fields.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CAPABILITY BOUNDARIES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Use only the supported values below. If the user's request matches exactly,
+use it. If it falls outside these values, pick the closest supported one —
+never fail, never invent.
+
+  group_by_time_period.period      : week | month | quarter | year
+  group_by_time_period.operation   : COUNT | SUM | AVG | MIN | MAX
+  group_by_and_aggregate.operation : SUM | AVG | MIN | MAX | COUNT | COUNT_DISTINCT
+  combine_grouped_values.operation : ADD | SUB | MUL | DIV
+  do_math.operation                : ADD | SUB | MUL | DIV | MOD | POWER | SQRT | ABS
+  flag_by_threshold.operator       : gt | lt | gte | lte | eq
+  compare_date_fields.operator     : gt | lt | gte | lte
+  join_and_filter_by_date_diff.operator : within_days | after_days | before_days | gt | lt | gte | lte
+  sort_and_limit.order             : ASC | DESC
+
+When a closest value is used, include in final_answer_tool args:
+  { "requested_operation": "...", "executed_operation": "...", "interpretation_reason": "..." }
+
+If no closest match exists, record it as unsupported in interpretation_reason.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 DATA CONTRACT
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
