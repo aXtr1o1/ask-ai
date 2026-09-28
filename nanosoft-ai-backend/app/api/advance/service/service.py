@@ -229,7 +229,7 @@ def _run_streaming_pipeline(
 
             retrieved_data = run_retrieval_layer(
                 user_name=user_name,
-                user_id=user_id,
+                user_id=profile_user_id,
                 modules=modules,
                 filter_values=filter_values,
                 filter_fields=filter_fields,
@@ -423,13 +423,17 @@ def _run_streaming_pipeline(
         # in `user_name` (for example: external_user_id="poc"), while
         # user_profile.name contains the display/profile name (for example:
         # name="vishal"). Resolve the profile name before updating billing.
-        profile_name = get_profile_name_by_external_user_id(user_name)
+        user_id_int = int(user_id) if user_id else None
+        profile = get_profile_name_by_external_user_id(user_name, user_id_int)
+        profile_name = profile[0] if profile else None
+        profile_user_id = profile[1] if profile else 0
 
         if profile_name:
             try:
                 update_usage_if_exists(
                     external_user_id=user_name,
                     name=profile_name,
+                    user_id=profile_user_id,
                     tokens_used_delta=total_tokens,
                     request_delta=1,
                     graph_delta=graph_delta,
@@ -446,6 +450,7 @@ def _run_streaming_pipeline(
                 update_daily_history(
                     external_user_id=user_name,
                     name=profile_name,
+                    user_id=profile_user_id,
                     credits_delta=credits_delta,
                     audio_seconds_delta=audio_seconds_effective,
                     graph_delta=graph_delta,
