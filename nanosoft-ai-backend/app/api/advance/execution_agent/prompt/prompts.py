@@ -15,8 +15,91 @@ Tool API signatures (required args, optional args, returns) are generated
 dynamically from tool_meta.py so this file never needs to change when a
 tool's signature changes — only tool_meta.py does.
 """
+from datetime import datetime, timedelta
+import calendar
 from app.api.advance.execution_agent.prompt.context   import MODULE_RELATIONSHIP_CONTEXT
 from app.api.advance.execution_agent.prompt.tool_meta import build_tool_api_block, EXECUTION_REASONING_CONTEXT
+
+
+# =============================================================================
+# LIVE DATE CONTEXT  (called on every planner request)
+# =============================================================================
+
+def build_date_context() -> str:
+    """
+    Build a date-reference block with today's real calendar values.
+    Injected into every planner human message so the LLM can resolve
+    relative date words (today, this month, last year …) into real dates.
+    """
+    now   = datetime.now()
+    today = now.date()
+
+    # ── This month ────────────────────────────────────────────────────────────
+    month_start = today.replace(day=1)
+    month_last  = calendar.monthrange(today.year, today.month)[1]
+    month_end   = today.replace(day=month_last)
+
+    # ── Last month ────────────────────────────────────────────────────────────
+    lm_end       = month_start - timedelta(days=1)
+    lm_start     = lm_end.replace(day=1)
+
+    # ── Next month ────────────────────────────────────────────────────────────
+    nm_start_raw = month_end + timedelta(days=1)
+    nm_start     = nm_start_raw.replace(day=1)
+    nm_last      = calendar.monthrange(nm_start.year, nm_start.month)[1]
+    nm_end       = nm_start.replace(day=nm_last)
+
+    # ── This quarter ──────────────────────────────────────────────────────────
+    q = (today.month - 1) // 3                       # 0-based quarter index
+    q_start = today.replace(month=q * 3 + 1, day=1)
+    q_end_month = q * 3 + 3
+    q_end = today.replace(
+        month=q_end_month,
+        day=calendar.monthrange(today.year, q_end_month)[1],
+    )
+
+    # ── Last quarter ──────────────────────────────────────────────────────────
+    lq_end   = q_start - timedelta(days=1)
+    lq_q     = (lq_end.month - 1) // 3
+    lq_start = lq_end.replace(month=lq_q * 3 + 1, day=1)
+
+    # ── This year / last year ─────────────────────────────────────────────────
+    year_start = today.replace(month=1, day=1)
+    year_end   = today.replace(month=12, day=31)
+    ly_start   = year_start.replace(year=today.year - 1)
+    ly_end     = year_end.replace(year=today.year - 1)
+
+    # ── Named months in current year ──────────────────────────────────────────
+    named_months = []
+    for m in range(1, 13):
+        m_first = today.replace(month=m, day=1)
+        m_last  = calendar.monthrange(today.year, m)[1]
+        m_end   = today.replace(month=m, day=m_last)
+        label   = m_first.strftime("%B")          # "January" … "December"
+        named_months.append(
+            f"  {label:<12} = {m_first.strftime('%d-%m-%Y')} to {m_end.strftime('%d-%m-%Y')}"
+        )
+
+    fmt = lambda d: d.strftime("%d-%m-%Y")        # noqa: E731
+
+    lines = [
+        "━━━━ CURRENT DATE REFERENCE ━━━━",
+        f"  Today          = {fmt(today)}",
+        f"  This Week      = {fmt(today - timedelta(days=today.weekday()))} to "
+        f"{fmt(today - timedelta(days=today.weekday()) + timedelta(days=6))}",
+        f"  This Month     = {fmt(month_start)} to {fmt(month_end)}",
+        f"  Last Month     = {fmt(lm_start)} to {fmt(lm_end)}",
+        f"  Next Month     = {fmt(nm_start)} to {fmt(nm_end)}",
+        f"  This Quarter   = {fmt(q_start)} to {fmt(q_end)}",
+        f"  Last Quarter   = {fmt(lq_start)} to {fmt(lq_end)}",
+        f"  This Year      = {fmt(year_start)} to {fmt(year_end)}",
+        f"  Last Year      = {fmt(ly_start)} to {fmt(ly_end)}",
+        "",
+        "  Named months (current year):",
+    ] + named_months + [
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+    ]
+    return "\n".join(lines)
 
 # =============================================================================
 # PART A — Role + module context + tool purpose descriptions
@@ -209,8 +292,21 @@ Steps are numbered from 0. A step can only reference steps that come before it.
 DATE & YEAR FILTERING
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-When a question asks for "this year", "current year", or "current year to date",
-pass filters=[{"field": "<date_column>", "value": "current_year"}] directly in tool filters.
+The user message contains a CURRENT DATE REFERENCE block with the exact
+calendar dates for today, this week, this month, last month, this quarter,
+last quarter, this year, last year, and every named month in the current year.
+
+RULE — For ANY date analysis, you MUST pass the actual timestamp (DD-MM-YYYY)
+  sourced from the CURRENT DATE REFERENCE block above. You are always given the
+  exact dates — use them. NEVER pass a word, phrase, or label as a date value.
+  - For a single day  → pass the exact date string (DD-MM-YYYY).
+  - For a date range  → use the two-field filter pair:
+      {"field": "<date_col>", "operator": "gte", "value": "<range_start>"}
+      {"field": "<date_col>", "operator": "lte", "value": "<range_end>"}
+  - For "this year" / "current year" you may also pass:
+      {"field": "<date_col>", "value": "current_year"}
+    which is handled natively by the backend.
+
 Do NOT reference $step_N.periods[0].period_label from group_by_time_period because
 index [0] refers to the oldest historical year, not the current year.
 

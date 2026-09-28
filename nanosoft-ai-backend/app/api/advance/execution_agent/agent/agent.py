@@ -43,7 +43,7 @@ from app.api.advance.execution_agent.prompt.tool_meta import (
     OPTIONAL_ARGS,
 )
 from app.api.advance.execution_agent.queue.lineage import validate_field_lineage
-from app.api.advance.execution_agent.prompt.prompts import PLANNER_SYSTEM_PROMPT
+from app.api.advance.execution_agent.prompt.prompts import PLANNER_SYSTEM_PROMPT, build_date_context
 from app.api.advance.execution_agent.queue.queue_runner import run_queue
 from app.api.advance.execution_agent.agent.agent_logger import (
     log_question,
@@ -298,6 +298,7 @@ def run_execution(
     enum_text = get_enum_block_for_fields(modules, filter_fields)
 
     human_message = (
+        f"{build_date_context()}\n\n"
         f"Question: {question}\n\n"
         f"Available modules: {modules}\n\n"
         f"Column definitions per module:\n{schema_text}\n\n"

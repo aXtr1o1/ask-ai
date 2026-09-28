@@ -167,6 +167,12 @@ def _run_streaming_pipeline(
         query_summary = understanding.get("query_summary")
         modules = understanding.get("modules", [])
 
+        # ── Resolve profile_user_id early so retrieval layer can use it ────────
+        # get_profile_name_by_external_user_id returns (name, internal_user_id)
+        user_id_int = int(user_id) if user_id else None
+        _profile_early = get_profile_name_by_external_user_id(user_name, user_id_int)
+        profile_user_id = _profile_early[1] if _profile_early else 0
+
         filter_fields: dict = {}
         filter_values: dict = {}
         limit = None
@@ -229,7 +235,7 @@ def _run_streaming_pipeline(
 
             retrieved_data = run_retrieval_layer(
                 user_name=user_name,
-                user_id=profile_user_id,
+                user_id=str(profile_user_id) if profile_user_id else None,
                 modules=modules,
                 filter_values=filter_values,
                 filter_fields=filter_fields,
@@ -422,11 +428,9 @@ def _run_streaming_pipeline(
         # The Advance/retrieval layer currently carries the external user ID
         # in `user_name` (for example: external_user_id="poc"), while
         # user_profile.name contains the display/profile name (for example:
-        # name="vishal"). Resolve the profile name before updating billing.
-        user_id_int = int(user_id) if user_id else None
-        profile = get_profile_name_by_external_user_id(user_name, user_id_int)
-        profile_name = profile[0] if profile else None
-        profile_user_id = profile[1] if profile else 0
+        # name="vishal"). profile_user_id was resolved early in the pipeline;
+        # just derive the display name here.
+        profile_name = _profile_early[0] if _profile_early else None
 
         if profile_name:
             try:
