@@ -15,7 +15,7 @@ import { parseGraphData, BarChartRenderer, HorizontalBarChartRenderer, LineChart
 import TableWithTile, { TableWithTileRow } from "./components/TableWithTile";
 import UpgradePlan from "./components/UpgradePlan";
 import ManageAccount from "./components/ManageAccount/ManageAccount";
-import WalkthroughPopup from "./components/WalkthroughPopup";
+// import WalkthroughPopup from "./components/WalkthroughPopup";
 import LandingSuggestedQueries from "./components/LandingSuggestedQueries";
 import GroupsChat, { FolderListItem, ChatListItem } from "./components/GroupsChat";
 /* changes done by megnathan: Added imports for the new Ghost Completion feature */
@@ -26,6 +26,7 @@ import SpaceBookingModal from "./components/Bookings/SpaceBookingModal";
 import ComplaintsModal from "./components/Bookings/ComplaintsModal";
 import AssetAnalyticsDashboard from "./components/AssetAnalytics/AssetAnalyticsDashboard";
 import AdvanceChatUI, { sendAdvanceQuery, sendAdvanceAudioQuery, AdvanceStreamMessage, renderCharToDom } from "./components/Advance/AdvanceChatUI";
+import MigrationLoadingOverlay from "./components/MigrationLoadingOverlay";
 
 /* changes done by megnathan: Cleaned up icon imports to avoid conflicts with local definitions */
 import {
@@ -1270,6 +1271,7 @@ export default function Home() {
   const [createGroupTrigger, setCreateGroupTrigger] = useState(0);
   const [userIdInt, setUserIdInt] = useState<number | null>(null); // integer user_id for filtering
   const [clientNameFromUrl, setClientNameFromUrl] = useState<string | null>(null); // backend username
+  const [isMigrating, setIsMigrating] = useState<boolean>(false); // initial data sync status
   // `input` is the debounced value (used for heavier work).
   const [input, setInput] = useState<string>("");
   // Use a ref for immediate typing to avoid re-renders on each keystroke
@@ -1716,6 +1718,47 @@ export default function Home() {
       }
     }
   }, [setLoggedInUser, setAuthChecked]);
+
+  // ── Initial Migration Status Check & Polling ──────────────────────────────
+  useEffect(() => {
+    const activeClient = clientNameFromUrl || loggedInUser;
+    if (!activeClient || userIdInt == null) return;
+
+    setIsMigrating(false); // Reset immediately on client switch
+
+    let isMounted = true;
+    let pollTimer: NodeJS.Timeout | null = null;
+    const backendBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+
+    const checkMigration = async () => {
+      try {
+        const res = await fetch(
+          `${backendBaseUrl}/api/migration_status/${encodeURIComponent(activeClient)}/${userIdInt}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!isMounted) return;
+
+        if (data.is_migrating) {
+          setIsMigrating(true);
+          // Poll every 3 seconds while initial migration is active
+          pollTimer = setTimeout(checkMigration, 3000);
+        } else {
+          setIsMigrating(false);
+        }
+      } catch (err) {
+        console.warn("[migration] status check error:", err);
+      }
+    };
+
+    checkMigration();
+
+    return () => {
+      isMounted = false;
+      if (pollTimer) clearTimeout(pollTimer);
+    };
+  }, [clientNameFromUrl, loggedInUser, userIdInt]);
 
   // Viewport & container height fix (handles dynamic browser chrome and iframe flexing)
   useEffect(() => {
@@ -4479,6 +4522,32 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                 </span>
               </div>
             )}
+            {/* Disable input if initial migration is in progress */}
+            {isMigrating && (
+              <div style={{
+                position: 'absolute',
+                inset: 0,
+                background: 'rgba(0, 0, 0, 0.55)',
+                backdropFilter: 'blur(8px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 100,
+                borderRadius: 10,
+                padding: '0 16px',
+                textAlign: 'center'
+              }}>
+                <span style={{
+                  color: '#f5c249',
+                  fontSize: responsive.isMobile ? '11px' : '13px',
+                  fontWeight: 600,
+                  lineHeight: 1.4,
+                  textShadow: '0 1px 3px rgba(0,0,0,0.7)'
+                }}>
+                  Initial data synchronization in progress. Chat will unlock automatically when finished.
+                </span>
+              </div>
+            )}
 
 
             <SpaceBooking
@@ -6110,6 +6179,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                   profileName={loggedInUser || "My Account"}
                   subUserName={userIdFromUrl ?? loggedInUser ?? ""}
                   externalUserId={clientNameFromUrl ?? loggedInUser ?? ""}
+                  userId={userIdInt}
                   email={userEmail ?? ""}
                   onMobileSidebarOpenChange={(open) => setIsManageAccountMenuOpen(open)}
                 />
@@ -6117,8 +6187,17 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
             </div>
           )}
 
+          {/* Initial Data Migration Loading Overlay */}
+          {isMigrating && (
+            <MigrationLoadingOverlay
+              theme={theme}
+              clientName={clientNameFromUrl || loggedInUser || ""}
+              userName={userIdFromUrl || ""}
+            />
+          )}
+
           {/* Walkthrough Popup */}
-          <WalkthroughPopup />
+          {/* <WalkthroughPopup /> */}
 
           {/* Share Modal */}
           {shareModalOpen && (

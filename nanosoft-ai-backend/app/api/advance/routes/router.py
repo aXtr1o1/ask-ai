@@ -80,19 +80,24 @@ async def advance_ask_ai_audio(
         # Advance token billing resolves profiles by external user ID. Use that
         # same profile row for the audio quota so one request cannot be billed
         # against two identities (or bypass audio enforcement entirely).
-        profile_name = await asyncio.to_thread(
+        user_id_int = int(user_id) if user_id else None
+        profile = await asyncio.to_thread(
             get_profile_name_by_external_user_id,
             user_name,
+            user_id_int,
         )
-        if not profile_name:
+        if not profile:
             raise HTTPException(
                 status_code=403,
                 detail="Unable to verify the billing profile for this audio request.",
             )
+        profile_name, profile_user_id = profile
 
         credits_remaining = await asyncio.to_thread(
             get_credits_remaining,
-            profile_name,  # name — resolved above via get_profile_name_by_external_user_id
+            user_name,
+            profile_name,
+            profile_user_id,
         )
         if credits_remaining is not None and credits_remaining <= 0:
             raise HTTPException(
@@ -126,7 +131,9 @@ async def advance_ask_ai_audio(
 
         consumed = await asyncio.to_thread(
             consume_audio_seconds_if_available,
+            external_user_id=user_name,
             name=profile_name,
+            user_id=profile_user_id,
             audio_seconds_delta=audio_seconds_effective,
         )
         if consumed is False:
@@ -144,6 +151,7 @@ async def advance_ask_ai_audio(
                 update_daily_history,
                 external_user_id=user_name,
                 name=profile_name,
+                user_id=profile_user_id,
                 credits_delta=0,
                 audio_seconds_delta=int(audio_seconds_effective),
                 graph_delta=0,

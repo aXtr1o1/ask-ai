@@ -622,6 +622,7 @@ def run_execution(
     enum_text = get_enum_block_for_fields(modules, filter_fields)
 
     human_message = (
+        f"{build_date_context()}\n\n"
         f"Question: {question}\n\n"
         f"Available modules: {modules}\n\n"
         f"Candidate tools: {candidate_tools}\n\n"

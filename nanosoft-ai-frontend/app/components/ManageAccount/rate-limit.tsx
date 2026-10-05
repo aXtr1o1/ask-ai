@@ -7,10 +7,11 @@ import { useUsageStats } from "@/app/hooks/useUsageStats";
 
 interface RateLimitProps {
   externalUserId: string;  
+  userId?: string | number | null;
   subUserName: string;
 }
 
-export default function RateLimit({ externalUserId, subUserName }: RateLimitProps) {
+export default function RateLimit({ externalUserId, userId, subUserName }: RateLimitProps) {
   const responsive = useResponsive();
   const { theme } = useTheme();
   const [animated, setAnimated] = useState(false);
@@ -35,7 +36,7 @@ export default function RateLimit({ externalUserId, subUserName }: RateLimitProp
   }, [externalUserId, subUserName]);
 
   // ── Fetch real data from backend ──────────────────────────
-const { stats, loading, error, refetch } = useUsageStats(realUserId, realUserName);
+  const { stats, loading, error, refetch } = useUsageStats(realUserId, userId, realUserName);
 
   useEffect(() => {
     setAnimated(true);

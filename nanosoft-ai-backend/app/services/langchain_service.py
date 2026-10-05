@@ -211,6 +211,18 @@ class LangChainService(LangChainToolPathsMixin, LangChainResponseBuilderMixin):
         is_aggregate = bool(agent_out.get("is_aggregate"))
         group_by_columns = agent_out.get("group_by_columns") or None
         aggregate_function = agent_out.get("aggregate_function") if is_aggregate else None
+
+        # Safety guard: is_aggregate=True without group_by_columns is invalid — the sp_*_aggregate
+        # stored proc requires at least one grouping column. If the model omitted it, this is a
+        # plain total count, not a grouped breakdown. Reset silently so the user still gets an answer.
+        if is_aggregate and not group_by_columns:
+            logger.warning(
+                "⚠️ [%s] is_aggregate=True but group_by_columns is empty — "
+                "resetting to a standard count query to avoid 400 error.", module.upper()
+            )
+            is_aggregate = False
+            aggregate_function = None
+            
         limit = agent_out.get("limit")
         limit = int(limit) if isinstance(limit, (int, float)) else None
         response_type = agent_out.get("response_type")

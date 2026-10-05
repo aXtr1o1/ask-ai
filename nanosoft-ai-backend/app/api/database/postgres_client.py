@@ -1,8 +1,11 @@
 """
-PostgreSQL client (sync psycopg2 connection).
+PostgreSQL client with thread-safe connection pooling (psycopg2 ThreadedConnectionPool).
 """
 import logging
+import threading
+from contextlib import contextmanager
 import psycopg2
+from psycopg2.pool import ThreadedConnectionPool, PoolError
 from psycopg2.extensions import connection
 from app.config import settings
 
@@ -13,49 +16,150 @@ ch.setFormatter(logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(me
 if not logger.handlers:
     logger.addHandler(ch)
 
+_pool: ThreadedConnectionPool | None = None
+_pool_lock = threading.Lock()
+_thread_local = threading.local()
+
+# Backward compatibility alias
 _client: connection | None = None
 
 
-def get_pool() -> connection:
-    """Get or create the sync PostgreSQL connection.
+def _init_pool() -> ThreadedConnectionPool:
+    """Initialize the ThreadedConnectionPool if not already created."""
+    global _pool
+    if _pool is not None:
+        return _pool
 
-    Handles stale/timed-out connections by explicitly closing and
-    reconnecting so queries never fail silently on a zombie connection.
+    with _pool_lock:
+        if _pool is None:
+            if not all([settings.PG_HOST, settings.PG_DATABASE, settings.PG_USER, settings.PG_PASSWORD]):
+                logger.critical("Database credentials not set in environment variables")
+                raise RuntimeError("Database credentials not set in environment variables")
+
+            min_conn = getattr(settings, "PG_POOL_MIN", 5)
+            max_conn = getattr(settings, "PG_POOL_MAX", 30)
+
+            logger.info("🔄 Initializing PostgreSQL ThreadedConnectionPool (min=%d, max=%d)...", min_conn, max_conn)
+            _pool = ThreadedConnectionPool(
+                minconn=min_conn,
+                maxconn=max_conn,
+                host=settings.PG_HOST,
+                port=settings.PG_PORT,
+                dbname=settings.PG_DATABASE,
+                user=settings.PG_USER,
+                password=settings.PG_PASSWORD,
+            )
+            logger.info("✅ PostgreSQL ThreadedConnectionPool initialized successfully")
+    return _pool
+
+
+def is_connection_alive(conn: connection) -> bool:
+    """Check if a psycopg2 connection is alive and healthy."""
+    if conn is None or conn.closed:
+        return False
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1")
+        return True
+    except Exception:
+        return False
+
+
+def get_pool() -> connection:
+    """Get a thread-dedicated PostgreSQL connection from the connection pool.
+
+    Each thread receives and reuses its own isolated connection, ensuring
+    concurrent threads/workers do not conflict or block each other.
+    Handles stale/dead connections by refreshing from the pool.
     """
     global _client
+    pool = _init_pool()
 
-    # Check if client is None, closed, or if the connection is "dead" (stale/timed out)
-    is_dead = False
-    if _client and not _client.closed:
-        try:
-            # Perform a quick liveness check (ping)
-            with _client.cursor() as cur:
-                cur.execute("SELECT 1")
-        except Exception as ping_err:
-            logger.warning("⚠️ PostgreSQL connection ping failed (%s) — will reconnect", ping_err)
-            is_dead = True
-            # Explicitly close the stale connection before replacing it
+    conn = getattr(_thread_local, "conn", None)
+
+    # Validate existing thread connection
+    if conn is not None:
+        if not is_connection_alive(conn):
+            logger.warning("⚠️ Thread-local PostgreSQL connection dead or closed — refreshing from pool")
             try:
-                _client.close()
+                pool.putconn(conn, close=True)
             except Exception:
                 pass
-            _client = None
+            conn = None
+            _thread_local.conn = None
 
-    if _client is None or (hasattr(_client, 'closed') and _client.closed) or is_dead:
-        if not all([settings.PG_HOST, settings.PG_DATABASE, settings.PG_USER, settings.PG_PASSWORD]):
-            logger.critical("Database credentials not set in environment variables")
-            raise RuntimeError("Database credentials not set in environment variables")
+    if conn is None:
+        try:
+            conn = pool.getconn()
+            conn.autocommit = False
+            _thread_local.conn = conn
+            _client = conn  # keep alias alive
+        except PoolError as e:
+            logger.error("❌ Connection pool exhausted: %s — attempting direct fallback connection", e)
+            conn = psycopg2.connect(
+                host=settings.PG_HOST,
+                port=settings.PG_PORT,
+                dbname=settings.PG_DATABASE,
+                user=settings.PG_USER,
+                password=settings.PG_PASSWORD,
+            )
+            _thread_local.conn = conn
+            _client = conn
 
-        logger.info("🔄 Creating new PostgreSQL connection...")
-        _client = psycopg2.connect(
-            host     = settings.PG_HOST,
-            port     = settings.PG_PORT,
-            dbname   = settings.PG_DATABASE,
-            user     = settings.PG_USER,
-            password = settings.PG_PASSWORD,
-        )
-        logger.info("✅ PostgreSQL client initialized successfully")
-    else:
-        logger.debug("PostgreSQL client already initialized, returning existing instance")
+    return conn
 
-    return _client
+
+def get_dedicated_connection() -> connection:
+    """Acquire a dedicated, independent connection directly from the pool.
+
+    Callers must return this connection via release_connection(conn) when finished.
+    """
+    pool = _init_pool()
+    conn = pool.getconn()
+    conn.autocommit = False
+    return conn
+
+
+def release_connection(conn: connection, close: bool = False):
+    """Return a dedicated connection back to the pool."""
+    if _pool and conn:
+        try:
+            _pool.putconn(conn, close=close)
+        except Exception as e:
+            logger.warning("Failed to release connection back to pool: %s", e)
+
+
+@contextmanager
+def get_db_cursor(commit: bool = False):
+    """Context manager for obtaining a database cursor with automatic rollback/commit."""
+    conn = get_pool()
+    cursor = conn.cursor()
+    try:
+        yield cursor
+        if commit:
+            conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        try:
+            cursor.close()
+        except Exception:
+            pass
+
+
+def close_pool():
+    """Close all connections in the pool (for graceful application shutdown)."""
+    global _pool
+    with _pool_lock:
+        if _pool:
+            try:
+                _pool.closeall()
+                logger.info("Closed all PostgreSQL connections in pool")
+            except Exception as e:
+                logger.error("Error closing connection pool: %s", e)
+            _pool = None
+

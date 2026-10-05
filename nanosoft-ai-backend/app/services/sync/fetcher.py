@@ -12,7 +12,8 @@ from .config import log, REQUEST_TIMEOUT, MAX_RETRIES, PAGE_SIZE
 # Bearer prefix is added here before sending to API
 # ─────────────────────────────────────────────────────────────
 def fetch_single_page(base_url: str, jwt_token: str, user_id: int,
-                      endpoint: str, last_synced_at, page_index: int) -> list:
+                      endpoint: str, last_synced_at, page_index: int,
+                      session: requests.Session | None = None) -> list:
 
     url = f"{base_url}{endpoint}"
 
@@ -44,10 +45,11 @@ def fetch_single_page(base_url: str, jwt_token: str, user_id: int,
 
     log.info(f"  [{endpoint}] Fetching page {page_index} (DateTime={synced_ts}) ...")
 
+    client = session if session is not None else requests
     response = None
     for attempt in range(1, MAX_RETRIES + 1):
         try:
-            response = requests.post(
+            response = client.post(
                 url, json=payload, headers=headers, timeout=REQUEST_TIMEOUT
             )
             break

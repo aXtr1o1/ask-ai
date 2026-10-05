@@ -14,6 +14,7 @@ from app.services.quota_service import quota_fallback_service
 from app.services.scoped_memory_service import build_scoped_messages
 from app.state import memory_store, MAX_HISTORY, frontend_saved_sessions, lc_memory_for_model, trim_session
 from app.services.space_booking_service import space_booking_service
+from app.api.routes.app_endpoints import is_migration_in_progress
 
 logger = logging.getLogger('chat_websocket')
 chat_websocket_router = APIRouter()
@@ -289,6 +290,15 @@ async def ws_chat_endpoint(websocket: WebSocket):
                 await websocket.send_text(json.dumps({"error": "Missing sessionId"}))
                 continue
 
+            # ── Block chat query if initial migration is in progress ──
+            if user_name and user_id is not None and is_migration_in_progress(user_name, user_id):
+                logger.warning(f"⛔ Chat message blocked — migration active for user={user_name} | user_id={user_id}")
+                await websocket.send_text(json.dumps({
+                    "type": "error",
+                    "reply": "⚠️ Your account is currently syncing data for the first time. Chat is disabled until initial setup completes.",
+                    "isMigrating": True,
+                }))
+                continue
             #  Track current session_id for disconnect save
             current_session_id = session_id
             audio_base64   = None   # will hold base64 string if audio
@@ -546,6 +556,7 @@ async def ws_chat_endpoint(websocket: WebSocket):
                                 update_daily_history,
                                 external_user_id=user_name,
                                 name=sub_user_name,
+                                user_id=user_id,
                                 credits_delta=0,
                                 audio_seconds_delta=int(audio_seconds_effective),
                                 graph_delta=0,
@@ -848,11 +859,7 @@ async def ws_chat_endpoint(websocket: WebSocket):
             try:
                 # ── Credits gate: if credits_remaining == 0, skip model ───────
                 try:
-                    credits_remaining = await asyncio.to_thread(
-                        get_credits_remaining,
-                        sub_user_name,   # name  (profile key)
-                        user_name,       # external_user_id  (organisation / client_name)
-                    )
+                    credits_remaining = await asyncio.to_thread(get_credits_remaining, user_name, sub_user_name, user_id)  # TODO: swap to real external user id from auth
                 except Exception as e:
                     logger.warning("⚠️ credits check failed (continuing): %s", str(e)[:200])
                     credits_remaining = None
@@ -874,7 +881,7 @@ async def ws_chat_endpoint(websocket: WebSocket):
                         # ── Graph gate: if graph_count > graph_limit, skip model ───
                         try:
                             if is_graph:
-                                graph_info = await asyncio.to_thread(get_graph_count_and_limit, user_name, sub_user_name)
+                                graph_info = await asyncio.to_thread(get_graph_count_and_limit, user_name, sub_user_name, user_id)
                             else:
                                 graph_info = None
                         except Exception as e:
@@ -1006,6 +1013,7 @@ async def ws_chat_endpoint(websocket: WebSocket):
                     update_usage_if_exists,
                     external_user_id=user_name,
                     name=sub_user_name,
+                    user_id=user_id,
                     tokens_used_delta=tokens_delta,
                     request_delta=1,
                     graph_delta=graph_delta,
@@ -1024,6 +1032,7 @@ async def ws_chat_endpoint(websocket: WebSocket):
                     update_daily_history,
                     external_user_id=user_name,
                     name=sub_user_name,
+                    user_id=user_id,
                     credits_delta=credits_delta,
                     audio_seconds_delta=audio_seconds_effective,
                     graph_delta=graph_delta,
