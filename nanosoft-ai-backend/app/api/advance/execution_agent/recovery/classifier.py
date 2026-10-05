@@ -27,7 +27,11 @@ ERROR_TYPES = {
     "TOOL_DATA_INCOMPATIBILITY",
     "FIELD_LINEAGE_VIOLATION",
     "UNKNOWN_TOOL",
-    "UNKNOWN_ARG",       # arg name not in tool's required or optional list
+    "UNKNOWN_ARG",           # arg name not in tool's required or optional list
+    "DUPLICATE_STEP",        # two steps share the same step index
+    "MALFORMED_STEP",        # step is not a dict or missing step/tool key
+    "MISSING_FINAL_STEP",    # last step is not final_answer_tool
+    "UNKNOWN_VALIDATION_ERROR",  # unknown pattern — safe default for anything unclassified
 }
 
 # Pattern: "Step N (tool_name): ..."
@@ -40,7 +44,9 @@ _EXPECTED_PATTERN = re.compile(r"Expected:\s*(.+?)(?:\.|$)", re.DOTALL)
 
 def _parse_step_tool(error_msg: str) -> tuple[int | None, str | None, str]:
     """Extract (step_index, tool_name, remainder) from a standard error message."""
-    m = _STEP_PATTERN.match(error_msg.strip())
+    # FIX 8: use search() not match() — the "Step N (tool):" prefix may not be
+    # at position 0 when the error is extracted from a larger bundled string.
+    m = _STEP_PATTERN.search(error_msg.strip())
     if m:
         return int(m.group(1)), m.group(2).strip(), m.group(3).strip()
     return None, None, error_msg.strip()
@@ -91,21 +97,41 @@ def _classify_single(error_msg: str) -> dict:
     elif "invalid data dependency" in lower or "not available in" in lower:
         error_type = "FIELD_LINEAGE_VIOLATION"
     elif "not defined for this tool" in lower or "not in tool's required or optional" in lower:
+        # UNKNOWN_ARG is recoverable: recovery removes the unknown arg via dict.pop().
+        # The recovery LLM has full tool contracts from context so it knows exactly which
+        # args are allowed. If required args are also missing after removal, the recovery
+        # LLM will detect this and set cannot_recover. No change to is_unrecoverable needed here.
         error_type = "UNKNOWN_ARG"
     elif "not in candidate_tools" in lower or "unknown tool" in lower:
+        # FIX 10: belt-and-suspenders — this was already present but now also reached
+        # correctly because errors are split before the classifier is called.
         error_type = "UNKNOWN_TOOL"
+    elif "duplicate step index" in lower:
+        error_type = "DUPLICATE_STEP"
+    elif "is not a dict" in lower or \
+         "missing 'step' or 'tool' key" in lower or \
+         "missing 'step' or 'tool'" in lower:
+        error_type = "MALFORMED_STEP"
+    elif "last step must be" in lower or \
+         ("final_answer_tool" in lower and "last step" in lower):
+        error_type = "MISSING_FINAL_STEP"
     else:
-        error_type = "MISSING_REQUIRED_ARG"  # safe default
+        error_type = "UNKNOWN_VALIDATION_ERROR"
 
-    # is_unrecoverable: only for truly unfixable situations
-    is_unrecoverable = error_type == "UNKNOWN_TOOL"
+    # ── is_unrecoverable rules ────────────────────────────────────────────────
+    # Base unrecoverable set: structural defects that cannot be patched by argument repair.
+    is_unrecoverable = error_type in {
+        "UNKNOWN_TOOL",
+        "DUPLICATE_STEP",           # cannot safely renumber steps
+        "MALFORMED_STEP",           # queue is structurally broken
+        "MISSING_FINAL_STEP",       # recovery cannot add steps (RULE 4)
+        # UNKNOWN_VALIDATION_ERROR removed — let LLM see raw_message and attempt repair
+    }
 
     # TOOL_DATA_INCOMPATIBILITY is unrecoverable only when data= is structurally
-    # incompatible (forecast_linear pointing to wrong tool) and no substitution exists
+    # incompatible (forecast_linear pointing to wrong tool) and no substitution exists.
     # Only block when no valid upstream step can satisfy the input — i.e. the
     # incompatibility is structural, not just a wrong reference that can be fixed.
-    # "must reference output from" messages ARE fixable: the LLM just needs to
-    # point data= at the correct upstream step.
     if error_type == "TOOL_DATA_INCOMPATIBILITY" and "no valid upstream step exists" in lower:
         is_unrecoverable = True
 

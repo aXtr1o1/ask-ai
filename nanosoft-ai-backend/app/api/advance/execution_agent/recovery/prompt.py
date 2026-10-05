@@ -10,10 +10,8 @@ corresponding constant. This file only joins them.
 from app.api.advance.execution_agent.recovery.prompt_helpers import (
     ROLE_HEADER,
     CONTEXT_KEYS_SECTION,
-    CONTEXT_USAGE_SECTION,
     DATE_RULES_SECTION,
     DATA_ARG_RULES_SECTION,
-    CAPABILITY_BOUNDARIES_SECTION,
     CORE_RULES_SECTION,
     ERROR_TYPES_SECTION,
     FUNCTION_SIGNATURE_SECTION,
@@ -24,10 +22,8 @@ from app.api.advance.execution_agent.recovery.prompt_helpers import (
 RECOVERY_SYSTEM_PROMPT = "\n\n".join([
     ROLE_HEADER,
     CONTEXT_KEYS_SECTION,
-    CONTEXT_USAGE_SECTION,
     DATE_RULES_SECTION,
     DATA_ARG_RULES_SECTION,
-    CAPABILITY_BOUNDARIES_SECTION,
     CORE_RULES_SECTION,
     ERROR_TYPES_SECTION,
     FUNCTION_SIGNATURE_SECTION,

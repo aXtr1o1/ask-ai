@@ -173,9 +173,33 @@ Name each step. Choose every applicable operation from this list:
   retrieve, filter, count, aggregate, group, sort, rank, compare,
   calculate, percentage, trend, time_series, forecast, threshold,
   distribution, percentile, aging, join, cross_module, reliability,
-  scoring, do_math.
+  scoring, do_math, date_diff.
+
+To help identify the right operations, each one represents a specific computation type:
+
+  percentage  — a per-group rate, ratio, or percentage derived from two computed values.
+                Emit when the answer involves how much of a group satisfies a condition relative to a total.
+
+  threshold   — filtering or flagging records or groups whose computed value satisfies a numeric
+                condition (above a limit, below a target, exceeds a computed value such as the
+                overall average or a percentile of the grouped result).
+                Emit when the question asks which entities rank above or below a boundary
+                that is either stated explicitly or must itself be computed from the data.
+                When the boundary is derived from the data (e.g. average across all groups),
+                emit both threshold and percentile together.
+
+  percentile  — computing a statistical distribution measure (mean, P50, P90, etc.) of a
+                grouped result, used to establish the comparison boundary.
+                Emit when the comparison target must be derived from the data itself
+                rather than being stated as a fixed value in the question.
+                Always emit percentile alongside threshold when the entity-level comparison
+                target is computed from the aggregate distribution of those same entities.
+
+  date_diff   — computing the duration or elapsed time between two date fields on the same record.
+                Emit when the question asks for how long something took, resolution time, turnaround time, or similar interval metrics.
 
 Always include 'do_math' for every db_query. Use only values from this list, verbatim.
+
 
 Leave execution_mode and execution_operations empty for 'general' and 'web_search' intents.
 

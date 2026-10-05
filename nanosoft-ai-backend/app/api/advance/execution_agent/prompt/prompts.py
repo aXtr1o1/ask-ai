@@ -5,10 +5,13 @@ Dynamic, de-duplicated prompt construction:
   - Injects only relevant module relationships (via build_relationship_context)
   - Injects only relevant candidate tools with consolidated specifications (via build_tool_api_block)
   - Injects relevant reasoning rules (via build_reasoning_context)
-  - Enforces candidate tool scope (only allowed tools), reference syntax, date rules, data contract, and compact output format
+  - Static rules: reference syntax, date rules, filtering rules, output format — no tool names
+  - Dynamic rules: data argument and capability boundary sections scoped to candidate_tools only
 """
 
 from __future__ import annotations
+
+import logging
 
 from app.api.advance.execution_agent.prompt.context import (
     MODULE_RELATIONSHIP_CONTEXT,
@@ -18,8 +21,13 @@ from app.api.advance.execution_agent.prompt.tool_meta import (
     build_tool_api_block,
     build_reasoning_context,
     EXECUTION_REASONING_CONTEXT,
+    VALID_ENUM_VALUES,
+    get_tool_data_metadata,
+    get_primary_list_key,
+    DATA_ALTERNATIVES,
 )
 
+logger = logging.getLogger("advance.execution.prompt")
 
 _ROLE_HEADER = """You are a Planner Agent. Your job: read a question and produce a JSON execution queue —
 an ordered list of tool calls that compute the answer from the available data.
@@ -34,6 +42,7 @@ CRITICAL CANDIDATE TOOLS RULES:
 - Do not assume access to the global tool registry.
 - Do not request unavailable tools.
 - Use the provided candidate tools to construct the execution queue.
+- STRICT TOOL BOUNDARIES: Every tool is purpose-built with fixed parameters and supported enum values defined in the Tool Reference. Use tools strictly within their declared API contracts; never attempt to overload a tool or invent unsupported arguments to perform an unassigned operation. Select tools only when you are confident their documented parameters naturally satisfy each planned step.
 
 MANDATORY: Before returning the queue, you MUST apply every rule in the
 EXECUTION LOGIC & DEPENDENCY REASONING section (further below). Validate your
@@ -41,7 +50,8 @@ planned queue against each rule. Returning a queue that violates these rules
 is not acceptable.
 """
 
-_RULES_AND_FORMAT = """━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Static rules section — reference syntax, date rules, filtering rules, data contract.
+_STATIC_RULES = """━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 REFERENCE SYNTAX
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -51,6 +61,14 @@ $step_N.key[i].subkey    — element i of a list, then its sub-key
 
 Only reference keys listed in that tool's Returns in the Tool API Reference above.
 Steps are numbered from 0. A step can only reference steps that come before it.
+
+FORBIDDEN REFERENCE PATTERNS:
+  $step_N.groups[*].FieldName inside a filter object's "value" field — NEVER do this.
+  A filter value must be a plain scalar string, not a $step reference.
+  To filter records by prior step results, use filter_by_prior_results tool.
+
+  $step_N.groups[*].FieldName as a direct argument value (e.g. match_values) — this IS valid.
+  The [*] glob syntax is ONLY valid as a direct argument value, never inside a filter object.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 DATE & TIME FILTERING (CRITICAL)
@@ -89,51 +107,28 @@ Words in the question that describe the business domain, entity, or module defin
 Tool filters must strictly reflect explicit user constraints stated in the question (e.g. explicit dates or date ranges, specific statuses, locations, priorities, or numeric thresholds). If a constraint is not explicitly requested, do not invent one.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-DATA ARGUMENT RULE
+FILTER OPERATOR RULES (CRITICAL)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-`data` is tool-specific. Check the tool contract before using it.
+Every filter object's "operator" field must be one of:
+  gte, lte, gt, lt, eq, IS NOT NULL, IS NULL,
+  date_between, month_eq, year_eq, last_n_months,
+  current_year, last_year
 
-REQUIRED — tool cannot work without it:
-  sort_and_limit  → data = a list-valued $step_N.key from a prior step
-  forecast_linear → data = $step_N.periods from group_by_time_period only
+Operators like "in", "not_in", "between", "contains", "like", "regex", "any"
+are SQL constructs — they are not part of the filter data layer and will
+cause a crash at runtime. Do not use them.
 
-OPTIONAL — pass to chain a prior step's output; omit to read from module:
-  group_by_and_aggregate, flag_by_threshold, calculate_percentile
+When you need to restrict a module's records to a set of values that
+was produced by a prior step, the filter system cannot express this.
+Instead, use the filter_by_prior_results tool, which accepts a list
+of values from a prior step as its match_values argument. That tool is
+purpose-built for this cross-step filtering pattern.
 
-  Even when data= is provided, module is still a required argument
-  and must be set to the source module name.
-  Never omit module regardless of whether data= is present.
-
-All other tools do not accept `data`. Never pass it to them.
-
-When a prior step produces computed fields, pass those records through
-`data` to any downstream tool that supports it. Do not treat computed
-fields as raw module fields.
-
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-CAPABILITY BOUNDARIES
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-Use only the supported values below. If the user's request matches exactly,
-use it. If it falls outside these values, pick the closest supported one —
-never fail, never invent.
-
-  group_by_time_period.period      : week | month | quarter | year
-  group_by_time_period.operation   : COUNT | SUM | AVG | MIN | MAX
-  group_by_and_aggregate.operation : SUM | AVG | MIN | MAX | COUNT | COUNT_DISTINCT
-  combine_grouped_values.operation : ADD | SUB | MUL | DIV
-  do_math.operation                : ADD | SUB | MUL | DIV | MOD | POWER | SQRT | ABS
-  flag_by_threshold.operator       : gt | lt | gte | lte | eq
-  compare_date_fields.operator     : gt | lt | gte | lte
-  join_and_filter_by_date_diff.operator : within_days | after_days | before_days | gt | lt | gte | lte
-  sort_and_limit.order             : ASC | DESC
-
-When a closest value is used, include in final_answer_tool args:
-  { "requested_operation": "...", "executed_operation": "...", "interpretation_reason": "..." }
-
-If no closest match exists, record it as unsupported in interpretation_reason.
+When you need to compute a numeric value from a list of groups (e.g. a
+sum, ratio, or percentage of grouped results), use combine_grouped_values
+or flag_by_threshold with the groups list as its data argument — not a
+filter operator inside a step's filters list.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 DATA CONTRACT
@@ -153,8 +148,10 @@ will cause execution errors.
 $step_N.key references are only valid when:
   - step N is defined before the current step in the queue
   - key is listed in that tool's Returns in the Tool Reference above
+"""
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Output format specification placed at the very end of the prompt for recency bias
+_OUTPUT_FORMAT = """━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 OUTPUT FORMAT
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -169,6 +166,130 @@ Each element:
   }
 ]
 """
+
+# Ordered display of enum constraints per tool for capability boundaries
+_ENUM_DISPLAY_ORDER: list[tuple[str, str]] = [
+    ("flag_by_threshold",             "operator"),
+    ("compare_date_fields",           "operator"),
+    ("join_and_filter_by_date_diff",  "operator"),
+    ("group_by_and_aggregate",        "operation"),
+    ("group_by_time_period",          "operation"),
+    ("group_by_time_period",          "period"),
+    ("do_math",                       "operation"),
+    ("combine_grouped_values",        "operation"),
+    ("sort_and_limit",                "order"),
+]
+
+
+def build_dynamic_rules(candidate_tools: list[str] | None) -> str:
+    """
+    Build the dynamic rule sections scoped to the candidate_tools list.
+
+    - DATA ARGUMENT RULE: derived from tool_meta (REQUIRED, OPTIONAL, FORBIDDEN)
+    - CAPABILITY BOUNDARIES: enum constraints for candidate_tools, aligned by longest tool.arg
+
+    Returns empty string when candidate_tools is None or empty.
+    """
+    if not candidate_tools:
+        logger.warning("build_dynamic_rules called with empty or None candidate_tools (routing failure)")
+        return ""
+
+    tools = set(candidate_tools)
+    blocks: list[str] = []
+
+    # ── DATA ARGUMENT RULE (derived from single source of truth in tool_meta) ──
+    required_data: list[str] = []
+    optional_data: list[str] = []
+    forbidden_data: list[str] = []
+
+    for t in sorted(tools):
+        if t == "final_answer_tool":
+            continue
+        accepts_data, data_required = get_tool_data_metadata(t)
+        if accepts_data and data_required:
+            required_data.append(t)
+        elif accepts_data:
+            optional_data.append(t)
+        else:
+            forbidden_data.append(t)
+
+    data_block = (
+        "━" * 59 + "\nDATA ARGUMENT RULE\n" + "━" * 59 + "\n\n"
+        "The `data` argument is tool-specific. Most tools do NOT accept it.\n"
+        "Check the lists below before writing any step.\n"
+    )
+
+    if required_data:
+        data_block += "\nREQUIRED — these tools MUST receive data= to function:\n"
+        for t in required_data:
+            if t == "sort_and_limit":
+                groupby_key = get_primary_list_key("group_by_and_aggregate")
+                records_key = get_primary_list_key("get_record_fields")
+                data_block += (
+                    f"  sort_and_limit  → data must be a list-valued $step_N.key from a prior step\n"
+                    f"                    e.g. data=$step_2.{groupby_key}  or  data=$step_1.{records_key}\n"
+                )
+            elif t == "forecast_linear":
+                if "group_by_time_period" in tools:
+                    period_key = get_primary_list_key("group_by_time_period")
+                    data_block += (
+                        f"  forecast_linear → data must be $step_N.{period_key} from group_by_time_period ONLY\n"
+                        f"                    Never use data= from any other tool.\n"
+                    )
+                else:
+                    data_block += "  forecast_linear\n"
+            else:
+                data_block += f"  {t}\n"
+
+    if optional_data:
+        data_block += "\nOPTIONAL — these tools accept data= to chain a prior step's list output:\n"
+        for t in optional_data:
+            if t == "group_by_and_aggregate":
+                data_block += "  group_by_and_aggregate → group_fields is required (pass group_fields=[] for overall totals/averages without grouping)\n"
+            else:
+                data_block += f"  {t}\n"
+        data_block += (
+            "  When data= is provided, module= is still required — never omit it.\n"
+            "  When data= is omitted, the tool reads directly from the module.\n"
+        )
+
+    if forbidden_data:
+        data_block += "\nDO NOT PASS data= TO THESE TOOLS — they do not accept it:\n"
+        for t in forbidden_data:
+            data_block += f"  {t}\n"
+            alt_info = DATA_ALTERNATIVES.get(t)
+            if alt_info and alt_info.get("alternative_tool") in tools:
+                data_block += f"    → {alt_info['guidance']}\n"
+        data_block += "Passing data= to any tool in this list is an error.\n"
+
+    blocks.append(data_block)
+
+    # ── CAPABILITY BOUNDARIES (scoped) ─────────────────────────────────────
+    cap_items: list[tuple[str, list[str]]] = []
+    for tool_name, arg_name in _ENUM_DISPLAY_ORDER:
+        if tool_name in tools:
+            values = VALID_ENUM_VALUES.get(tool_name, {}).get(arg_name)
+            if values:
+                tool_arg_str = f"{tool_name}.{arg_name}"
+                cap_items.append((tool_arg_str, values))
+
+    if cap_items:
+        max_len = max(len(target_str) for target_str, _ in cap_items)
+        cap_lines = [
+            f"  {target_str:<{max_len}}: {' | '.join(values)}"
+            for target_str, values in cap_items
+        ]
+        cap_block = (
+            "━" * 59 + "\nCAPABILITY BOUNDARIES\n" + "━" * 59 + "\n\n"
+            "Use only the supported values below. Never invent enum values.\n\n"
+            + "\n".join(cap_lines)
+            + "\n\nWhen a closest value is used, record it in final_answer_tool args:\n"
+            "  { \"requested_operation\": \"...\", \"executed_operation\": \"...\", "
+            "\"interpretation_reason\": \"...\" }"
+        )
+        blocks.append(cap_block)
+
+    return "\n\n".join(blocks)
 
 
 def build_planner_prompt(
@@ -197,8 +318,16 @@ def build_planner_prompt(
     reasoning_block = build_reasoning_context(candidate_tools=tools)
     blocks.append(reasoning_block)
 
-    # Core rules and output format
-    blocks.append(_RULES_AND_FORMAT)
+    # Static rules (reference syntax, date rules, filtering rules, data contract)
+    blocks.append(_STATIC_RULES)
+
+    # Dynamic rules (data argument and capability boundaries scoped to candidate_tools)
+    dynamic_rules = build_dynamic_rules(tools)
+    if dynamic_rules:
+        blocks.append(dynamic_rules)
+
+    # Final output format specification placed at the very end of the prompt context
+    blocks.append(_OUTPUT_FORMAT)
 
     return "\n\n".join(blocks)
 

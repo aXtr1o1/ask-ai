@@ -27,7 +27,7 @@ Keep in sync with tool implementations in tools_basic.py and tools_advanced.py.
 TOOL_OUTPUT_KEYS: dict[str, set[str]] = {
     # ── Basic Tools ─────────────────────────────────────────────────────────────
     "count_records":          {"count", "module", "condition_field", "condition_value",
-                               "conditions"},
+                               "conditions", "filters"},
     "sum_values":             {"total_sum", "records_used", "module", "field", "filters"},
     "get_average":            {"average", "records_used", "module", "field", "filters"},
     "group_by_and_count":     {"groups", "total_records", "unique_groups",
@@ -51,7 +51,7 @@ TOOL_OUTPUT_KEYS: dict[str, set[str]] = {
     # ── Intelligence Tools ───────────────────────────────────────────────────
     "calculate_age_from_now": {"avg_age_days", "max_age_days", "min_age_days",
                                "total_records", "calculated", "groups",
-                               "module", "date_field", "group_fields", "filters", "records"},
+                               "module", "date_field", "group_fields", "filters"},
     "group_by_time_period":   {"periods", "total_records", "period_count",
                                "value_key", "module", "date_field", "period",
                                "operation", "agg_field", "filters"},
@@ -83,7 +83,7 @@ TOOL_OUTPUT_KEYS: dict[str, set[str]] = {
                                      "filters_a", "filters_b"},
     "calculate_date_difference_stats": {"module", "start_date_field", "end_date_field", "filters",
                                         "total_records", "calculated", "avg_diff_days",
-                                        "max_diff_days", "min_diff_days", "groups", "records"},
+                                        "max_diff_days", "min_diff_days", "groups"},
 }
 
 
@@ -94,7 +94,7 @@ TOOL_OUTPUT_KEYS: dict[str, set[str]] = {
 # Used by _validate_queue() guardrails 1 and 8.
 # =============================================================================
 LIST_OUTPUT_KEYS: dict[str, set[str]] = {
-    "count_records":                   {"conditions"},
+    "count_records":                   {"conditions", "filters"},
     "sum_values":                      {"filters"},
     "get_average":                     {"filters"},
     "group_by_and_count":              {"groups", "filters"},
@@ -107,7 +107,7 @@ LIST_OUTPUT_KEYS: dict[str, set[str]] = {
     "combine_grouped_values":          {"groups"},
     "sort_and_limit":                  {"sorted_data"},
     "final_answer_tool":               set(),
-    "calculate_age_from_now":          {"records", "groups", "filters"},
+    "calculate_age_from_now":          {"groups", "filters"},
     "group_by_time_period":            {"periods", "filters"},
     "calculate_mtbf":                  {"mtbf_by_asset", "filters"},
     "flag_by_threshold":               {"flagged_records", "groups", "filters"},
@@ -118,7 +118,7 @@ LIST_OUTPUT_KEYS: dict[str, set[str]] = {
     "merge_and_score":                 {"ranked"},
     "add_duration_to_date":            {"records", "filters"},
     "join_and_filter_by_date_diff":    {"matched_records", "filters_a", "filters_b", "fields"},
-    "calculate_date_difference_stats": {"records", "groups", "filters"},
+    "calculate_date_difference_stats": {"groups", "filters"},
 }
 
 # =============================================================================
@@ -217,7 +217,6 @@ TOOL_LIST_OUTPUT_SCHEMA: dict[str, dict[str, dict]] = {
     "calculate_age_from_now": {
         "groups": {"group_arg": "group_fields",
                    "extra": ["avg_age_days", "max_age_days", "record_count"]},
-        "records": {"module_arg": "module", "extra": ["age_days"]},
     },
     "flag_by_threshold": {
         "groups":          {"group_arg": "group_fields",
@@ -232,7 +231,6 @@ TOOL_LIST_OUTPUT_SCHEMA: dict[str, dict[str, dict]] = {
     "calculate_date_difference_stats": {
         "groups": {"group_arg": "group_fields",
                   "extra": ["records", "avg_diff_days", "max_diff_days", "min_diff_days"]},
-        "records": {"module_arg": "module", "extra": ["diff_days"]},
     },
     "group_by_time_period": {
         "periods": {"fixed": ["period_label", "count", "value"]},
@@ -304,7 +302,7 @@ REQUIRED_ARGS: dict[str, list[str]] = {
 # =============================================================================
 OPTIONAL_ARGS: dict[str, list[str]] = {
     # ── Basic Tools ─────────────────────────────────────────────────────────────
-    "count_records":             ["condition_field", "condition_value", "conditions"],
+    "count_records":             ["condition_field", "condition_value", "conditions", "filters"],
     "sum_values":                ["filters"],
     "get_average":               ["filters"],
     "group_by_and_count":        ["filters"],
@@ -329,11 +327,84 @@ OPTIONAL_ARGS: dict[str, list[str]] = {
     "merge_and_score":           [],
     "add_duration_to_date":      ["duration_unit", "filters"],
     "join_and_filter_by_date_diff": ["fields", "filters_a", "filters_b"],
-    "calculate_date_difference_stats": ["group_fields", "filters"],
+    "calculate_date_difference_stats": ["group_fields", "filters", "data"],
 }
 
 
+import logging
+
+logger = logging.getLogger("advance.execution.tool_meta")
+
+
 # =============================================================================
+# DATA ALTERNATIVES FOR FORBIDDEN TOOLS
+# Guidance for tools that do not accept data=, mapping to their valid alternative tool.
+# =============================================================================
+DATA_ALTERNATIVES: dict[str, dict[str, str]] = {
+    "get_average": {
+        "alternative_tool": "calculate_percentile",
+        "guidance": (
+            "Cannot average a prior step's list. To average grouped results "
+            "use calculate_percentile(data=$step_N.<list_key>) and read the mean, "
+            "or use do_math with DIV."
+        ),
+    },
+    "group_by_and_count": {
+        "alternative_tool": "group_by_and_aggregate",
+        "guidance": (
+            "Cannot pass data= to group_by_and_count. To group and count from prior step results, "
+            "use group_by_and_aggregate(data=$step_N.<list_key>, operation='COUNT') instead."
+        ),
+    },
+    "compare_date_fields": {
+        "alternative_tool": "calculate_date_difference_stats",
+        "guidance": (
+            "Cannot pass data= to compare_date_fields. To compute date differences on prior step results, "
+            "use calculate_date_difference_stats or compute differences at module level."
+        ),
+    },
+    "count_records": {
+        "alternative_tool": "group_by_and_aggregate",
+        "guidance": (
+            "Cannot pass data= to count_records. To count records from a prior step's list output, "
+            "use group_by_and_aggregate(data=$step_N.<list_key>, operation='COUNT') instead."
+        ),
+    },
+    "sum_values": {
+        "alternative_tool": "group_by_and_aggregate",
+        "guidance": (
+            "Cannot pass data= to sum_values. To sum values from a prior step's list output, "
+            "use group_by_and_aggregate(data=$step_N.<list_key>, operation='SUM') instead."
+        ),
+    },
+}
+
+
+def get_tool_data_metadata(tool_name: str) -> tuple[bool, bool]:
+    """
+    Returns (accepts_data, data_required) for a given tool.
+    Raises ValueError if tool_name is missing from metadata in tool_meta.py.
+    """
+    if tool_name not in REQUIRED_ARGS and tool_name not in OPTIONAL_ARGS and tool_name not in TOOL_OUTPUT_KEYS:
+        logger.error(f"Tool '{tool_name}' missing data argument metadata in tool_meta.py")
+        raise ValueError(f"Tool '{tool_name}' missing data argument metadata in tool_meta.py")
+    req = REQUIRED_ARGS.get(tool_name, [])
+    opt = OPTIONAL_ARGS.get(tool_name, [])
+    data_required = "data" in req
+    accepts_data = data_required or ("data" in opt)
+    return accepts_data, data_required
+
+
+def get_primary_list_key(tool_name: str) -> str:
+    """Return the primary list output key for a tool (e.g. 'groups', 'records', 'periods', 'sorted_data')."""
+    if tool_name in TOOL_LIST_OUTPUT_SCHEMA:
+        return list(TOOL_LIST_OUTPUT_SCHEMA[tool_name].keys())[0]
+    list_keys = LIST_OUTPUT_KEYS.get(tool_name, set()) - {"filters", "fields_returned"}
+    if list_keys:
+        return sorted(list_keys)[0]
+    return "list_key"
+
+
 # =============================================================================
 # TOOL PURPOSE & OUTPUT STATE DESCRIPTIONS (Consolidated Knowledge)
 # =============================================================================
@@ -380,14 +451,15 @@ TOOL_OUTPUT_STATE_NOTES: dict[str, str] = {
     ),
     "group_by_and_count": (
         "Returns 'groups' (list of dicts with group_fields + count). "
-        "Only group_fields columns and 'count' survive downstream. "
+        "The count metric column key is 'count'. "
         "Reference as $step_N.groups or $step_N.groups[i].count."
     ),
     "group_by_and_aggregate": (
         "Returns 'groups' (list of dicts with group_fields + value). "
         "Valid operations: SUM | AVG | MIN | MAX | COUNT | COUNT_DISTINCT. No DIV. "
-        "Reads from module by default; pass data=$step_N.groups when aggregating prior step output. "
-        "Reference as $step_N.groups."
+        "CRITICAL: The aggregated metric column key is ALWAYS 'value' (never 'count', even when operation='COUNT'). "
+        "When passing $step_N.groups downstream to a tool like flag_by_threshold or another group_by_and_aggregate, use field='value' or agg_field='value'. "
+        "Reads from module by default; pass data=$step_N.groups when aggregating prior step output."
     ),
     "join_and_aggregate": (
         "Inner-joins two modules on join_field, groups and aggregates. Result is a flat table. "
@@ -422,14 +494,18 @@ TOOL_OUTPUT_STATE_NOTES: dict[str, str] = {
         "or a dict of {label: $step_N.key} pairs. Never pass raw math or literal values inside result_ref."
     ),
     "calculate_age_from_now": (
-        "Computes elapsed age in days from a date field to today per record. "
-        "Returns 'records' (with 'age_days' field), avg_age_days, max_age_days, min_age_days, total_records, calculated, and optional 'groups'. "
-        "Reference as $step_N.records (to chain into 'data' of flag_by_threshold), $step_N.avg_age_days or $step_N.groups."
+        "Computes elapsed age in days from a date field to today per record, but does "
+        "NOT return the per-record rows themselves — only overall stats "
+        "(avg_age_days, max_age_days, min_age_days, total_records, calculated) and an "
+        "optional per-group breakdown. There is no 'records' output key. "
+        "Reference as $step_N.avg_age_days or $step_N.groups."
     ),
     "calculate_date_difference_stats": (
-        "Computes (end_date - start_date) in days per record. "
-        "Returns 'records' (with 'diff_days' field), avg_diff_days, max_diff_days, min_diff_days, total_records, calculated, and optional 'groups'. "
-        "Reference as $step_N.records (to chain into 'data' of flag_by_threshold), $step_N.avg_diff_days or $step_N.groups."
+        "Computes (end_date - start_date) in days per record, but does NOT return the "
+        "per-record rows themselves — only overall stats (avg_diff_days, max_diff_days, "
+        "min_diff_days, total_records, calculated) and an optional per-group breakdown. "
+        "There is no 'records' output key. "
+        "Reference as $step_N.avg_diff_days or $step_N.groups."
     ),
     "group_by_time_period": (
         "Groups records by time period (month | week | quarter | year). "
@@ -679,23 +755,7 @@ def build_reasoning_context(
         "VALID:   sort_and_limit.data = $step_2.groups (groups is a list ✓)",
         "INVALID: sort_and_limit.data = $step_2.count  (count is scalar ✗)",
         "",
-        "RULE 2 — ENUM VALUES (use EXACTLY these strings, no variations)",
-        "────────────────────────────────────────────────────────────────",
-        "flag_by_threshold.operator         : gt | lt | gte | lte | eq",
-        "compare_date_fields.operator       : gt | lt | gte | lte | eq | any",
-        "join_and_filter_by_date_diff.operator: within_days | after_days | before_days | gt | lt | gte | lte",
-        "group_by_and_aggregate.operation   : SUM | AVG | MIN | MAX | COUNT | COUNT_DISTINCT",
-        "group_by_time_period.operation     : COUNT | SUM | AVG | MIN | MAX",
-        "group_by_time_period.period        : month | week | quarter | year",
-        "do_math.operation                  : ADD | SUB | MUL | DIV | MOD | POWER | SQRT | ABS",
-        "combine_grouped_values.operation   : ADD | SUB | MUL | DIV",
-        "sort_and_limit.order               : ASC | DESC",
-        "",
-        "INVALID: operator: 'greater_than'  → VALID: operator: 'gt'",
-        "INVALID: period: 'monthly'         → VALID: period: 'month'",
-        "INVALID: operation: 'DIVIDE'       → VALID: operation: 'DIV'",
-        "",
-        "RULE 3 — ARGUMENT TYPES",
+        "RULE 2 — ARGUMENT TYPES",
         "───────────────────────",
         "These arguments MUST always be a JSON array (even if only one item):",
         "  group_fields, fields, datasets, conditions, filters, percentiles,",
@@ -710,7 +770,7 @@ def build_reasoning_context(
         "These arguments MUST always be a plain string (never a list or dict):",
         "  module, field, operation, operator, agg_field, sort_by, order, period",
         "",
-        "RULE 4 — REFERENCE RULES",
+        "RULE 3 — REFERENCE RULES",
         "────────────────────────",
         "A step can ONLY reference steps with a LOWER index number.",
         "INVALID: step 3 references $step_4 or $step_3 — both are forward references.",
@@ -719,28 +779,13 @@ def build_reasoning_context(
         "INVALID: $step_1.score when step 1 is group_by_and_count (which does not return 'score').",
         "VALID:   $step_1.groups when step 1 is group_by_and_count (which returns 'groups').",
         "",
-        "RULE 5 — data= ARGUMENT RULES",
-        "──────────────────────────────",
-        "data= MUST always reference a LIST-valued output key. Never a scalar.",
-        "INVALID: data = $step_1.count    (count is scalar)",
-        "VALID:   data = $step_1.groups   (groups is a list)",
-        "",
-        "forecast_linear.data MUST always come from group_by_time_period.",
-        "INVALID: forecast_linear.data = $step_1.records  (records is not a time-series)",
-        "VALID:   forecast_linear.data = $step_1.periods  (periods from group_by_time_period)",
-        "",
-        "data= is ONLY accepted by these tools:",
-        "  group_by_and_aggregate, flag_by_threshold, calculate_percentile,",
-        "  sort_and_limit, forecast_linear",
-        "Do NOT add data= to any other tool.",
-        "",
-        "RULE 6 — REQUIRED ARGUMENTS",
+        "RULE 4 — REQUIRED ARGUMENTS",
         "────────────────────────────",
         "Every required argument MUST be present in every step.",
         "A step with a missing required argument is rejected immediately.",
         "Check the Required list for every tool you use before finalising the queue.",
         "",
-        "RULE 7 — NO UNKNOWN ARGUMENTS",
+        "RULE 5 — NO UNKNOWN ARGUMENTS",
         "──────────────────────────────",
         "Every argument you write MUST appear in that tool's Required or Optional list.",
         "Do NOT invent argument names. Do NOT copy arguments from another tool.",

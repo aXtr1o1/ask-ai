@@ -204,12 +204,31 @@ def attempt_recovery(
 
     repair_code = _extract_code(raw_response)
     if not repair_code:
-        logger.warning(
-            "[Recovery] ABORT — LLM response contained no ```python code block.\n"
-            "  raw_response preview: %s",
-            raw_response[:300],
+        # Secondary extraction: LLM may have returned valid Python without
+        # the ```python wrapper. Look for def repair_queue directly.
+        import re as _re
+        fn_match = _re.search(
+            r'((?:import\s+\w+\s*\n|from\s+\w+.*\n)*'
+            r'\s*def\s+repair_queue\s*\(.*?\).*)',
+            raw_response,
+            _re.DOTALL,
         )
-        return None
+        if fn_match:
+            repair_code = fn_match.group(1).strip()
+            logger.info(
+                "[Recovery] Secondary extraction succeeded — "
+                "found repair_queue function without code block wrapper. "
+                "(%d lines)", repair_code.count("\n") + 1,
+            )
+        else:
+            logger.warning(
+                "[Recovery] ABORT — LLM response contained no code block "
+                "and no repair_queue function.\n"
+                "  raw_response preview: %s",
+                raw_response[:300],
+            )
+            return None
+
 
     logger.info(
         "[Recovery] EXTRACTED REPAIR CODE (%d lines):\n%s",

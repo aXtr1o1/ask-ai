@@ -63,6 +63,7 @@ ExecutionOperation = Literal[
     "reliability",
     "scoring",
     "do_math",
+    "date_diff",
 ]
 
 VALID_EXECUTION_MODES = set(get_args(ExecutionMode))
@@ -118,7 +119,8 @@ class UnderstandingOutput(BaseModel):
             "The specific controlled semantic operations required to answer the query, "
             "chosen only from the controlled vocabulary: retrieve, filter, count, aggregate, "
             "group, sort, rank, compare, calculate, percentage, trend, time_series, forecast, "
-            "threshold, distribution, percentile, aging, join, cross_module, reliability, scoring, do_math. "
+            "threshold, distribution, percentile, aging, join, cross_module, reliability, scoring, "
+            "do_math, date_diff. "
             "Do NOT mention concrete tool names. Only populate relevant operations for 'db_query'. "
             "Must ALWAYS include 'do_math' for every db_query. "
             "Leave empty for 'general' and 'web_search'."

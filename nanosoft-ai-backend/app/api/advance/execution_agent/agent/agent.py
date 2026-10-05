@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from typing import Any
 
@@ -213,6 +214,41 @@ def _check_arg_types(step_idx: int, tool_name: str, args: dict) -> list[str]:
     return errors
 
 
+# =============================================================================
+# Filter Operator Validation (Guardrail 9)
+# =============================================================================
+
+_VALID_FILTER_OPERATORS = frozenset({
+    "gte", "lte", "gt", "lt", "eq",
+    "is not null", "is null",
+    "current_year", "last_year",
+    "date_between", "month_eq", "year_eq", "last_n_months",
+})
+
+
+def _check_filter_operators(step_idx: int, tool_name: str, args: dict) -> list[str]:
+    """Guardrail 9: validate operator values inside filters/conditions/filters_a/filters_b."""
+    errors = []
+    filter_arg_names = ["filters", "conditions", "filters_a", "filters_b"]
+    for arg_name in filter_arg_names:
+        filters = args.get(arg_name)
+        if not isinstance(filters, list):
+            continue
+        for i, filt in enumerate(filters):
+            if not isinstance(filt, dict):
+                continue
+            op = filt.get("operator")
+            if op is None:
+                continue  # no operator = eq — that is valid
+            if isinstance(op, str) and op.strip().lower() not in _VALID_FILTER_OPERATORS:
+                errors.append(
+                    f"Step {step_idx} ({tool_name}): filter[{i}] has invalid "
+                    f"operator '{op}'. "
+                    f"Valid operators: {sorted(_VALID_FILTER_OPERATORS)}."
+                )
+    return errors
+
+
 def _check_ref_validity(
     step_idx: int,
     tool_name: str,
@@ -285,8 +321,11 @@ def _check_data_shape(
     _SCALAR_A_B_TOOLS = {"do_math", "calculate_rate_of_change"}
     _LIST_A_B_TOOLS   = {"combine_grouped_values"}
 
+    # An indexed subkey reference like $step_1.groups[0].value indexes a list element to yield a scalar.
+    is_indexed_scalar = bool(re.search(r"\[.*?\]\.\w+$", ref))
+
     if arg_name in {"a", "b"}:
-        if tool_name in _SCALAR_A_B_TOOLS and ref_key in list_keys:
+        if tool_name in _SCALAR_A_B_TOOLS and ref_key in list_keys and not is_indexed_scalar:
             errors.append(
                 f"Step {step_idx} ({tool_name}): argument '{arg_name}' — "
                 f"expects a scalar but references a list-valued output key '{ref_key}' "
@@ -302,7 +341,7 @@ def _check_data_shape(
             )
         # If tool is not in either set, no shape constraint is enforced for a/b.
 
-    if arg_name == "threshold" and ref_key in list_keys:
+    if arg_name == "threshold" and ref_key in list_keys and not is_indexed_scalar:
         errors.append(
             f"Step {step_idx} ({tool_name}): argument 'threshold' — "
             f"expects a scalar but references a list-valued output key '{ref_key}' "
@@ -310,7 +349,7 @@ def _check_data_shape(
             f"Got: list key. Expected: a scalar key such as {sorted(scalar_keys)}."
         )
 
-    # Guardrail 8: data= must receive a list-valued output
+        # Guardrail 8: data= must receive a list-valued output
     if arg_name == "data":
         if ref_key in scalar_keys and ref_key not in list_keys:
             errors.append(
@@ -335,6 +374,17 @@ def _check_data_shape(
                     f"from step {ref_step_idx} ({ref_tool}). "
                     f"Got: '{ref_key}'. Expected: one of ['periods']."
                 )
+
+    # Guardrail 5 (shape): match_values must be a list-valued output key
+    if arg_name == "match_values":
+        if ref_key in scalar_keys and ref_key not in list_keys:
+            errors.append(
+                f"Step {step_idx} ({tool_name}): argument 'match_values' — "
+                f"references scalar output key '{ref_key}' from step {ref_step_idx} ({ref_tool}). "
+                f"match_values must reference a list-valued key. "
+                f"Got: scalar key '{ref_key}'. "
+                f"Expected: a list-valued key such as {sorted(list_keys) or '(tool has no list outputs)'}."
+            )
     return errors
 
 
@@ -415,6 +465,9 @@ def _validate_queue(
         # Guardrail 6: argument type validation
         collected_errors.extend(_check_arg_types(current_idx, current_tool, args))
 
+        # Guardrail 9: filter operator validation
+        collected_errors.extend(_check_filter_operators(current_idx, current_tool, args))
+
         # Guardrails 1, 4, 7, 8: reference validation
         for arg_name, arg_val in args.items():
             for ref in _extract_refs(arg_val):
@@ -432,6 +485,25 @@ def _validate_queue(
                             current_idx, current_tool, arg_name, ref, step_tool_map
                         )
                     )
+
+        # Fix 5: validate refs inside datasets list (intersect_record_sets, merge_and_score)
+        if current_tool in ("intersect_record_sets", "merge_and_score"):
+            datasets_val = args.get("datasets")
+            if isinstance(datasets_val, list):
+                for ds_item in datasets_val:
+                    if isinstance(ds_item, str) and ds_item.startswith("$step_"):
+                        ref_errors = _check_ref_validity(
+                            current_idx, current_tool, "datasets[item]", ds_item,
+                            step_tool_map, current_idx,
+                        )
+                        collected_errors.extend(ref_errors)
+                        if not ref_errors:
+                            collected_errors.extend(
+                                _check_data_shape(
+                                    current_idx, current_tool, "match_values",
+                                    ds_item, step_tool_map,
+                                )
+                            )
 
         step_tool_map[current_idx] = current_tool
 
@@ -721,13 +793,32 @@ def run_execution(
         )
 
         # _validate_queue raises a plain ValueError — no .errors attribute.
-        # Multiple violations are joined by "\n\n---\n\n" (lineage validator).
+        # Multiple violations are joined by "\n\n---\n\n" (lineage validator) or
+        # bundled as "[1] ... [2] ... [N]" (queue-level validator).
         # Split them back into individual strings so the classifier handles each separately.
+        import re as _re
         raw_error_str = str(validation_exc)
+
         if "\n\n---\n\n" in raw_error_str:
+            # lineage validator separator
             validation_errors = [e.strip() for e in raw_error_str.split("\n\n---\n\n") if e.strip()]
+        elif _re.search(r'\[\d+\]', raw_error_str):
+            # _validate_queue bundles errors as [1] ... [2] ... [N]
+            # Split on the [N] markers to get individual error strings
+            parts = _re.split(r'\n\s*\[(\d+)\]\s*', raw_error_str)
+            # parts[0] is the header "Queue failed pre-execution validation..."
+            # then parts alternate: index_str, error_text, index_str, error_text, ...
+            individual: list[str] = []
+            i = 1
+            while i < len(parts) - 1:
+                error_text = parts[i + 1].strip()
+                if error_text:
+                    individual.append(error_text)
+                i += 2
+            validation_errors = individual if individual else [raw_error_str]
         else:
             validation_errors = [raw_error_str]
+
 
         repaired_queue = _attempt_recovery(
             question=question,
