@@ -155,7 +155,6 @@ function md(text: string): string {
   text = text.replace(/\*(.+?)\*/g, "<em>$1</em>");
   return text;
 }
-
 // ── Format Multi-line Context Summary (safely render markdown & newlines) ──
 function formatContextSummary(text: string): string {
   if (!text) return "";

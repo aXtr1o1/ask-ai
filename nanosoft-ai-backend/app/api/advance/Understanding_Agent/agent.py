@@ -93,6 +93,8 @@ def classify_query(
     logger.info("[Understanding Agent] modules  : %s", response.modules)
     logger.info("[Understanding Agent] format   : %s | user_specified: %s",
                 response.response_format, response.user_specified_format)
+    logger.info("[Understanding Agent] exec_mode: %s | operations: %s",
+                response.execution_mode, response.execution_operations)
 
     # ── Web search grounding ──────────────────────────────────────────────────
     web_search_summary = None
@@ -133,6 +135,8 @@ def classify_query(
         "modules":               response.modules,
         "response_format":       response.response_format or "PLAIN_TEXT",
         "user_specified_format": bool(response.user_specified_format),  # None → False
+        "execution_mode":        response.execution_mode,
+        "execution_operations":  list(response.execution_operations or []),
         "web_search_summary":    web_search_summary,
         "general_response":      response.general_response,
         "thought":               thought,

@@ -10,7 +10,7 @@ Purpose:
     group results correctly, and give a complete, accurate answer.
 
 Usage:
-    from app.api.advance.execution_agent.context import MODULE_RELATIONSHIP_CONTEXT
+    from app.api.advance.execution_agent.prompt.context import MODULE_RELATIONSHIP_CONTEXT
     # Inject MODULE_RELATIONSHIP_CONTEXT into the Execution Agent system prompt.
 """
 
@@ -150,3 +150,8 @@ is essential for interpreting data correctly across multiple modules.
   or employees with no work assigned. The reference set must always come from
   the complete entity list on the side being checked for absence.
 """
+
+
+def build_relationship_context(modules: list[str] | None = None) -> str:
+    """Return all FM module relationships context unconditionally."""
+    return MODULE_RELATIONSHIP_CONTEXT

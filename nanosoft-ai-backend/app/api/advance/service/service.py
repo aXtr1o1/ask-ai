@@ -46,6 +46,8 @@ def _build_initial_state(
         "modules": [],
         "response_format": "PLAIN_TEXT",
         "user_specified_format": False,
+        "execution_mode": None,
+        "execution_operations": [],
         "general_response": None,
         "web_search_summary": None,
 
@@ -289,6 +291,10 @@ def _run_streaming_pipeline(
                 }),
                 response_format=response_format,
                 user_specified=user_specified,
+                execution_mode=understanding.get("execution_mode"),
+                execution_operations=understanding.get("execution_operations", []),
+                filter_values=filter_values,
+                limit=limit,
             )
 
             ea_token_usage = execution_result.get(

@@ -175,6 +175,14 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
     Each condition is a dict:
         {"field": "WoStatus", "value": "Open"}
 
+    Optionally supports date operators via an "operator" key:
+        {"field": "WoDateTime", "value": "last_6_months", "operator": "last_n_months"}
+        {"field": "WoDateTime", "value": "2025", "operator": "year_eq"}
+
+    Also supports special value strings without explicit operator:
+        {"field": "WoDateTime", "value": "current_year"}
+        {"field": "WoDateTime", "value": "last_year"}
+
     Matching is case-insensitive and normalises internal whitespace (collapses
     runs of spaces to one), so "Mail  Building" (double space, as DB may store it)
     matches a filter value of "Mail Building" (single space) — consistent with how
@@ -204,9 +212,8 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
             raise ValueError(
                 f"Filter condition must be a {{'field': str, 'value': str}} object, got {cond!r}."
             )
-        field    = cond.get("field", "")
-        value    = str(cond.get("value", ""))
-        operator = str(cond.get("operator", "eq")).strip().lower()  # gte|lte|gt|lt|eq
+        field = cond.get("field", "")
+        value = str(cond.get("value", ""))
 
         actual = resolve_column(df, field)
         if actual is None:
@@ -221,6 +228,15 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
                 f"Available columns: {sorted(df.columns.tolist())}.{hint}"
             )
 
+        if operator == "in":
+            if not isinstance(raw_value, list):
+                raw_value = [raw_value]
+            col = df[actual].fillna("").astype(str).str.strip().str.replace(r"\s+", " ", regex=True).str.lower()
+            norm_values = [" ".join(str(v).split()).lower() for v in raw_value]
+            df = df[col.isin(norm_values)]
+            continue
+
+        value = str(raw_value)
         normalized_operator = value.strip().upper()
 
         if normalized_operator == "IS NOT NULL":
@@ -231,44 +247,9 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
             df = df[df[actual].isna()]
             continue
 
-        # ── current_year shorthand ────────────────────────────────────────────
-        if value.strip().lower() == "current_year":
-            import datetime as _dt
-            col_dt = pd.to_datetime(df[actual], dayfirst=True, errors="coerce")
-            df = df[col_dt.dt.year == _dt.date.today().year]
-            continue
-
-        # ── Date-aware comparison ─────────────────────────────────────────────
-        # If the filter value parses as a date, or if an explicit operator was
-        # given (gte/lte/gt/lt), compare only the date portion of the DB column.
-        # This lets "28-09-2026" match "28-09-2026 10:02:00" stored in the DB.
-        filter_date = _try_parse_date(value)
-        has_range_op = operator in ("gte", "lte", "gt", "lt")
-
-        if filter_date is not None or has_range_op:
-            col_dt    = pd.to_datetime(df[actual], dayfirst=True, errors="coerce")
-            col_dates = col_dt.dt.date          # date part only, NaT → NaT
-
-            if filter_date is None:
-                # operator given but value not parseable — fall through to string match
-                pass
-            else:
-                if operator == "gte":
-                    df = df[col_dates >= filter_date]
-                elif operator == "lte":
-                    df = df[col_dates <= filter_date]
-                elif operator == "gt":
-                    df = df[col_dates > filter_date]
-                elif operator == "lt":
-                    df = df[col_dates < filter_date]
-                else:  # eq (default) — single-day exact match
-                    df = df[col_dates == filter_date]
-                continue
-
-        # ── Plain string match (non-date fields) ──────────────────────────────
-        # Collapse internal whitespace on both sides so "Mail  Building" (DB)
-        # matches a filter value of "Mail Building" — the SP's word-boundary
-        # regex is looser than an exact string match.
+        # Collapse internal whitespace on both sides so "Mail  Building" (DB) matches
+        # a filter value of "Mail Building" — the SP's word-boundary regex is looser
+        # than an exact string match, so the tool filter must not be stricter than it.
         col = df[actual].fillna("").astype(str).str.strip().str.replace(r"\s+", " ", regex=True)
         norm_value = " ".join(value.split())
         if norm_value == "":

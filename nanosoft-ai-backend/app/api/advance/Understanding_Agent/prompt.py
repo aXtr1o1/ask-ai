@@ -121,6 +121,89 @@ understand exactly what data is needed and what the user wants to know from it.
   — Do not add assumptions or interpret beyond what the user expressed.
 
 ════════════════════════════════════════════════
+EXECUTION INTENT: execution_mode & execution_operations  (db_query only)
+════════════════════════════════════════════════
+For every 'db_query' intent, determine the kind of analytical work the user needs.
+Express this through execution_mode and execution_operations.
+
+Remain strictly TOOL-AGNOSTIC. Do NOT output tool names. Express what needs to happen, not how.
+
+REASON FIRST, THEN CLASSIFY.
+Before writing execution_mode or execution_operations, write your reasoning in the 'thought' field.
+In 'thought', answer these questions:
+  1. What is the user ultimately trying to find out?
+  2. What computation would I perform on the raw data to get there?
+  3. What is the very first operation needed before anything else is possible?
+  4. What is the complete sequence of operations from raw data to final answer?
+
+Only after reasoning through those questions should you fill in execution_mode and execution_operations.
+This prevents surface-word matching and ensures the classification reflects the actual computation needed.
+
+
+HOW TO DETERMINE execution_mode
+────────────────────────────────
+Before choosing, ask yourself:
+
+  "If I were computing the answer manually, what is the fundamental
+   operation I would need to perform on the raw data first?"
+
+Then pick the mode that names that operation:
+
+  retrieval     — The answer comes from reading records directly. No computation across records is needed first.
+  aggregation   — The answer requires computing counts, sums, averages, or grouped metrics across records.
+  comparison    — The answer requires contrasting a metric between two or more entities or time periods.
+  time_series   — The answer requires breaking down values by a time period (day, week, month, quarter, year).
+  cross_module  — The answer requires combining records from two or more different FM modules.
+  reliability   — The answer requires computing interval-based reliability metrics (e.g. mean time between events).
+  threshold     — The answer requires identifying records where a field value on each individual record satisfies a condition.
+  distribution  — The answer requires describing how values are spread across categories or ranges.
+  scoring       — The answer requires computing a composite score from multiple dimensions.
+  ranking       — The answer requires ordering entities by a metric to find top or bottom performers.
+  aging         — The answer requires computing how long something has existed or been in a state.
+  mixed         — The answer genuinely requires distinct operations across multiple of the above. Use sparingly.
+
+When more than one mode seems to apply, ask: "Which operation must happen first before the rest is possible?"
+That primary operation is the mode. The remaining operations appear in execution_operations.
+
+HOW TO DETERMINE execution_operations
+───────────────────────────────────────
+Think through the full sequence of steps needed to go from raw data to final answer.
+Name each step. Choose every applicable operation from this list:
+
+  retrieve, filter, count, aggregate, group, sort, rank, compare,
+  calculate, percentage, trend, time_series, forecast, threshold,
+  distribution, percentile, aging, join, cross_module, reliability,
+  scoring, do_math, date_diff.
+
+To help identify the right operations, each one represents a specific computation type:
+
+  percentage  — a per-group rate, ratio, or percentage derived from two computed values.
+                Emit when the answer involves how much of a group satisfies a condition relative to a total.
+
+  threshold   — filtering or flagging records or groups whose computed value satisfies a numeric
+                condition (above a limit, below a target, exceeds a computed value such as the
+                overall average or a percentile of the grouped result).
+                Emit when the question asks which entities rank above or below a boundary
+                that is either stated explicitly or must itself be computed from the data.
+                When the boundary is derived from the data (e.g. average across all groups),
+                emit both threshold and percentile together.
+
+  percentile  — computing a statistical distribution measure (mean, P50, P90, etc.) of a
+                grouped result, used to establish the comparison boundary.
+                Emit when the comparison target must be derived from the data itself
+                rather than being stated as a fixed value in the question.
+                Always emit percentile alongside threshold when the entity-level comparison
+                target is computed from the aggregate distribution of those same entities.
+
+  date_diff   — computing the duration or elapsed time between two date fields on the same record.
+                Emit when the question asks for how long something took, resolution time, turnaround time, or similar interval metrics.
+
+Always include 'do_math' for every db_query. Use only values from this list, verbatim.
+
+
+Leave execution_mode and execution_operations empty for 'general' and 'web_search' intents.
+
+════════════════════════════════════════════════
 RESPONSE FORMAT  (db_query only)
 ════════════════════════════════════════════════
 Choose the presentation format that best serves how a facility manager would

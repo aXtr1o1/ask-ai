@@ -135,7 +135,6 @@ def group_by_time_period(
     agg_field: str = "",
     operation: str = "COUNT",
     filters: list | None = None,
-    group_fields: list | None = None,
 ) -> dict:
     """
     Group records by a time period (month / week / quarter / year) from a date column.
@@ -1493,6 +1492,7 @@ def calculate_date_difference_stats(
     state: Annotated[dict, InjectedState()],
     group_fields: list | None = None,
     filters: list | None = None,
+    data: list | None = None,
 ) -> dict:
     """
     Calculate the duration between two date fields (end_date - start_date) in days.
@@ -1505,8 +1505,16 @@ def calculate_date_difference_stats(
         end_date_field:   Column containing the ending date/time
         group_fields:     Optional list of columns to group the stats by (e.g. ["ContractName"])
         filters:          Optional list of {"field": str, "value": str} dicts for AND pre-filtering
+        data:             Optional list of record dicts from a prior step (e.g. $step_N.records)
     """
-    df = load_records_as_dataframe(state, module)
+    if isinstance(module, list):
+        data, module = module, ""
+
+    if data is not None and isinstance(data, list) and data:
+        df = pd.DataFrame(data)
+    else:
+        df = load_records_as_dataframe(state, module)
+
     if df.empty:
         return {"_result_type": "date_difference_stats",
                 "module": module, "start_date_field": start_date_field, "end_date_field": end_date_field,

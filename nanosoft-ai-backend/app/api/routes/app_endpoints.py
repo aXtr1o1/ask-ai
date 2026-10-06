@@ -2,7 +2,11 @@ from fastapi import APIRouter, HTTPException
 import logging
 import asyncio
 import psycopg2
-from app.models.schemas import SessionRequest, ClientInsertionRequest
+from app.models.schemas import (
+    SessionRequest, 
+    ClientInsertionRequest, 
+    UserLimitsUpdate
+)
 from app.services.session_service import get_sessions_for_user, get_chat_history_for_session
 from app.services.postgres_service import save_session_to_postgres_service
 from app.state import frontend_saved_sessions
@@ -11,6 +15,8 @@ from app.services.sync.migrate_user import migrate_user
 from app.services.user_profile_service import (
     get_or_create_user_profile,
     get_user_usage_stats,
+    get_user_profile,
+    update_user_limits,
 )
 
 logger = logging.getLogger('app_endpoints')
@@ -577,7 +583,125 @@ async def get_usage_stats(external_user_id: str, user_id: int):
             external_user_id, user_id, e
         )
         raise HTTPException(status_code=500, detail="Failed to fetch usage stats")
+    
+@app_endpoints_router.get(
+    "/user/{organization}",
+    tags=["user"],
+    summary="Get user profile by organisation (external_user_id)",
+)
+async def get_user(
+    organization: str,
+):
+    organization = organization.strip()
 
+    if not organization:
+        raise HTTPException(
+            status_code=400,
+            detail="organization is required",
+        )
+
+    try:
+        user = await asyncio.to_thread(
+            get_user_profile,
+            organization,
+        )
+
+        if not user or len(user) == 0:
+            raise HTTPException(
+                status_code=404,
+                detail=f"User not found: {organization}",
+            )
+
+        return {
+            "status": "ok",
+            "users": user,
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "❌ get_user failed | organization=%s | error=%s",
+            organization,
+            e,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to fetch user data",
+        )
+        
+@app_endpoints_router.patch(
+    "/user/{organization}/{user_name}/limits",
+    tags=["user"],
+    summary="Update usage limits for a user within an organisation",
+)
+async def update_user_limits_endpoint(
+    organization: str,
+    user_name: str,
+    request: UserLimitsUpdate,
+):
+    organization = organization.strip()
+    user_name = user_name.strip()
+
+    if not organization:
+        raise HTTPException(
+            status_code=400,
+            detail="organization is required",
+        )
+
+    if not user_name:
+        raise HTTPException(
+            status_code=400,
+            detail="user_name is required",
+        )
+
+    try:
+        user = await asyncio.to_thread(
+            update_user_limits,
+            organization=organization,
+            user_name=user_name,
+            credits_limit=request.credits_limit,
+            request_limit=request.request_limit,
+            graph_limit=request.graph_limit,
+            audio_limit=request.audio_limit,
+        )
+
+        if user is None:
+            raise HTTPException(
+                status_code=404,
+                detail="User not found",
+            )
+
+        return {
+            "status": "ok",
+            "user": user,
+        }
+
+    except HTTPException:
+        raise
+
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e),
+        )
+
+    except Exception as e:
+        logger.error(
+            "❌ update_user_limits failed | organization=%s | name=%s | error=%s",
+            organization,
+            user_name,
+            e,
+            exc_info=True,
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update user limits",
+        )
+        
 @app_endpoints_router.get("/health", tags=["Health"])
 def api_health():
     return {"status": "ok", "service": "Facility Management AI Assistant"}

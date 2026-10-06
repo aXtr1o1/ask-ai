@@ -394,14 +394,30 @@ def _resolve_ref(val: Any, step_results: dict) -> Any:
         # Wildcard [*] — return a list of sub_key values from every item
         if raw_idx == "*":
             if sub_key:
-                return [item[sub_key] for item in the_list if isinstance(item, dict) and sub_key in item]
+                result = [
+                    item[sub_key] for item in the_list
+                    if isinstance(item, dict) and sub_key in item
+                ]
+                if not result and the_list:
+                    logger.warning(
+                        "[Queue Runner] Wildcard ref '%s': sub_key '%s' not found "
+                        "in any of %d list items. Available keys in first item: %s",
+                        val, sub_key,
+                        len(the_list),
+                        list(the_list[0].keys())
+                        if the_list and isinstance(the_list[0], dict) else "N/A",
+                    )
+                return result
             return the_list
 
         idx = int(raw_idx)
         if idx >= len(the_list):
             if idx == 0 and len(the_list) == 0:
-                # Index 0 on an empty list — safe fallback for count/value metrics
-                return 0 if sub_key in ("count", "value", "total", "matched_count", "total_records") else None
+                raise _DependencyError(
+                    f"Reference '{val}': list '{list_key}' in step '{step_key}' is empty "
+                    f"— cannot access index [{idx}]. Upstream step produced no results.",
+                    result_type="error",
+                )
             raise IndexError(
                 f"Reference '{val}': index [{idx}] out of range — "
                 f"list '{list_key}' has only {len(the_list)} item(s)."
