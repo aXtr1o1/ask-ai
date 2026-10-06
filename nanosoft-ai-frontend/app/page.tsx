@@ -33,7 +33,8 @@ import {
   IconUser, IconMicrophone, IconPlayerPlay, IconPlayerPause,
   IconTrash, IconArrowUp, IconChartBar, IconList,
   IconLayoutGrid, IconMenu2, IconX, IconCrown,
-  IconDotsVertical, IconCopy, IconCheck, IconBulb, IconFolder, IconDeviceAnalytics
+  IconDotsVertical, IconCopy, IconCheck, IconBulb, IconFolder, IconDeviceAnalytics,
+  IconTable
 } from "@tabler/icons-react";
 // ─── Types ───────────────────────────────────────────────────────────────────
 type MultiDatasetView = {
@@ -4986,6 +4987,16 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                     onMouseLeave={(e) => ((e.currentTarget as HTMLElement).style.color = 'var(--color-text-secondary)')}
                   >+</button>
                 )}
+              </div>
+
+              <div
+                className="feature-item"
+                onClick={() => router.push('/schemabreakdown-test')}
+                title="Schema Breakdown Studio"
+                style={{ cursor: 'pointer' }}
+              >
+                <IconTable width={16} height={16} />
+                <span>Schema Breakdown</span>
               </div>
 
               {activeFeature === 'groups' && (
