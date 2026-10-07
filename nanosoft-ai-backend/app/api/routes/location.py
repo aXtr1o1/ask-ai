@@ -6,7 +6,7 @@ import logging
 import json
 
 from app.api.models.schemas import LocationRequest
-from app.api.database.postgres_client import get_pool
+from app.api.database.postgres_client import get_db_cursor
 from .query_search_fallback import (
     LOCATION_TEXT_FILTER_FIELDS,
     apply_limit_offset,
@@ -31,51 +31,49 @@ def format_response(data):
 
 
 def _call_sp_location_query(req: LocationRequest) -> dict:
-    conn = get_pool()
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        SELECT sp_location_query(
-            p_user_name                => %(user_name)s,
-            p_user_id                  => %(user_id)s,
-            p_locality_id_pk           => %(locality_id_pk)s,
-            p_locality_code            => %(locality_code)s,
-            p_locality_name            => %(locality_name)s,
-            p_loc_address1             => %(loc_address1)s,
-            p_loc_address2             => %(loc_address2)s,
-            p_loc_address3             => %(loc_address3)s,
-            p_locality_latitude        => %(locality_latitude)s,
-            p_locality_longitude       => %(locality_longitude)s,
-            p_field_radius             => %(field_radius)s,
-            p_locality_group_id        => %(locality_group_id)s,
-            p_locality_group_code      => %(locality_group_code)s,
-            p_locality_group_name      => %(locality_group_name)s,
-            p_city_id                  => %(city_id)s,
-            p_city_code                => %(city_code)s,
-            p_city_name                => %(city_name)s,
-            p_admin_locality_type_id   => %(admin_locality_type_id)s,
-            p_admin_locality_type_code => %(admin_locality_type_code)s,
-            p_admin_locality_type_name => %(admin_locality_type_name)s,
-            p_created_user_id          => %(created_user_id)s,
-            p_created_ttm              => %(created_ttm)s,
-            p_updated_ttm              => %(updated_ttm)s,
-            p_is_portal_display        => %(is_portal_display)s,
-            p_is_non_contract          => %(is_non_contract)s,
-            p_is_default               => %(is_default)s,
-            p_is_draft                 => %(is_draft)s,
-            p_is_active                => %(is_active)s,
-            p_dele_stat                => %(dele_stat)s,
-            p_keyword                  => %(keyword)s,
-            p_date_from                => %(date_from)s,
-            p_date_to                  => %(date_to)s,
-            p_limit                    => %(limit)s,
-            p_offset                   => %(offset)s
+    with get_db_cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT sp_location_query(
+                p_user_name                => %(user_name)s,
+                p_user_id                  => %(user_id)s,
+                p_locality_id_pk           => %(locality_id_pk)s,
+                p_locality_code            => %(locality_code)s,
+                p_locality_name            => %(locality_name)s,
+                p_loc_address1             => %(loc_address1)s,
+                p_loc_address2             => %(loc_address2)s,
+                p_loc_address3             => %(loc_address3)s,
+                p_locality_latitude        => %(locality_latitude)s,
+                p_locality_longitude       => %(locality_longitude)s,
+                p_field_radius             => %(field_radius)s,
+                p_locality_group_id        => %(locality_group_id)s,
+                p_locality_group_code      => %(locality_group_code)s,
+                p_locality_group_name      => %(locality_group_name)s,
+                p_city_id                  => %(city_id)s,
+                p_city_code                => %(city_code)s,
+                p_city_name                => %(city_name)s,
+                p_admin_locality_type_id   => %(admin_locality_type_id)s,
+                p_admin_locality_type_code => %(admin_locality_type_code)s,
+                p_admin_locality_type_name => %(admin_locality_type_name)s,
+                p_created_user_id          => %(created_user_id)s,
+                p_created_ttm              => %(created_ttm)s,
+                p_updated_ttm              => %(updated_ttm)s,
+                p_is_portal_display        => %(is_portal_display)s,
+                p_is_non_contract          => %(is_non_contract)s,
+                p_is_default               => %(is_default)s,
+                p_is_draft                 => %(is_draft)s,
+                p_is_active                => %(is_active)s,
+                p_dele_stat                => %(dele_stat)s,
+                p_keyword                  => %(keyword)s,
+                p_date_from                => %(date_from)s,
+                p_date_to                  => %(date_to)s,
+                p_limit                    => %(limit)s,
+                p_offset                   => %(offset)s
+            )
+            """,
+            req.model_dump(),
         )
-        """,
-        req.model_dump(),
-    )
-    row = cursor.fetchone()
-    cursor.close()
+        row = cursor.fetchone()
     raw = row[0] if row else {}
     if isinstance(raw, str):
         raw = json.loads(raw)
@@ -83,42 +81,40 @@ def _call_sp_location_query(req: LocationRequest) -> dict:
 
 
 def _call_sp_location_aggregate(req: LocationRequest) -> dict:
-    conn = get_pool()
-    cursor = conn.cursor()
-    group_by_str = ",".join(req.group_by_columns) if req.group_by_columns else None
-    agg_function = req.aggregate_function or "COUNT"
-    logger.info(
-        "📊 [GET-LOCATION] Aggregate | user_name=%s | group_by=%s | function=%s",
-        req.user_name, group_by_str, agg_function,
-    )
-    cursor.execute(
-        """
-        SELECT sp_location_aggregate(
-            p_user_name          => %(user_name)s,
-            p_user_id            => %(user_id)s,
-            p_is_active          => %(is_active)s,
-            p_is_non_contract    => %(is_non_contract)s,
-            p_is_portal_display  => %(is_portal_display)s,
-            p_date_from          => %(date_from)s,
-            p_date_to            => %(date_to)s,
-            p_group_by_columns   => %(group_by_columns)s,
-            p_aggregate_function => %(aggregate_function)s
+    with get_db_cursor() as cursor:
+        group_by_str = ",".join(req.group_by_columns) if req.group_by_columns else None
+        agg_function = req.aggregate_function or "COUNT"
+        logger.info(
+            "📊 [GET-LOCATION] Aggregate | user_name=%s | group_by=%s | function=%s",
+            req.user_name, group_by_str, agg_function,
         )
-        """,
-        {
-            "user_name":          req.user_name,
-            "user_id":            req.user_id,
-            "is_active":          req.is_active,
-            "is_non_contract":    req.is_non_contract,
-            "is_portal_display":  req.is_portal_display,
-            "date_from":          req.date_from,
-            "date_to":            req.date_to,
-            "group_by_columns":   group_by_str,
-            "aggregate_function": agg_function,
-        },
-    )
-    row = cursor.fetchone()
-    cursor.close()
+        cursor.execute(
+            """
+            SELECT sp_location_aggregate(
+                p_user_name          => %(user_name)s,
+                p_user_id            => %(user_id)s,
+                p_is_active          => %(is_active)s,
+                p_is_non_contract    => %(is_non_contract)s,
+                p_is_portal_display  => %(is_portal_display)s,
+                p_date_from          => %(date_from)s,
+                p_date_to            => %(date_to)s,
+                p_group_by_columns   => %(group_by_columns)s,
+                p_aggregate_function => %(aggregate_function)s
+            )
+            """,
+            {
+                "user_name":          req.user_name,
+                "user_id":            req.user_id,
+                "is_active":          req.is_active,
+                "is_non_contract":    req.is_non_contract,
+                "is_portal_display":  req.is_portal_display,
+                "date_from":          req.date_from,
+                "date_to":            req.date_to,
+                "group_by_columns":   group_by_str,
+                "aggregate_function": agg_function,
+            },
+        )
+        row = cursor.fetchone()
     raw = row[0] if row else {}
     if isinstance(raw, str):
         raw = json.loads(raw)

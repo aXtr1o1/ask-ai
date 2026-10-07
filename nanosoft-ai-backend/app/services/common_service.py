@@ -6,7 +6,7 @@ Any service that needs to fetch client credentials (base_url, jwt_token, user_id
 from the client_sync_config table should import from here — not define its own copy.
 """
 import logging
-from app.api.database.postgres_client import get_pool
+from app.api.database.postgres_client import get_db_cursor
 
 logger = logging.getLogger("common_service")
 logger.setLevel(logging.INFO)
@@ -30,12 +30,7 @@ def get_client_config_sync(user_name: str) -> dict | None:
         from app.services.common_service import get_client_config_sync
         config = get_client_config_sync(user_name)
     """
-    conn = get_pool()
-    if not conn:
-        logger.error("❌ No DB connection available in get_client_config_sync")
-        return None
-
-    with conn.cursor() as cur:
+    with get_db_cursor() as cur:
         cur.execute(
             "SELECT base_url, jwt_token, user_id FROM client_sync_config WHERE client_name = %s",
             (user_name,)

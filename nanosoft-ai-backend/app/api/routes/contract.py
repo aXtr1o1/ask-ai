@@ -7,7 +7,7 @@ import logging
 import json
 
 from app.api.models.schemas import ContractRequest
-from app.api.database.postgres_client import get_pool
+from app.api.database.postgres_client import get_db_cursor
 from .query_search_fallback import (
     CONTRACT_TEXT_FILTER_FIELDS,
     apply_limit_offset,
@@ -39,43 +39,41 @@ def format_response(data):
 
 
 def _call_sp_contract_query(req: ContractRequest) -> dict:
-    conn   = get_pool()
-    cursor = conn.cursor()
-    cursor.callproc("sp_contract_query", [
-        req.user_name,
-        req.user_id,
-        req.contract_id,      # NEW — EXACT ID MATCH
-        req.contract_code,
-        req.contract_name,
-        req.customer_name,
-        req.contract_type,
-        req.contract_categ,
-        req.contract_group,
-        req.organisation,
-        req.status,
-        req.status_type,
-        req.tax_name,
-        req.period,
-        req.payment_terms,
-        req.is_active,
-        req.is_draft,
-        req.is_renewal,
-        req.is_extended,
-        req.is_terminate,
-        req.is_non_contract,
-        req.is_ppm,
-        req.is_bdm,
-        req.is_dsm,
-        req.is_incident,
-        req.is_case,
-        req.keyword,
-        req.date_from,
-        req.date_to,
-        req.limit,
-        req.offset,
-    ])
-    row = cursor.fetchone()
-    cursor.close()
+    with get_db_cursor() as cursor:
+        cursor.callproc("sp_contract_query", [
+            req.user_name,
+            req.user_id,
+            req.contract_id,      # NEW — EXACT ID MATCH
+            req.contract_code,
+            req.contract_name,
+            req.customer_name,
+            req.contract_type,
+            req.contract_categ,
+            req.contract_group,
+            req.organisation,
+            req.status,
+            req.status_type,
+            req.tax_name,
+            req.period,
+            req.payment_terms,
+            req.is_active,
+            req.is_draft,
+            req.is_renewal,
+            req.is_extended,
+            req.is_terminate,
+            req.is_non_contract,
+            req.is_ppm,
+            req.is_bdm,
+            req.is_dsm,
+            req.is_incident,
+            req.is_case,
+            req.keyword,
+            req.date_from,
+            req.date_to,
+            req.limit,
+            req.offset,
+        ])
+        row = cursor.fetchone()
     raw = row[0] if row else {}
     if isinstance(raw, str):
         raw = json.loads(raw)
@@ -97,32 +95,30 @@ def get_contracts(req: ContractRequest):
             raise HTTPException(status_code=400, detail=str(e))
         logger.info("[GET-CONTRACTS] AGGREGATE MODE detected -> calling sp_contract_aggregate")
         try:
-            conn   = get_pool()
-            cursor = conn.cursor()
-            group_by_str = ",".join(req.group_by_columns) if req.group_by_columns else None
-            agg_function = req.aggregate_function or "COUNT"
-            logger.info("[GET-CONTRACTS] group_by=%s | function=%s", group_by_str, agg_function)
-            cursor.callproc("sp_contract_aggregate", [
-                req.user_name,
-                req.user_id,
-                req.customer_name,
-                req.contract_type,
-                req.contract_categ,
-                req.contract_group,
-                req.organisation,
-                req.status,
-                req.status_type,
-                req.is_active,
-                req.is_ppm,
-                req.is_bdm,
-                req.is_dsm,
-                req.date_from,
-                req.date_to,
-                group_by_str,
-                agg_function,
-            ])
-            row = cursor.fetchone()
-            cursor.close()
+            with get_db_cursor() as cursor:
+                group_by_str = ",".join(req.group_by_columns) if req.group_by_columns else None
+                agg_function = req.aggregate_function or "COUNT"
+                logger.info("[GET-CONTRACTS] group_by=%s | function=%s", group_by_str, agg_function)
+                cursor.callproc("sp_contract_aggregate", [
+                    req.user_name,
+                    req.user_id,
+                    req.customer_name,
+                    req.contract_type,
+                    req.contract_categ,
+                    req.contract_group,
+                    req.organisation,
+                    req.status,
+                    req.status_type,
+                    req.is_active,
+                    req.is_ppm,
+                    req.is_bdm,
+                    req.is_dsm,
+                    req.date_from,
+                    req.date_to,
+                    group_by_str,
+                    agg_function,
+                ])
+                row = cursor.fetchone()
             raw = row[0] if row else {}
             if isinstance(raw, str):
                 raw = json.loads(raw)

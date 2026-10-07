@@ -7,7 +7,7 @@ import json
 from collections import Counter
 
 from app.api.models.schemas import BDMRequest
-from app.api.database.postgres_client import get_pool
+from app.api.database.postgres_client import get_db_cursor
 from .query_search_fallback import (
     BDM_TEXT_FILTER_FIELDS,
     apply_limit_offset,
@@ -63,44 +63,42 @@ def format_response(data):
 
 
 def _call_sp_bdm_query(req: BDMRequest) -> dict:
-    conn = get_pool()
-    cursor = conn.cursor()
-    cursor.callproc("sp_bdm_query", [
-        req.user_name,
-        req.user_id,
-        req.complaint_no,
-        req.asset_tag_no,
-        req.asset_barcode,
-        req.client_wo_no,
-        req.status,
-        req.priority,
-        req.stage,
-        req.complaint_type,
-        req.complaint_header,
-        req.complaint_mode,
-        req.complaint_nature,
-        req.wo_type,
-        req.service_type,
-        req.division,
-        req.discipline,
-        req.locality,
-        req.locality_code,
-        req.building,
-        req.floor,
-        req.spot_name,
-        req.contract,
-        req.complainer,
-        req.register_by,
-        req.analysis_tech,
-        req.execution_tech,
-        req.keyword,
-        req.date_from,
-        req.date_to,
-        req.completed_from,
-        req.completed_to,
-    ])
-    row = cursor.fetchone()
-    cursor.close()
+    with get_db_cursor() as cursor:
+        cursor.callproc("sp_bdm_query", [
+            req.user_name,
+            req.user_id,
+            req.complaint_no,
+            req.asset_tag_no,
+            req.asset_barcode,
+            req.client_wo_no,
+            req.status,
+            req.priority,
+            req.stage,
+            req.complaint_type,
+            req.complaint_header,
+            req.complaint_mode,
+            req.complaint_nature,
+            req.wo_type,
+            req.service_type,
+            req.division,
+            req.discipline,
+            req.locality,
+            req.locality_code,
+            req.building,
+            req.floor,
+            req.spot_name,
+            req.contract,
+            req.complainer,
+            req.register_by,
+            req.analysis_tech,
+            req.execution_tech,
+            req.keyword,
+            req.date_from,
+            req.date_to,
+            req.completed_from,
+            req.completed_to,
+        ])
+        row = cursor.fetchone()
     raw = row[0] if row else {}
     if isinstance(raw, str):
         raw = json.loads(raw)
@@ -181,30 +179,28 @@ def get_bdm(req: BDMRequest):
                 logger.error("[GET-BDM] Local aggregate failed | error=%s", err_msg, exc_info=True)
                 raise HTTPException(status_code=500, detail=err_msg)
         try:
-            conn = get_pool()
-            cursor = conn.cursor()
-            group_by_str = ",".join(req.group_by_columns) if req.group_by_columns else None
-            agg_function = req.aggregate_function or "COUNT"
-            logger.info("📊 [GET-BDM] group_by=%s | function=%s", group_by_str, agg_function)
-            cursor.callproc("sp_bdm_aggregate", [
-                req.user_name,
-                req.user_id,
-                req.division,
-                req.discipline,
-                req.building,
-                req.floor,
-                req.locality,
-                req.locality_code,
-                req.status,
-                req.priority,
-                req.stage,
-                req.date_from,
-                req.date_to,
-                group_by_str,
-                agg_function,
-            ])
-            row = cursor.fetchone()
-            cursor.close()
+            with get_db_cursor() as cursor:
+                group_by_str = ",".join(req.group_by_columns) if req.group_by_columns else None
+                agg_function = req.aggregate_function or "COUNT"
+                logger.info("📊 [GET-BDM] group_by=%s | function=%s", group_by_str, agg_function)
+                cursor.callproc("sp_bdm_aggregate", [
+                    req.user_name,
+                    req.user_id,
+                    req.division,
+                    req.discipline,
+                    req.building,
+                    req.floor,
+                    req.locality,
+                    req.locality_code,
+                    req.status,
+                    req.priority,
+                    req.stage,
+                    req.date_from,
+                    req.date_to,
+                    group_by_str,
+                    agg_function,
+                ])
+                row = cursor.fetchone()
             raw = row[0] if row else {}
             if isinstance(raw, str):
                 raw = json.loads(raw)

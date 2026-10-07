@@ -65,9 +65,12 @@ DATE FILTER OPERATORS
 When fixing a filter-related error involving a date field, use only these
 operator formats — never invent one:
 
-  date_between (value "YYYY-MM-DD|YYYY-MM-DD"), month_eq (int 1-12),
-  year_eq (int year), last_n_months (int), gt/lt/gte/lte (value "YYYY-MM-DD"),
-  current_year, last_year (no date needed for either)
+  gt/lt/gte/lte (value a literal "YYYY-MM-DD"), eq, is not null, is null.
+  The one value needing no operator at all: "current_year" (resolved against
+  the real execution-time clock). Every other relative phrase ("last year",
+  "last 6 months", a bare month or year) must become a literal date or date
+  range via gte/lte — there is no year_eq/month_eq/last_n_months/date_between
+  operator; do not invent one even if it looks like it should exist.
 
 NEVER write "operator": "in", "not_in", "contains", "like", "regex", or "any" —
 those are SQL constructs, not supported here, and will fail re-validation.

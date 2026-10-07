@@ -4,7 +4,6 @@ PostgreSQL client with thread-safe connection pooling (psycopg2 ThreadedConnecti
 import logging
 import threading
 from contextlib import contextmanager
-import psycopg2
 from psycopg2.pool import ThreadedConnectionPool, PoolError
 from psycopg2.extensions import connection
 from app.config import settings
@@ -18,10 +17,6 @@ if not logger.handlers:
 
 _pool: ThreadedConnectionPool | None = None
 _pool_lock = threading.Lock()
-_thread_local = threading.local()
-
-# Backward compatibility alias
-_client: connection | None = None
 
 
 def _init_pool() -> ThreadedConnectionPool:
@@ -53,6 +48,11 @@ def _init_pool() -> ThreadedConnectionPool:
     return _pool
 
 
+def init_pool() -> None:
+    """Eagerly initialize the pool. Call once from app startup (lifespan)."""
+    _init_pool()
+
+
 def is_connection_alive(conn: connection) -> bool:
     """Check if a psycopg2 connection is alive and healthy."""
     if conn is None or conn.closed:
@@ -63,50 +63,6 @@ def is_connection_alive(conn: connection) -> bool:
         return True
     except Exception:
         return False
-
-
-def get_pool() -> connection:
-    """Get a thread-dedicated PostgreSQL connection from the connection pool.
-
-    Each thread receives and reuses its own isolated connection, ensuring
-    concurrent threads/workers do not conflict or block each other.
-    Handles stale/dead connections by refreshing from the pool.
-    """
-    global _client
-    pool = _init_pool()
-
-    conn = getattr(_thread_local, "conn", None)
-
-    # Validate existing thread connection
-    if conn is not None:
-        if not is_connection_alive(conn):
-            logger.warning("⚠️ Thread-local PostgreSQL connection dead or closed — refreshing from pool")
-            try:
-                pool.putconn(conn, close=True)
-            except Exception:
-                pass
-            conn = None
-            _thread_local.conn = None
-
-    if conn is None:
-        try:
-            conn = pool.getconn()
-            conn.autocommit = False
-            _thread_local.conn = conn
-            _client = conn  # keep alias alive
-        except PoolError as e:
-            logger.error("❌ Connection pool exhausted: %s — attempting direct fallback connection", e)
-            conn = psycopg2.connect(
-                host=settings.PG_HOST,
-                port=settings.PG_PORT,
-                dbname=settings.PG_DATABASE,
-                user=settings.PG_USER,
-                password=settings.PG_PASSWORD,
-            )
-            _thread_local.conn = conn
-            _client = conn
-
-    return conn
 
 
 def get_dedicated_connection() -> connection:
@@ -131,8 +87,40 @@ def release_connection(conn: connection, close: bool = False):
 
 @contextmanager
 def get_db_cursor(commit: bool = False):
-    """Context manager for obtaining a database cursor with automatic rollback/commit."""
-    conn = get_pool()
+    """Borrow a connection from the pool, yield a cursor, and always return
+    the connection to the pool when done — no connection is ever kept past
+    this block.
+
+    commit=True   commits automatically on clean exit.
+    commit=False  (default) the caller manages commit/rollback explicitly,
+                  via cur.connection.commit() / cur.connection.rollback(),
+                  for functions with conditional writes.
+
+    Either way, any exception triggers a rollback and the connection is
+    always returned to the pool (closed instead if it turned out dead),
+    so a caller can never leak or starve the pool.
+    """
+    pool = _init_pool()
+    try:
+        conn = pool.getconn()
+    except PoolError as e:
+        logger.error("❌ Connection pool exhausted: %s", e)
+        raise
+
+    dead = not is_connection_alive(conn)
+    if dead:
+        try:
+            pool.putconn(conn, close=True)
+        except Exception:
+            pass
+        conn = pool.getconn()
+
+    try:
+        conn.rollback()  # end the implicit transaction is_connection_alive()'s SELECT 1 opened
+    except Exception:
+        pass
+    conn.autocommit = False
+
     cursor = conn.cursor()
     try:
         yield cursor
@@ -149,6 +137,10 @@ def get_db_cursor(commit: bool = False):
             cursor.close()
         except Exception:
             pass
+        try:
+            pool.putconn(conn)
+        except Exception as e:
+            logger.warning("Failed to return connection to pool: %s", e)
 
 
 def close_pool():

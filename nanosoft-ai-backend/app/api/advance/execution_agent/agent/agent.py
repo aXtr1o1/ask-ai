@@ -59,6 +59,7 @@ from app.api.advance.execution_agent.queue.lineage import validate_field_lineage
 from app.api.advance.execution_agent.prompt.prompts import (
     PLANNER_SYSTEM_PROMPT,
     build_planner_prompt,
+    build_date_context,
 )
 from app.api.advance.execution_agent.prompt.tool_router import (
     ALL_TOOLS,
@@ -221,8 +222,6 @@ def _check_arg_types(step_idx: int, tool_name: str, args: dict) -> list[str]:
 _VALID_FILTER_OPERATORS = frozenset({
     "gte", "lte", "gt", "lt", "eq",
     "is not null", "is null",
-    "current_year", "last_year",
-    "date_between", "month_eq", "year_eq", "last_n_months",
 })
 
 

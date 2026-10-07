@@ -709,28 +709,6 @@ def get_record_fields(
     if filters:
         df, err = _safe_apply(df, filters)
         if err:
-            # Fallback: if a filter field is missing from pre-fetched df (e.g. Analysis Agent omitted it from SQL SELECT),
-            # re-fetch module data live via get_filtered_records to get the full record set.
-            try:
-                from app.api.advance.retrieval.retrieval import get_filtered_records
-                mod_filters = {f['field']: f['value'] for f in filters if isinstance(f, dict) and 'field' in f and 'value' in f}
-                api_res = get_filtered_records(
-                    modules=[module],
-                    filter_fields={module: {}},
-                    filter_values={},
-                    module_filter_values={module: mod_filters},
-                    limit=limit
-                )
-                if api_res and api_res.get(module):
-                    df_live = pd.DataFrame(api_res[module])
-                    df_retry, err_retry = _safe_apply(df_live, filters)
-                    if not err_retry:  
-                        df = df_retry
-                        err = None
-            except Exception as exc:
-                import logging
-                logging.getLogger("tools_basic").warning(f"Live fetch fallback failed in get_record_fields: {exc}")
-        if err:
             return err
 
     if isinstance(fields, str):
@@ -866,40 +844,7 @@ def filter_by_prior_results(
         )
 
     col_lower = df[actual_col].fillna("").astype(str).str.strip().str.lower()
-    df_filtered = df[col_lower.isin(values_set)]
-
-    found_values = set(df_filtered[actual_col].fillna("").astype(str).str.strip().str.lower())
-    
-    if found_values != values_set:
-        # We missed some matches in memory, likely due to DB limit truncation.
-        # Fallback to a live targeted API fetch.
-        try:
-            from app.api.advance.retrieval.retrieval import get_filtered_records
-            import pandas as pd
-            
-            mod_filters = {f['field']: f['value'] for f in (filters or [])}
-            api_res = get_filtered_records(
-                modules=[module],
-                filter_fields={module: {}},
-                filter_values={match_field: list(values_set)},
-                module_filter_values={module: mod_filters},
-                limit=limit
-            )
-            if api_res and api_res.get(module):
-                df_live = pd.DataFrame(api_res[module])
-                live_col = resolve_column(df_live, match_field)
-                if live_col:
-                    col_lower_live = df_live[live_col].fillna("").astype(str).str.strip().str.lower()
-                    df_live = df_live[col_lower_live.isin(values_set)]
-                df = df_live
-            else:
-                df = df_filtered
-        except Exception as e:
-            import logging
-            logging.getLogger("tools_basic").warning(f"Live fetch failed in filter_by_prior_results: {e}")
-            df = df_filtered
-    else:
-        df = df_filtered
+    df = df[col_lower.isin(values_set)]
 
     if isinstance(fields, str):
         fields = [f.strip() for f in fields.split(",") if f.strip()]

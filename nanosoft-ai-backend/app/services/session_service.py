@@ -6,7 +6,8 @@ import json
 import random
 import string
 from datetime import datetime, timedelta, timezone
-from app.api.database.postgres_client import get_pool
+import asyncio
+from app.api.database.postgres_client import get_db_cursor
 
 logger = logging.getLogger("session_service")
 logger.setLevel(logging.INFO)
@@ -23,31 +24,28 @@ async def get_sessions_for_user(user_name: str) -> list:
     Returns all sessions for a given user_name.
     Each session contains: session_id, title, created_at, updated_at (no chat_history).
     """
-    conn = None
+    def _do():
+        with get_db_cursor() as cur:
+            cur.execute(
+                """
+                SELECT session_id, title, created_at, updated_at,
+                       COALESCE(is_pinned, FALSE)  AS is_pinned,
+                       COALESCE(is_archived, FALSE) AS is_archived,
+                       group_name,
+                       COALESCE(is_space_booking, FALSE) AS is_space_booking,
+                       COALESCE(is_advance, FALSE) AS is_advance
+                FROM chat_sessions
+                WHERE user_name = %s
+                ORDER BY COALESCE(is_pinned, FALSE) DESC, updated_at DESC
+                """,
+                (user_name,)
+            )
+            rows = cur.fetchall()
+            cols = [desc[0] for desc in cur.description]
+        return rows, cols
+
     try:
-        conn = get_pool()
-        conn.rollback()  # clear any previous failed transaction
-        cursor = conn.cursor()
-
-        cursor.execute(
-            """
-            SELECT session_id, title, created_at, updated_at,
-                   COALESCE(is_pinned, FALSE)  AS is_pinned,
-                   COALESCE(is_archived, FALSE) AS is_archived,
-                   group_name,
-                   COALESCE(is_space_booking, FALSE) AS is_space_booking,
-                   COALESCE(is_advance, FALSE) AS is_advance
-            FROM chat_sessions
-            WHERE user_name = %s
-            ORDER BY COALESCE(is_pinned, FALSE) DESC, updated_at DESC
-            """,
-            (user_name,)
-        )
-
-        rows = cursor.fetchall()
-        cols = [desc[0] for desc in cursor.description]
-        cursor.close()
-        conn.rollback() # Finish the read-only transaction
+        rows, cols = await asyncio.to_thread(_do)
 
         sessions = [
             {
@@ -69,11 +67,6 @@ async def get_sessions_for_user(user_name: str) -> list:
 
     except Exception as e:
         logger.error(f"❌ Failed to fetch sessions | user_name={user_name} | error={e}", exc_info=True)
-        try:
-            if conn is not None and not getattr(conn, "closed", True):
-                conn.rollback()
-        except Exception:
-            pass
         return []
 
 
@@ -82,23 +75,19 @@ async def get_chat_history_for_session(user_name: str, session_id: str) -> list:
     Returns full chat_history for a given session_id + user_name.
     Returns list of {query, assistant} dicts.
     """
-    conn = None
+    def _do():
+        with get_db_cursor() as cur:
+            cur.execute(
+                """
+                SELECT chat_history FROM chat_sessions
+                WHERE user_name = %s AND session_id = %s
+                """,
+                (user_name, session_id)
+            )
+            return cur.fetchone()
+
     try:
-        conn = get_pool()
-        conn.rollback()
-        cursor = conn.cursor()
-
-        cursor.execute(
-            """
-            SELECT chat_history FROM chat_sessions
-            WHERE user_name = %s AND session_id = %s
-            """,
-            (user_name, session_id)
-        )
-
-        row = cursor.fetchone()
-        cursor.close()
-        conn.rollback() # Finish the read-only transaction
+        row = await asyncio.to_thread(_do)
 
         if not row:
             logger.info(f"⚠️ No session found | session_id={session_id} | user_name={user_name}")
@@ -129,24 +118,15 @@ async def get_chat_history_for_session(user_name: str, session_id: str) -> list:
 
     except Exception as e:
         logger.error(f"❌ Failed to fetch chat history | session_id={session_id} | error={e}", exc_info=True)
-        try:
-            if conn is not None and not getattr(conn, "closed", True):
-                conn.rollback()
-        except Exception:
-            pass
         return []
 
 # changes done by megnathan: Added share code generation and session cloning logic */
 
 async def generate_share_code(session_id: str, user_name: str) -> str:
     """Generate a 24-hour code for a session and make that session public."""
-    conn = None
-    try:
-        conn = get_pool()
-        conn.rollback()
-        
-        # 1. Check if session already has a code
-        with conn.cursor() as cur:
+    def _do():
+        with get_db_cursor() as cur:
+            # 1. Check if session already has a code
             cur.execute(
                 "SELECT share_code, share_code_expires_at, is_public FROM chat_sessions WHERE session_id = %s AND user_name = %s",
                 (session_id, user_name)
@@ -163,7 +143,7 @@ async def generate_share_code(session_id: str, user_name: str) -> str:
                             "UPDATE chat_sessions SET is_public = TRUE WHERE session_id = %s AND user_name = %s",
                             (session_id, user_name),
                         )
-                        conn.commit()
+                        cur.connection.commit()
                     return row[0]
 
             # 2. Generate unique code
@@ -179,7 +159,7 @@ async def generate_share_code(session_id: str, user_name: str) -> str:
                         "UPDATE chat_sessions SET share_code = %s, share_code_expires_at = %s, is_public = TRUE WHERE session_id = %s AND user_name = %s",
                         (new_code, expires_at, session_id, user_name)
                     )
-                    
+
                     if cur.rowcount == 0:
                         # Case: Session doesn't exist in DB yet (e.g. empty new chat)
                         # We create it now so we can share it
@@ -191,27 +171,25 @@ async def generate_share_code(session_id: str, user_name: str) -> str:
                             """,
                             (session_id, user_name, json.dumps([]), "Shared Chat", new_code, expires_at)
                         )
-                        
-                    conn.commit()
+
+                    cur.connection.commit()
                     logger.info(f"✅ Share code generated and SAVED | code={new_code} | session_id={session_id}")
                     return new_code
-            
+
             raise Exception("Failed to generate a unique share code after several attempts")
 
+    try:
+        return await asyncio.to_thread(_do)
     except Exception as e:
         logger.error(f"❌ Failed to generate share code | session_id={session_id} | error={e}", exc_info=True)
-        if conn: conn.rollback()
         return None
 
 async def import_session_by_code(share_code: str, current_user: str) -> str:
     """Resolve a valid share code to its original session (no clone is created)."""
-    conn = None
     logger.info(f"📥 [Import] Request received | code={share_code} | user={current_user}")
-    try:
-        conn = get_pool()
-        conn.rollback()
-        
-        with conn.cursor() as cur:
+
+    def _do():
+        with get_db_cursor() as cur:
             # 1. Find the source session
             logger.info(f"🔍 [Import] Searching for code '{share_code}' in database...")
             cur.execute(
@@ -219,16 +197,17 @@ async def import_session_by_code(share_code: str, current_user: str) -> str:
                 (share_code,)
             )
             row = cur.fetchone()
-            if not row:
-                logger.warning(f"⚠️ [Import] INVALID CODE: No session found with share_code={share_code}")
-                return None
-            
-            source_session_id = row[0]
-            conn.rollback()
-            logger.info(f"✅ [Import] Valid code resolved to original session {source_session_id} for {current_user}")
-            return source_session_id
+            return row[0] if row else None
+
+    try:
+        source_session_id = await asyncio.to_thread(_do)
+        if not source_session_id:
+            logger.warning(f"⚠️ [Import] INVALID CODE: No session found with share_code={share_code}")
+            return None
+
+        logger.info(f"✅ [Import] Valid code resolved to original session {source_session_id} for {current_user}")
+        return source_session_id
 
     except Exception as e:
         logger.error(f"❌ [Import] FATAL ERROR during cloning | code={share_code} | error={e}", exc_info=True)
-        if conn: conn.rollback()
         return None

@@ -6,7 +6,7 @@ import json
 import re
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage, SystemMessage
-from app.api.database.postgres_client import get_pool
+from app.api.database.postgres_client import get_db_cursor
 from app.config import settings
 import asyncio
 
@@ -154,17 +154,10 @@ async def save_session_to_postgres_service(
                 is_space_booking = True
                 break
 
-    conn = None
-
-    try:
-        title = await generate_session_title(history)
-
-        conn = get_pool()
-        conn.rollback()
-
+    def _do_save(title: str) -> None:
         history_json = json.dumps(history)
 
-        with conn.cursor() as cur:
+        with get_db_cursor() as cur:
             try:
                 cur.execute(
                     """
@@ -294,7 +287,11 @@ async def save_session_to_postgres_service(
                 else:
                     raise
 
-            conn.commit()
+            cur.connection.commit()
+
+    try:
+        title = await generate_session_title(history)
+        await asyncio.to_thread(_do_save, title)
 
         logger.info(
             f"✅ PostgreSQL save successful | "
@@ -313,19 +310,11 @@ async def save_session_to_postgres_service(
             exc_info=True,
         )
 
-        try:
-            if conn and not conn.closed:
-                conn.rollback()
-        except Exception:
-            pass
-        
 # added by sudharshan for updating the session title when the user renames the session
 async def update_session_title(session_id: str, user_name: str, title: str) -> bool:
     """Update the title for an existing session. Returns True on success."""
-    try:
-        conn = get_pool()
-        conn.rollback()
-        with conn.cursor() as cur:
+    def _do() -> bool:
+        with get_db_cursor() as cur:
             cur.execute(
                 """
                 UPDATE chat_sessions
@@ -335,26 +324,22 @@ async def update_session_title(session_id: str, user_name: str, title: str) -> b
                 (title, session_id, user_name),
             )
             # If no row was updated, do nothing
-            conn.commit()
-        logger.info(f"✅ Session title updated | session_id={session_id} | title='{title}'")
+            cur.connection.commit()
         return True
+
+    try:
+        result = await asyncio.to_thread(_do)
+        logger.info(f"✅ Session title updated | session_id={session_id} | title='{title}'")
+        return result
     except Exception as e:
         logger.error(f"❌ Failed to update session title | session_id={session_id} | error={e}", exc_info=True)
-        try:
-            conn = get_pool()
-            if conn and not conn.closed:
-                conn.rollback()
-        except Exception:
-            pass
         return False
 
 
 async def toggle_pin_session(session_id: str, user_name: str, is_pinned: bool) -> bool:
     """Update the pinned status for a session. Returns True on success."""
-    try:
-        conn = get_pool()
-        conn.rollback()
-        with conn.cursor() as cur:
+    def _do() -> int:
+        with get_db_cursor() as cur:
             cur.execute(
                 """
                 UPDATE chat_sessions
@@ -364,8 +349,11 @@ async def toggle_pin_session(session_id: str, user_name: str, is_pinned: bool) -
                 (is_pinned, session_id, user_name),
             )
             rows_updated = cur.rowcount
-            conn.commit()
-        
+            cur.connection.commit()
+        return rows_updated
+
+    try:
+        rows_updated = await asyncio.to_thread(_do)
         if rows_updated > 0:
             logger.info(f"✅ Session pin status updated | session_id={session_id} | is_pinned={is_pinned} | rows={rows_updated}")
         else:
@@ -373,21 +361,13 @@ async def toggle_pin_session(session_id: str, user_name: str, is_pinned: bool) -
         return rows_updated > 0
     except Exception as e:
         logger.error(f"❌ Failed to update session pin status | session_id={session_id} | error={e}", exc_info=True)
-        try:
-            conn = get_pool()
-            if conn and not conn.closed:
-                conn.rollback()
-        except Exception:
-            pass
         return False
 
 
 async def toggle_archive_session(session_id: str, user_name: str, is_archived: bool) -> bool:
     """Update the archived status for a session. Returns True on success."""
-    try:
-        conn = get_pool()
-        conn.rollback()
-        with conn.cursor() as cur:
+    def _do() -> int:
+        with get_db_cursor() as cur:
             cur.execute(
                 """
                 UPDATE chat_sessions
@@ -397,8 +377,11 @@ async def toggle_archive_session(session_id: str, user_name: str, is_archived: b
                 (is_archived, session_id, user_name),
             )
             rows_updated = cur.rowcount
-            conn.commit()
-            
+            cur.connection.commit()
+        return rows_updated
+
+    try:
+        rows_updated = await asyncio.to_thread(_do)
         if rows_updated > 0:
             logger.info(f"✅ Session archive status updated | session_id={session_id} | is_archived={is_archived} | rows={rows_updated}")
         else:
@@ -406,21 +389,13 @@ async def toggle_archive_session(session_id: str, user_name: str, is_archived: b
         return rows_updated > 0
     except Exception as e:
         logger.error(f"❌ Failed to update session archive status | session_id={session_id} | error={e}", exc_info=True)
-        try:
-            conn = get_pool()
-            if conn and not conn.closed:
-                conn.rollback()
-        except Exception:
-            pass
         return False
 
 # added by sudharshan for deleting the session when the user deletes the session from UI
 async def delete_session_from_postgres(session_id: str, user_name: str) -> bool:
     """Delete a chat session for a user. Returns True on success."""
-    try:
-        conn = get_pool()
-        conn.rollback()
-        with conn.cursor() as cur:
+    def _do() -> None:
+        with get_db_cursor() as cur:
             cur.execute(
                 """
                 DELETE FROM chat_sessions
@@ -428,25 +403,20 @@ async def delete_session_from_postgres(session_id: str, user_name: str) -> bool:
                 """,
                 (session_id, user_name),
             )
-            conn.commit()
+            cur.connection.commit()
+
+    try:
+        await asyncio.to_thread(_do)
         logger.info(f"✅ Session deleted | session_id={session_id}")
         return True
     except Exception as e:
         logger.error(f"❌ Failed to delete session | session_id={session_id} | error={e}", exc_info=True)
-        try:
-            conn = get_pool()
-            if conn and not conn.closed:
-                conn.rollback()
-        except Exception:
-            pass
         return False
 
 async def toggle_session_public(session_id: str, user_name: str, is_public: bool) -> bool:
     """Make a session public or private. Creates the record if it doesn't exist."""
-    try:
-        conn = get_pool()
-        conn.rollback()
-        with conn.cursor() as cur:
+    def _do() -> None:
+        with get_db_cursor() as cur:
             cur.execute(
                 """
                 INSERT INTO chat_sessions (session_id, user_name, is_public, chat_history, title, updated_at)
@@ -457,7 +427,10 @@ async def toggle_session_public(session_id: str, user_name: str, is_public: bool
                 """,
                 (session_id, user_name, is_public),
             )
-            conn.commit()
+            cur.connection.commit()
+
+    try:
+        await asyncio.to_thread(_do)
         return True
     except Exception as e:
         logger.error(f"❌ Failed to update public status | session_id={session_id} | error={e}", exc_info=True)
@@ -465,10 +438,8 @@ async def toggle_session_public(session_id: str, user_name: str, is_public: bool
 
 async def get_public_chat_history(session_id: str, owner: str = None) -> dict | None:
     """Fetch a public session's history and display-mode metadata."""
-    try:
-        conn = get_pool()
-        conn.rollback()
-        with conn.cursor() as cur:
+    def _do():
+        with get_db_cursor() as cur:
             if owner:
                 cur.execute(
                     "SELECT chat_history, is_public, COALESCE(is_advance, FALSE), COALESCE(is_space_booking, FALSE) FROM chat_sessions WHERE session_id = %s AND LOWER(user_name) = LOWER(%s)",
@@ -479,21 +450,23 @@ async def get_public_chat_history(session_id: str, owner: str = None) -> dict | 
                     "SELECT chat_history, is_public, COALESCE(is_advance, FALSE), COALESCE(is_space_booking, FALSE) FROM chat_sessions WHERE session_id = %s",
                     (session_id,)
                 )
-            row = cur.fetchone()
-            conn.rollback()
-            if not row: return None
-            
-            history, is_public, is_advance, is_space_booking = row
-            if not is_public:
-                logger.warning(f"🔒 Attempt to access private session | session_id={session_id}")
-                return None
-            
-            import json
-            return {
-                "history": history if isinstance(history, list) else json.loads(history),
-                "is_advance": bool(is_advance),
-                "is_space_booking": bool(is_space_booking),
-            }
+            return cur.fetchone()
+
+    try:
+        row = await asyncio.to_thread(_do)
+        if not row:
+            return None
+
+        history, is_public, is_advance, is_space_booking = row
+        if not is_public:
+            logger.warning(f"🔒 Attempt to access private session | session_id={session_id}")
+            return None
+
+        return {
+            "history": history if isinstance(history, list) else json.loads(history),
+            "is_advance": bool(is_advance),
+            "is_space_booking": bool(is_space_booking),
+        }
     except Exception as e:
         logger.error(f"❌ Failed to fetch public history | error={e}")
         return None
@@ -501,10 +474,8 @@ async def get_public_chat_history(session_id: str, owner: str = None) -> dict | 
 
 async def create_folder(user_name: str, folder_name: str) -> bool:
     """Create a new folder for a user."""
-    try:
-        conn = get_pool()
-        conn.rollback()
-        with conn.cursor() as cur:
+    def _do() -> None:
+        with get_db_cursor() as cur:
             cur.execute(
                 """
                 INSERT INTO "Groups_folderName" (user_name, folder_name, created_at)
@@ -513,7 +484,10 @@ async def create_folder(user_name: str, folder_name: str) -> bool:
                 """,
                 (user_name, folder_name),
             )
-            conn.commit()
+            cur.connection.commit()
+
+    try:
+        await asyncio.to_thread(_do)
         return True
     except Exception as e:
         logger.error(f"❌ Failed to create folder | user={user_name} | folder={folder_name} | error={e}", exc_info=True)
@@ -522,10 +496,8 @@ async def create_folder(user_name: str, folder_name: str) -> bool:
 
 async def rename_folder(user_name: str, old_folder_name: str, new_folder_name: str) -> bool:
     """Rename a folder and update all chats inside it."""
-    try:
-        conn = get_pool()
-        conn.rollback()
-        with conn.cursor() as cur:
+    def _do() -> None:
+        with get_db_cursor() as cur:
             cur.execute(
                 """
                 UPDATE "Groups_folderName"
@@ -542,7 +514,10 @@ async def rename_folder(user_name: str, old_folder_name: str, new_folder_name: s
                 """,
                 (new_folder_name, user_name, old_folder_name),
             )
-            conn.commit()
+            cur.connection.commit()
+
+    try:
+        await asyncio.to_thread(_do)
         return True
     except Exception as e:
         logger.error(f"❌ Failed to rename folder | user={user_name} | old={old_folder_name} | new={new_folder_name} | error={e}", exc_info=True)
@@ -551,10 +526,8 @@ async def rename_folder(user_name: str, old_folder_name: str, new_folder_name: s
 
 async def delete_folder(user_name: str, folder_name: str) -> bool:
     """Delete a folder and all chats inside it."""
-    try:
-        conn = get_pool()
-        conn.rollback()
-        with conn.cursor() as cur:
+    def _do() -> None:
+        with get_db_cursor() as cur:
             cur.execute(
                 """
                 DELETE FROM "Groups_folderName"
@@ -569,7 +542,10 @@ async def delete_folder(user_name: str, folder_name: str) -> bool:
                 """,
                 (user_name, folder_name),
             )
-            conn.commit()
+            cur.connection.commit()
+
+    try:
+        await asyncio.to_thread(_do)
         return True
     except Exception as e:
         logger.error(f"❌ Failed to delete folder | user={user_name} | folder={folder_name} | error={e}", exc_info=True)
@@ -578,10 +554,8 @@ async def delete_folder(user_name: str, folder_name: str) -> bool:
 
 async def get_folders(user_name: str) -> list:
     """Get all folders for a user."""
-    try:
-        conn = get_pool()
-        conn.rollback()
-        with conn.cursor() as cur:
+    def _do() -> list:
+        with get_db_cursor() as cur:
             cur.execute(
                 """
                 SELECT folder_name FROM "Groups_folderName"
@@ -590,9 +564,10 @@ async def get_folders(user_name: str) -> list:
                 """,
                 (user_name,),
             )
-            rows = cur.fetchall()
-            conn.rollback()
-            return [row[0] for row in rows]
+            return [row[0] for row in cur.fetchall()]
+
+    try:
+        return await asyncio.to_thread(_do)
     except Exception as e:
         logger.error(f"❌ Failed to get folders | user={user_name} | error={e}", exc_info=True)
         return []

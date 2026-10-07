@@ -10,7 +10,7 @@ from app.models.schemas import (
 from app.services.session_service import get_sessions_for_user, get_chat_history_for_session
 from app.services.postgres_service import save_session_to_postgres_service
 from app.state import frontend_saved_sessions
-from app.api.database.postgres_client import get_pool
+from app.api.database.postgres_client import get_db_cursor
 from app.services.sync.migrate_user import migrate_user
 from app.services.user_profile_service import (
     get_or_create_user_profile,
@@ -328,24 +328,23 @@ async def client_insertion(request: ClientInsertionRequest, wait: bool = False):
         raise HTTPException(status_code=400, detail="userId must be an integer or integer string")
 
     migration_key = (client_name, user_id_int)
-    conn = None
-    try:
-        conn = get_pool()
-        conn.rollback()
-        cursor = conn.cursor()
 
-        cursor.execute(
-            """
-            SELECT client_name, base_url, user_id, user_name, jwt_token, last_synced_at
-            FROM client_sync_config
-            WHERE client_name = %s
-            AND user_id = %s
-            LIMIT 1
-            """,
-            (client_name, user_id_int),
-        )
-        row = cursor.fetchone()
-        cursor.close()
+    def _lookup_client():
+        with get_db_cursor() as cur:
+            cur.execute(
+                """
+                SELECT client_name, base_url, user_id, user_name, jwt_token, last_synced_at
+                FROM client_sync_config
+                WHERE client_name = %s
+                AND user_id = %s
+                LIMIT 1
+                """,
+                (client_name, user_id_int),
+            )
+            return cur.fetchone()
+
+    try:
+        row = await asyncio.to_thread(_lookup_client)
         logger.info(f"Client sync config lookup result: {'found' if row else 'not found'} | client={client_name} | user_id={user_id_int}")
 
     except Exception as e:
@@ -353,11 +352,6 @@ async def client_insertion(request: ClientInsertionRequest, wait: bool = False):
             f"❌ Failed to check client_sync_config | client_name = {client_name} | error={e}",
             exc_info=True,
         )
-        try:
-            if conn is not None and not getattr(conn, "closed", True):
-                conn.rollback()
-        except Exception:
-            pass
         raise HTTPException(status_code=500, detail="Database error while checking client configuration")
 
     try:
@@ -519,10 +513,8 @@ async def get_migration_status(client_name: str, user_id: int):
             "message": "Initial migration is currently in progress."
         }
 
-    try:
-        conn = get_pool()
-        conn.rollback()
-        with conn.cursor() as cur:
+    def _lookup_last_synced():
+        with get_db_cursor() as cur:
             cur.execute(
                 """
                 SELECT last_synced_at
@@ -533,15 +525,18 @@ async def get_migration_status(client_name: str, user_id: int):
                 """,
                 (client_name, user_id),
             )
-            row = cur.fetchone()
-            if row:
-                return {
-                    "client_name": client_name,
-                    "user_id": user_id,
-                    "is_migrating": False,
-                    "status": "completed",
-                    "last_synced_at": row[0].isoformat() if row[0] else None
-                }
+            return cur.fetchone()
+
+    try:
+        row = await asyncio.to_thread(_lookup_last_synced)
+        if row:
+            return {
+                "client_name": client_name,
+                "user_id": user_id,
+                "is_migrating": False,
+                "status": "completed",
+                "last_synced_at": row[0].isoformat() if row[0] else None
+            }
     except Exception as e:
         logger.error(f"Failed to check migration status: {e}", exc_info=True)
 
@@ -706,13 +701,13 @@ async def update_user_limits_endpoint(
 def api_health():
     return {"status": "ok", "service": "Facility Management AI Assistant"}
 
-@app_endpoints_router.on_event("startup")
-async def startup_event():
-    conn = get_pool()
-    logger.info("🚀 PostgreSQL client initialized during startup")
+async def run_startup_migrations():
+    """Idempotent schema migrations. Called once from main.py's lifespan, after
+    the pool is initialized — NOT a router on_event (those are disabled once
+    the app is given an explicit lifespan)."""
+    logger.info("🚀 Running startup schema migrations")
     try:
-        conn.rollback()
-        with conn.cursor() as cur:
+        with get_db_cursor() as cur:
             # Check if column is_space_booking exists in chat_sessions
             cur.execute("""
                 SELECT column_name 
@@ -725,12 +720,12 @@ async def startup_event():
 
                 try:
                     cur.execute("ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS is_space_booking BOOLEAN DEFAULT FALSE")
-                    conn.commit()
+                    cur.connection.commit()
                 except psycopg2.errors.UndefinedTable:
-                    conn.rollback() # Required to clear the error state in Postgres
+                    cur.connection.rollback() # Required to clear the error state in Postgres
                     print("⚠️ Skipping migration: 'chat_sessions' table does not exist yet.")
                 except Exception as e:
-                    conn.rollback()
+                    cur.connection.rollback()
                     print(f"⚠️ Migration failed: {e}")
                 logger.info("Column 'is_space_booking' added successfully.")
             else:
@@ -742,26 +737,19 @@ async def startup_event():
 
             logger.info("✅ AFTER share_code_expires_at ALTER TABLE")
 
+            cur.connection.commit()
 
-            conn.commit()
-            
             logger.info("✅ AFTER share_code_expires_at COMMIT")
     except Exception as e:
         logger.error(f"Failed to migrate database: {e}", exc_info=True)
-        if conn:
-            conn.rollback()
 
 @app_endpoints_router.get("/bookings/{spot_code}")
 async def get_bookings_for_spot(spot_code: str):
     if not spot_code:
         raise HTTPException(status_code=400, detail="spot_code is required")
 
-    conn = get_pool()
-    if not conn:
-        raise HTTPException(status_code=500, detail="Database connection failed")
-
-    try:
-        with conn.cursor() as cur:
+    def _do():
+        with get_db_cursor() as cur:
             cur.execute(
                 """
                 SELECT start_time, end_time, booking_id
@@ -770,15 +758,19 @@ async def get_bookings_for_spot(spot_code: str):
                 """,
                 (spot_code,)
             )
-            rows = cur.fetchall()
-            bookings = []
-            for row in rows:
-                bookings.append({
-                    "start_time": str(row[0]),
-                    "end_time": str(row[1]),
-                    "booking_id": str(row[2])
-                })
-            return {"status": "ok", "bookings": bookings}
+            return cur.fetchall()
+
+    try:
+        rows = await asyncio.to_thread(_do)
+        bookings = [
+            {
+                "start_time": str(row[0]),
+                "end_time": str(row[1]),
+                "booking_id": str(row[2]),
+            }
+            for row in rows
+        ]
+        return {"status": "ok", "bookings": bookings}
     except Exception as e:
         logger.error(f"Failed to fetch bookings for spot {spot_code}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Database query failed: {e}")

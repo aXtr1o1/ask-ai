@@ -1,15 +1,17 @@
 """
 Facility Management AI Chatbot — Main App
 """
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import logging
 
-from app.api.routes.app_endpoints import app_endpoints_router
+from app.api.routes.app_endpoints import app_endpoints_router, run_startup_migrations
 from app.services.chat_websocket_handler import chat_websocket_router
 from app.voiceAgent_endpoint import voice_agent_router
 from app.api.routes.asset_analytics_endpoint import asset_analytics_router
 from app.api.advance.routes.router import advance_router
+from app.api.database.postgres_client import init_pool, close_pool
 
 logging.basicConfig(
     level   = logging.INFO,
@@ -19,10 +21,22 @@ logging.basicConfig(
 
 logger = logging.getLogger("chatbot_app")
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_pool()
+    logger.info("✅ PostgreSQL pool ready")
+    await run_startup_migrations()
+    yield
+    close_pool()
+    logger.info("✅ PostgreSQL pool closed")
+
+
 chatbot_app = FastAPI(
     title="Facility Management AI Assistant",
     description="AI-powered chatbot for Assets, PPM, and BDM queries",
-    version="3.0.0"
+    version="3.0.0",
+    lifespan=lifespan,
 )
 
 chatbot_app.add_middleware(

@@ -5,9 +5,17 @@ These tests check the normal query path, aggregate path, and DB error handling.
 import pytest
 import json
 from unittest.mock import MagicMock, patch
+from contextlib import contextmanager
 from fastapi import HTTPException
 from app.api.routes.ppm import get_ppm
 from app.api.models.schemas import PPMRequest
+
+
+def _fake_get_db_cursor_for(mock_cursor):
+    @contextmanager
+    def _fake(commit: bool = False):
+        yield mock_cursor
+    return _fake
 
 
 # Test 1: Check get_ppm returns p_list and p_count when DB has records
@@ -20,10 +28,8 @@ def test_get_ppm_normal():
             "p_count": 1
         })
     ]
-    mock_conn = MagicMock()
-    mock_conn.cursor.return_value = mock_cursor
 
-    with patch("app.api.routes.ppm.get_pool", return_value=mock_conn):
+    with patch("app.api.routes.ppm.get_db_cursor", _fake_get_db_cursor_for(mock_cursor)):
         req = PPMRequest(user_name="testuser")
         result = get_ppm(req)
 
@@ -42,10 +48,8 @@ def test_get_ppm_aggregate():
             "p_count": 1
         })
     ]
-    mock_conn = MagicMock()
-    mock_conn.cursor.return_value = mock_cursor
 
-    with patch("app.api.routes.ppm.get_pool", return_value=mock_conn):
+    with patch("app.api.routes.ppm.get_db_cursor", _fake_get_db_cursor_for(mock_cursor)):
         req = PPMRequest(
             user_name="testuser",
             is_aggregate=True,
@@ -62,11 +66,8 @@ def test_get_ppm_aggregate():
 
 # Test 3: Check DB failure raises HTTP 500 with error message
 def test_get_ppm_db_error():
-    # Fake DB raises an exception
-    mock_conn = MagicMock()
-    mock_conn.cursor.side_effect = Exception("DB connection failed")
-
-    with patch("app.api.routes.ppm.get_pool", return_value=mock_conn):
+    # Fake DB raises an exception when a cursor is requested
+    with patch("app.api.routes.ppm.get_db_cursor", side_effect=Exception("DB connection failed")):
         req = PPMRequest(user_name="testuser")
         with pytest.raises(HTTPException) as exc_info:
             get_ppm(req)
@@ -74,4 +75,3 @@ def test_get_ppm_db_error():
     # Should raise HTTP 500
     assert exc_info.value.status_code == 500
     assert "DB connection failed" in exc_info.value.detail
-    

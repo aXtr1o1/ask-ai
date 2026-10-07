@@ -6,7 +6,7 @@ import logging
 import json
 
 from app.api.models.schemas import PPMRequest
-from app.api.database.postgres_client import get_pool
+from app.api.database.postgres_client import get_db_cursor
 from .query_search_fallback import (
     PPM_TEXT_FILTER_FIELDS,
     apply_limit_offset,
@@ -32,37 +32,35 @@ def format_response(data):
 
 
 def _call_sp_ppm_query(req: PPMRequest) -> dict:
-    conn = get_pool()
-    cursor = conn.cursor()
-    cursor.callproc("sp_ppm_query", [
-        req.user_name,
-        req.user_id,
-        req.work_order,
-        req.asset_tag_no,
-        req.equipment_ref_no,
-        req.status,
-        req.stage,
-        req.frequency,
-        req.division,
-        req.discipline,
-        req.locality,
-        req.locality_code,
-        req.building,
-        req.floor,
-        req.spot_name,
-        req.contract,
-        req.tech,
-        req.equipment,
-        req.keyword,
-        req.date_from,
-        req.date_to,
-        req.comp_from,
-        req.comp_to,
-        req.sla_min,
-        req.sla_max,
-    ])
-    row = cursor.fetchone()
-    cursor.close()
+    with get_db_cursor() as cursor:
+        cursor.callproc("sp_ppm_query", [
+            req.user_name,
+            req.user_id,
+            req.work_order,
+            req.asset_tag_no,
+            req.equipment_ref_no,
+            req.status,
+            req.stage,
+            req.frequency,
+            req.division,
+            req.discipline,
+            req.locality,
+            req.locality_code,
+            req.building,
+            req.floor,
+            req.spot_name,
+            req.contract,
+            req.tech,
+            req.equipment,
+            req.keyword,
+            req.date_from,
+            req.date_to,
+            req.comp_from,
+            req.comp_to,
+            req.sla_min,
+            req.sla_max,
+        ])
+        row = cursor.fetchone()
     raw = row[0] if row else {}
     if isinstance(raw, str):
         raw = json.loads(raw)
@@ -84,29 +82,27 @@ def get_ppm(req: PPMRequest):
             raise HTTPException(status_code=400, detail=str(e))
         logger.info("📊 [GET-PPM] AGGREGATE MODE detected → calling sp_ppm_aggregate")
         try:
-            conn = get_pool()
-            cursor = conn.cursor()
             group_by_str = ",".join(req.group_by_columns) if req.group_by_columns else None
             agg_function = req.aggregate_function or "COUNT"
             logger.info("📊 [GET-PPM] group_by=%s | function=%s", group_by_str, agg_function)
-            cursor.callproc("sp_ppm_aggregate", [
-                req.user_name,
-                req.user_id,
-                req.division,
-                req.discipline,
-                req.building,
-                req.floor,
-                req.locality,
-                req.locality_code,
-                req.status,
-                req.frequency,
-                req.date_from,
-                req.date_to,
-                group_by_str,
-                agg_function,
-            ])
-            row = cursor.fetchone()
-            cursor.close()
+            with get_db_cursor() as cursor:
+                cursor.callproc("sp_ppm_aggregate", [
+                    req.user_name,
+                    req.user_id,
+                    req.division,
+                    req.discipline,
+                    req.building,
+                    req.floor,
+                    req.locality,
+                    req.locality_code,
+                    req.status,
+                    req.frequency,
+                    req.date_from,
+                    req.date_to,
+                    group_by_str,
+                    agg_function,
+                ])
+                row = cursor.fetchone()
             raw = row[0] if row else {}
             if isinstance(raw, str):
                 raw = json.loads(raw)

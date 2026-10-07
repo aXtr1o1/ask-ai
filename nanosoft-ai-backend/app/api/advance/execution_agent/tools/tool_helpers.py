@@ -19,6 +19,7 @@ Execution Agent — Internal Helpers
 """
 import math
 import re
+from datetime import datetime
 import pandas as pd
 from typing import Any
 
@@ -168,29 +169,29 @@ def _try_parse_date(value: str):
 # _apply_conditions
 # =============================================================================
 
+_DATE_OPERATORS = frozenset({"gt", "lt", "gte", "lte"})
+
+
 def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
     """
-    Apply a list of {field, value} filter conditions to a DataFrame using AND logic.
+    Apply a list of {field, value, operator} filter conditions to a DataFrame
+    using AND logic.
 
-    Each condition is a dict:
-        {"field": "WoStatus", "value": "Open"}
+    Each condition is a dict: {"field": "WoStatus", "value": "Open"}
 
-    Optionally supports date operators via an "operator" key:
-        {"field": "WoDateTime", "value": "last_6_months", "operator": "last_n_months"}
-        {"field": "WoDateTime", "value": "2025", "operator": "year_eq"}
+    gt/lt/gte/lte compare value as a literal date (the Planner always sources
+    these from the real CURRENT DATE REFERENCE block — see prompts.py). The
+    one exception needing no operator at all: {"field": ..., "value": "current_year"},
+    resolved against the real execution-time clock.
 
-    Also supports special value strings without explicit operator:
-        {"field": "WoDateTime", "value": "current_year"}
-        {"field": "WoDateTime", "value": "last_year"}
-
-    Matching is case-insensitive and normalises internal whitespace (collapses
-    runs of spaces to one), so "Mail  Building" (double space, as DB may store it)
-    matches a filter value of "Mail Building" (single space) — consistent with how
-    the stored procedure's word-boundary regex finds records.
+    Matching is otherwise case-insensitive and normalises internal whitespace
+    (collapses runs of spaces to one), so "Mail  Building" (double space, as
+    DB may store it) matches a filter value of "Mail Building" (single space)
+    — consistent with how the stored procedure's word-boundary regex finds records.
 
     Args:
         df:         DataFrame to filter
-        conditions: list of {"field": str, "value": str} dicts
+        conditions: list of {"field": str, "value": str, "operator": str} dicts
 
     Returns:
         Filtered DataFrame — subset of rows where ALL conditions match.
@@ -207,6 +208,8 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
     if df.empty and len(df.columns) == 0:
         return df
 
+    today = datetime.now().date()
+
     for cond in conditions:
         if not isinstance(cond, dict):
             raise ValueError(
@@ -214,6 +217,7 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
             )
         field = cond.get("field", "")
         value = str(cond.get("value", ""))
+        operator = str(cond.get("operator") or "").strip().lower()
 
         actual = resolve_column(df, field)
         if actual is None:
@@ -228,28 +232,74 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
                 f"Available columns: {sorted(df.columns.tolist())}.{hint}"
             )
 
-        if operator == "in":
-            if not isinstance(raw_value, list):
-                raw_value = [raw_value]
-            col = df[actual].fillna("").astype(str).str.strip().str.replace(r"\s+", " ", regex=True).str.lower()
-            norm_values = [" ".join(str(v).split()).lower() for v in raw_value]
-            df = df[col.isin(norm_values)]
-            continue
-
-        value = str(raw_value)
-        normalized_operator = value.strip().upper()
-
-        if normalized_operator == "IS NOT NULL":
+        normalized_value = value.strip().upper()
+        if normalized_value == "IS NOT NULL" or operator == "is not null":
             df = df[df[actual].notna()]
             continue
-
-        if normalized_operator == "IS NULL":
+        if normalized_value == "IS NULL" or operator == "is null":
             df = df[df[actual].isna()]
             continue
 
-        # Collapse internal whitespace on both sides so "Mail  Building" (DB) matches
-        # a filter value of "Mail Building" — the SP's word-boundary regex is looser
-        # than an exact string match, so the tool filter must not be stricter than it.
+        if value.strip().lower() == "current_year":
+            date_col = pd.to_datetime(df[actual], dayfirst=True, errors="coerce")
+            df = df[date_col.dt.year == today.year]
+            continue
+
+        # Single-day equality ("eq", or no operator at all) against a value
+        # that parses as a real date: compare by calendar date, not raw string
+        # — the column's own stored format (DD-MM-YYYY, with/without a time
+        # component, ...) will otherwise never literal-match a YYYY-MM-DD value.
+        if operator in ("eq", ""):
+            target = _try_parse_date(value)
+            if target is not None:
+                date_col = pd.to_datetime(df[actual], dayfirst=True, errors="coerce")
+                if date_col.notna().any():
+                    df = df[date_col.dt.date == target]
+                    continue
+
+        if operator in _DATE_OPERATORS:
+            # gt/lt/gte/lte are used for both date comparisons (per DATE & YEAR
+            # FILTERING) and plain numeric thresholds (e.g. a computed group
+            # "value" >= 5) — the value itself decides which. A real date
+            # string never parses as a float, so trying numeric first never
+            # misreads one; a plain number is never mistaken for a date either.
+            try:
+                numeric_target = float(value)
+            except (TypeError, ValueError):
+                numeric_target = None
+
+            if numeric_target is not None:
+                numeric_col = pd.to_numeric(df[actual], errors="coerce")
+                if operator == "gt":
+                    df = df[numeric_col > numeric_target]
+                elif operator == "lt":
+                    df = df[numeric_col < numeric_target]
+                elif operator == "gte":
+                    df = df[numeric_col >= numeric_target]
+                else:
+                    df = df[numeric_col <= numeric_target]
+                continue
+
+            date_col = pd.to_datetime(df[actual], dayfirst=True, errors="coerce").dt.date
+            target = _try_parse_date(value)
+            if target is None:
+                raise ValueError(
+                    f"Filter field '{field}': operator '{operator}' requires a parseable date or number, got {value!r}."
+                )
+            # Whole-day comparison (not full datetime) — a date value carries
+            # no time component, so "lte 06-10-2026" must mean "on or before
+            # that whole day", not "on or before midnight that day" (which
+            # would exclude every record with any later time-of-day).
+            if operator == "gt":
+                df = df[date_col > target]
+            elif operator == "lt":
+                df = df[date_col < target]
+            elif operator == "gte":
+                df = df[date_col >= target]
+            else:
+                df = df[date_col <= target]
+            continue
+
         col = df[actual].fillna("").astype(str).str.strip().str.replace(r"\s+", " ", regex=True)
         norm_value = " ".join(value.split())
         if norm_value == "":

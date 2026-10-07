@@ -9,7 +9,7 @@ UPDATE-only behavior:
 import logging
 from decimal import Decimal, ROUND_HALF_UP
 
-from app.api.database.postgres_client import get_pool
+from app.api.database.postgres_client import get_db_cursor
 
 
 logger = logging.getLogger("user_profile_service")
@@ -59,35 +59,25 @@ def calculate_credits(total_tokens: int) -> Decimal:
 # =============================================================================
 
 def get_credits_remaining(
+    external_user_id: str,
     name: str,
     user_id: int,
 ) -> Decimal | None:
     """
     Return credits_remaining for an existing user, else None.
-
-    Args:
-        name:             user_profile.name (required — the profile key used by
-                          billing/quota logic throughout the advance pipeline).
-        external_user_id: When supplied the query is additionally filtered by
-                          external_user_id for a tighter match.  Optional so
-                          callers that only have the resolved profile name
-                          (e.g. the advance audio route) do not need to pass it.
     """
     if not name:
         raise ValueError("name is required")
 
-    conn = get_pool()
-    conn.rollback()
-
-    with conn.cursor() as cur:
+    with get_db_cursor() as cur:
         cur.execute(
             """
             SELECT credits_remaining
             FROM public.user_profile
-                        WHERE external_user_id = %s AND user_id = %s
+            WHERE external_user_id = %s AND user_id = %s
             LIMIT 1
             """,
-                        (external_user_id, user_id),
+            (external_user_id, user_id),
         )
 
         row = cur.fetchone()
@@ -129,10 +119,7 @@ def get_profile_name_by_external_user_id(
     if not external_user_id:
         return None
 
-    conn = get_pool()
-    conn.rollback()
-
-    with conn.cursor() as cur:
+    with get_db_cursor() as cur:
         if user_id is not None:
             cur.execute(
                 """
@@ -191,10 +178,8 @@ def get_or_create_user_profile(
         raise ValueError("external_user_id, name and user id are required")
 
     credits_limit = Decimal(str(credits_limit or 0))
-    conn = get_pool()
-    conn.rollback()
 
-    with conn.cursor() as cur:
+    with get_db_cursor() as cur:
         cur.execute(
             """
             SELECT id, name, email, plan_name, plan_status,
@@ -266,12 +251,12 @@ def get_or_create_user_profile(
         row = cur.fetchone()
 
         if row is None:
-            conn.rollback()
+            cur.connection.rollback()
             raise RuntimeError(
                 f"user_profile could not be created for external_user_id={external_user_id}"
             )
 
-    conn.commit()
+        cur.connection.commit()
 
     (
         profile_id,
@@ -331,10 +316,7 @@ def get_graph_count_and_limit(
     if not external_user_id or not name:
         raise ValueError("external_user_id and name are required")
 
-    conn = get_pool()
-    conn.rollback()
-
-    with conn.cursor() as cur:
+    with get_db_cursor() as cur:
         cur.execute(
             """
             SELECT graph_count, graph_limit
@@ -397,10 +379,7 @@ def update_usage_if_exists(
     credits_delta = Decimal(str(credits_delta or 0))
     audio_seconds_delta = int(audio_seconds_delta or 0)
 
-    conn = get_pool()
-    conn.rollback()
-
-    with conn.cursor() as cur:
+    with get_db_cursor() as cur:
         cur.execute(
             """
             UPDATE public.user_profile
@@ -440,10 +419,10 @@ def update_usage_if_exists(
                 external_user_id,
                 name,
             )
-            conn.rollback()
+            cur.connection.rollback()
             return
 
-    conn.commit()
+        cur.connection.commit()
 
     logger.info(
         "✅ update_usage_if_exists | "
@@ -492,10 +471,7 @@ def consume_audio_seconds_if_available(
         )
         return None
 
-    conn = get_pool()
-    conn.rollback()
-
-    with conn.cursor() as cur:
+    with get_db_cursor() as cur:
         try:
             cur.execute(
                 """
@@ -522,11 +498,11 @@ def consume_audio_seconds_if_available(
                 name,
                 str(e)[:200],
             )
-            conn.rollback()
+            cur.connection.rollback()
             return None
 
         if cur.rowcount and cur.rowcount > 0:
-            conn.commit()
+            cur.connection.commit()
             return True
 
         # rowcount == 0 could be:
@@ -552,7 +528,7 @@ def consume_audio_seconds_if_available(
                 external_user_id,
                 name,
             )
-            conn.rollback()
+            cur.connection.rollback()
             return None
 
         audio_limit, audio_seconds_used = row
@@ -568,7 +544,7 @@ def consume_audio_seconds_if_available(
                 external_user_id,
                 name,
             )
-            conn.rollback()
+            cur.connection.rollback()
             return None
 
         if audio_seconds_used + audio_seconds_delta > audio_limit:
@@ -581,7 +557,7 @@ def consume_audio_seconds_if_available(
                 audio_seconds_delta,
                 audio_limit,
             )
-            conn.rollback()
+            cur.connection.rollback()
             return False
 
         # Fallback: something else prevented update; allow.
@@ -592,7 +568,7 @@ def consume_audio_seconds_if_available(
             name,
         )
 
-        conn.rollback()
+        cur.connection.rollback()
         return None
 
 
@@ -617,10 +593,7 @@ def get_user_usage_stats(
             "external_user_id is required"
         )
 
-    conn = get_pool()
-    conn.rollback()
-
-    with conn.cursor() as cur:
+    with get_db_cursor() as cur:
 
         # ── Query 1: user_profile ──────────────────────────────
 
@@ -780,10 +753,7 @@ def update_daily_history(
     request_delta = int(request_delta or 0)
     tokens_delta = int(tokens_delta or 0)
 
-    conn = get_pool()
-    conn.rollback()
-
-    with conn.cursor() as cur:
+    with get_db_cursor() as cur:
 
         # ── Guard: user_profile must exist ────────────────
 
@@ -804,7 +774,7 @@ def update_daily_history(
                 external_user_id,
                 name,
             )
-            conn.rollback()
+            cur.connection.rollback()
             return
 
         # ── Insert / accumulate today's usage ─────────────
@@ -896,10 +866,10 @@ def update_daily_history(
                 external_user_id,
                 name,
             )
-            conn.rollback()
+            cur.connection.rollback()
             return
 
-    conn.commit()
+        cur.connection.commit()
 
     logger.info(
         "✅ update_daily_history | "
@@ -930,10 +900,7 @@ def get_user_profile(external_user_id: str) -> list[dict]:
     if not external_user_id:
         raise ValueError("external_user_id is required")
 
-    conn = get_pool()
-    conn.rollback()
-
-    with conn.cursor() as cur:
+    with get_db_cursor() as cur:
         cur.execute(
             """
             SELECT
@@ -1046,10 +1013,7 @@ def update_user_limits(
 
     updates.append("updated_at = NOW()")
 
-    conn = get_pool()
-    conn.rollback()
-
-    with conn.cursor() as cur:
+    with get_db_cursor() as cur:
         cur.execute(
             f"""
             UPDATE public.user_profile
@@ -1073,7 +1037,7 @@ def update_user_limits(
         row = cur.fetchone()
 
         if not row:
-            conn.rollback()
+            cur.connection.rollback()
             logger.warning(
                 "⚠️ user_profile missing for organization=%s, user_name=%s",
                 organization,
@@ -1081,7 +1045,7 @@ def update_user_limits(
             )
             return None
 
-    conn.commit()
+        cur.connection.commit()
 
     return {
         "organization": row[0],

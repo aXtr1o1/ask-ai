@@ -5,9 +5,17 @@ These tests check the normal query path, aggregate path, and DB error handling.
 import pytest
 import json
 from unittest.mock import MagicMock, patch
+from contextlib import contextmanager
 from fastapi import HTTPException
 from app.api.routes.assets import get_assets, format_response
 from app.api.models.schemas import AssetRequest
+
+
+def _fake_get_db_cursor_for(mock_cursor):
+    @contextmanager
+    def _fake(commit: bool = False):
+        yield mock_cursor
+    return _fake
 
 
 # Test 1: Check get_assets returns p_list and p_count when DB has records
@@ -20,10 +28,8 @@ def test_get_assets_normal():
             "p_count": 1
         })
     ]
-    mock_conn = MagicMock()
-    mock_conn.cursor.return_value = mock_cursor
 
-    with patch("app.api.routes.assets.get_pool", return_value=mock_conn):
+    with patch("app.api.routes.assets.get_db_cursor", _fake_get_db_cursor_for(mock_cursor)):
         req = AssetRequest(user_name="testuser")
         result = get_assets(req)
 
@@ -42,10 +48,8 @@ def test_get_assets_aggregate():
             "p_count": 1
         })
     ]
-    mock_conn = MagicMock()
-    mock_conn.cursor.return_value = mock_cursor
 
-    with patch("app.api.routes.assets.get_pool", return_value=mock_conn):
+    with patch("app.api.routes.assets.get_db_cursor", _fake_get_db_cursor_for(mock_cursor)):
         req = AssetRequest(
             user_name="testuser",
             is_aggregate=True,
@@ -62,11 +66,8 @@ def test_get_assets_aggregate():
 
 # Test 3: Check DB failure raises HTTP 500 with error message
 def test_get_assets_db_error():
-    # Fake DB raises an exception
-    mock_conn = MagicMock()
-    mock_conn.cursor.side_effect = Exception("DB connection failed")
-
-    with patch("app.api.routes.assets.get_pool", return_value=mock_conn):
+    # Fake DB raises an exception when a cursor is requested
+    with patch("app.api.routes.assets.get_db_cursor", side_effect=Exception("DB connection failed")):
         req = AssetRequest(user_name="testuser")
         with pytest.raises(HTTPException) as exc_info:
             get_assets(req)
@@ -95,10 +96,8 @@ def test_get_assets_keyword_fallback_after_empty_field_match():
         [empty_payload],
         [hit_payload],
     ]
-    mock_conn = MagicMock()
-    mock_conn.cursor.return_value = mock_cursor
 
-    with patch("app.api.routes.assets.get_pool", return_value=mock_conn):
+    with patch("app.api.routes.assets.get_db_cursor", _fake_get_db_cursor_for(mock_cursor)):
         req = AssetRequest(user_name="testuser", asset_type="Forklift")
         result = get_assets(req)
 
