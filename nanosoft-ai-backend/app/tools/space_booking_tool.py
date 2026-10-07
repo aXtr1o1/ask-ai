@@ -7,7 +7,7 @@ from typing import Optional
 from langchain_core.tools import tool
 
 from app.config import settings
-from app.api.database.postgres_client import get_pool
+from app.api.database.postgres_client import get_db_cursor, get_dedicated_connection, release_connection
 from app.models.schemas import BookSpotInput, GetSpotsInput, GetBookingStatusInput
 
 logger = logging.getLogger("space_booking_tool")
@@ -90,10 +90,7 @@ _ROOF_SET: frozenset = frozenset({"r", "rf", "roof", "rooftop", "rooflevel"})
 _ORD_SUFFIX_RE = re.compile(r'^(\d+)(?:st|nd|rd|th)$')
 
 def _get_client_config_sync(user_name: str):
-    conn = get_pool()
-    if not conn:
-        return None
-    with conn.cursor() as cur:
+    with get_db_cursor() as cur:
         cur.execute("SELECT base_url, jwt_token, user_id FROM client_sync_config WHERE client_name = %s", (user_name,))
         row = cur.fetchone()
         if row:
@@ -426,10 +423,7 @@ async def GET_SPOTS(user_name: str, search_term: Optional[str] = None, list_buil
 def _fetch_booking_sync(booking_id: str, user_name: str) -> str:
     """Query space_bookings table for a given booking_id, or all bookings if ID is empty."""
     try:
-        conn = get_pool()
-        if not conn:
-            return json.dumps({"error": "Database connection failed."})
-        with conn.cursor() as cur:
+        with get_db_cursor() as cur:
             if booking_id:
                 cur.execute(
                     """
@@ -504,15 +498,25 @@ def _insert_booking(booking_data: dict) -> str:
     - Bug 1 fix: retry loop to avoid duplicate booking_id collision
     - Bug 3 fix: overlap check — prevent double-booking the same spot at same time
     """
-    import random
     try:
         import psycopg2.errors as _pg_errors
     except ImportError:
         _pg_errors = None
 
-    conn = get_pool()
-    if not conn:
+    try:
+        conn = get_dedicated_connection()
+    except Exception as e:
+        logger.error(f"❌ Database connection failed: {e}", exc_info=True)
         return json.dumps({"error": "Database connection failed."})
+
+    try:
+        return _insert_booking_body(conn, booking_data, _pg_errors)
+    finally:
+        release_connection(conn)
+
+
+def _insert_booking_body(conn, booking_data: dict, _pg_errors) -> str:
+    import random
 
     spot_code  = booking_data.get("spot_code")
     start_time = booking_data.get("start_time")

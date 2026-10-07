@@ -1,6 +1,6 @@
 from datetime import datetime, timezone, timedelta
 
-from app.api.database.postgres_client import get_pool
+from app.api.database.postgres_client import get_dedicated_connection, release_connection
 from app.config import settings
 
 from .config import log, ENDPOINTS
@@ -46,12 +46,20 @@ def run_sync() -> dict:
     summary = {"started_at": sync_start.isoformat(), "clients": []}
 
     try:
-        conn   = get_pool()
+        conn   = get_dedicated_connection()
         cursor = conn.cursor()
     except Exception as e:
         log.critical(f"❌ DB connection failed: {e}")
         return {"error": str(e)}
 
+    try:
+        return _run_sync_body(conn, cursor, summary, sync_start)
+    finally:
+        cursor.close()
+        release_connection(conn)
+
+
+def _run_sync_body(conn, cursor, summary: dict, sync_start: datetime) -> dict:
     clients = get_clients(cursor)
     log.info(f"📋 Found {len(clients)} client(s) in client_sync_config")
 
@@ -221,9 +229,6 @@ def run_sync() -> dict:
             client_summary["status"] = "no_new_data"
 
         summary["clients"].append(client_summary)
-
-    cursor.close()
-    conn.close()
 
     elapsed        = (datetime.now(timezone.utc) - sync_start).total_seconds()
     next_sync_time = (datetime.now(timezone.utc) + timedelta(minutes=settings.SYNC_INTERVAL_MINUTES)).strftime("%Y-%m-%d %H:%M:%S UTC")

@@ -6,7 +6,7 @@ import logging
 import json
 
 from app.api.models.schemas import SpotRequest
-from app.api.database.postgres_client import get_pool
+from app.api.database.postgres_client import get_db_cursor
 from .query_search_fallback import (
     SPOT_TEXT_FILTER_FIELDS,
     apply_limit_offset,
@@ -31,60 +31,58 @@ def format_response(data):
 
 
 def _call_sp_spot_query(req: SpotRequest) -> dict:
-    conn = get_pool()
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        SELECT sp_spot_query(
-            p_user_name       => %(user_name)s,
-            p_user_id         => %(user_id)s,
-            p_spot_id_pk      => %(spot_id_pk)s,
-            p_spot_code       => %(spot_code)s,
-            p_spot_name       => %(spot_name)s,
-            p_spot_no         => %(spot_no)s,
-            p_spot_latitude   => %(spot_latitude)s,
-            p_spot_longitude  => %(spot_longitude)s,
-            p_spot_area       => %(spot_area)s,
-            p_spot_radius     => %(spot_radius)s,
-            p_spot_ref_no     => %(spot_ref_no)s,
-            p_spot_type_id    => %(spot_type_id)s,
-            p_spot_type_code  => %(spot_type_code)s,
-            p_spot_type_name  => %(spot_type_name)s,
-            p_locality_id     => %(locality_id)s,
-            p_locality_code   => %(locality_code)s,
-            p_locality_name   => %(locality_name)s,
-            p_building_id     => %(building_id)s,
-            p_building_code   => %(building_code)s,
-            p_building_name   => %(building_name)s,
-            p_floor_id        => %(floor_id)s,
-            p_floor_code      => %(floor_code)s,
-            p_floor_name      => %(floor_name)s,
-            p_ass_wing_id     => %(ass_wing_id)s,
-            p_ass_wing_code   => %(ass_wing_code)s,
-            p_ass_wing_name   => %(ass_wing_name)s,
-            p_emp_grade_id    => %(emp_grade_id)s,
-            p_created_user_id => %(created_user_id)s,
-            p_created_ttm     => %(created_ttm)s,
-            p_updated_ttm     => %(updated_ttm)s,
-            p_is_occupany     => %(is_occupied)s,
-            p_is_non_contract => %(is_non_contract)s,
-            p_is_parking      => %(is_parking)s,
-            p_is_allocated    => %(is_allocated)s,
-            p_is_default      => %(is_default)s,
-            p_is_draft        => %(is_draft)s,
-            p_is_active       => %(is_active)s,
-            p_dele_stat       => %(dele_stat)s,
-            p_keyword         => %(keyword)s,
-            p_date_from       => %(date_from)s,
-            p_date_to         => %(date_to)s,
-            p_limit           => %(limit)s,
-            p_offset          => %(offset)s
+    with get_db_cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT sp_spot_query(
+                p_user_name       => %(user_name)s,
+                p_user_id         => %(user_id)s,
+                p_spot_id_pk      => %(spot_id_pk)s,
+                p_spot_code       => %(spot_code)s,
+                p_spot_name       => %(spot_name)s,
+                p_spot_no         => %(spot_no)s,
+                p_spot_latitude   => %(spot_latitude)s,
+                p_spot_longitude  => %(spot_longitude)s,
+                p_spot_area       => %(spot_area)s,
+                p_spot_radius     => %(spot_radius)s,
+                p_spot_ref_no     => %(spot_ref_no)s,
+                p_spot_type_id    => %(spot_type_id)s,
+                p_spot_type_code  => %(spot_type_code)s,
+                p_spot_type_name  => %(spot_type_name)s,
+                p_locality_id     => %(locality_id)s,
+                p_locality_code   => %(locality_code)s,
+                p_locality_name   => %(locality_name)s,
+                p_building_id     => %(building_id)s,
+                p_building_code   => %(building_code)s,
+                p_building_name   => %(building_name)s,
+                p_floor_id        => %(floor_id)s,
+                p_floor_code      => %(floor_code)s,
+                p_floor_name      => %(floor_name)s,
+                p_ass_wing_id     => %(ass_wing_id)s,
+                p_ass_wing_code   => %(ass_wing_code)s,
+                p_ass_wing_name   => %(ass_wing_name)s,
+                p_emp_grade_id    => %(emp_grade_id)s,
+                p_created_user_id => %(created_user_id)s,
+                p_created_ttm     => %(created_ttm)s,
+                p_updated_ttm     => %(updated_ttm)s,
+                p_is_occupany     => %(is_occupied)s,
+                p_is_non_contract => %(is_non_contract)s,
+                p_is_parking      => %(is_parking)s,
+                p_is_allocated    => %(is_allocated)s,
+                p_is_default      => %(is_default)s,
+                p_is_draft        => %(is_draft)s,
+                p_is_active       => %(is_active)s,
+                p_dele_stat       => %(dele_stat)s,
+                p_keyword         => %(keyword)s,
+                p_date_from       => %(date_from)s,
+                p_date_to         => %(date_to)s,
+                p_limit           => %(limit)s,
+                p_offset          => %(offset)s
+            )
+            """,
+            req.model_dump(),
         )
-        """,
-        req.model_dump(),
-    )
-    row = cursor.fetchone()
-    cursor.close()
+        row = cursor.fetchone()
     raw = row[0] if row else {}
     if isinstance(raw, str):
         raw = json.loads(raw)
@@ -92,46 +90,44 @@ def _call_sp_spot_query(req: SpotRequest) -> dict:
 
 
 def _call_sp_spot_aggregate(req: SpotRequest) -> dict:
-    conn = get_pool()
-    cursor = conn.cursor()
-    group_by_str = ",".join(req.group_by_columns) if req.group_by_columns else None
-    agg_function = req.aggregate_function or "COUNT"
-    logger.info(
-        "📊 [GET-SPOT] Aggregate | user_name=%s | group_by=%s | function=%s",
-        req.user_name, group_by_str, agg_function,
-    )
-    cursor.execute(
-        """
-        SELECT sp_spot_aggregate(
-            p_user_name          => %(user_name)s,
-            p_user_id            => %(user_id)s,
-            p_is_active          => %(is_active)s,
-            p_is_occupany        => %(is_occupied)s,
-            p_is_parking         => %(is_parking)s,
-            p_is_allocated       => %(is_allocated)s,
-            p_is_non_contract    => %(is_non_contract)s,
-            p_date_from          => %(date_from)s,
-            p_date_to            => %(date_to)s,
-            p_group_by_columns   => %(group_by_columns)s,
-            p_aggregate_function => %(aggregate_function)s
+    with get_db_cursor() as cursor:
+        group_by_str = ",".join(req.group_by_columns) if req.group_by_columns else None
+        agg_function = req.aggregate_function or "COUNT"
+        logger.info(
+            "📊 [GET-SPOT] Aggregate | user_name=%s | group_by=%s | function=%s",
+            req.user_name, group_by_str, agg_function,
         )
-        """,
-        {
-            "user_name":          req.user_name,
-            "user_id":            req.user_id,
-            "is_active":          req.is_active,
-            "is_occupied":        req.is_occupied,
-            "is_parking":         req.is_parking,
-            "is_allocated":       req.is_allocated,
-            "is_non_contract":    req.is_non_contract,
-            "date_from":          req.date_from,
-            "date_to":            req.date_to,
-            "group_by_columns":   group_by_str,
-            "aggregate_function": agg_function,
-        },
-    )
-    row = cursor.fetchone()
-    cursor.close()
+        cursor.execute(
+            """
+            SELECT sp_spot_aggregate(
+                p_user_name          => %(user_name)s,
+                p_user_id            => %(user_id)s,
+                p_is_active          => %(is_active)s,
+                p_is_occupany        => %(is_occupied)s,
+                p_is_parking         => %(is_parking)s,
+                p_is_allocated       => %(is_allocated)s,
+                p_is_non_contract    => %(is_non_contract)s,
+                p_date_from          => %(date_from)s,
+                p_date_to            => %(date_to)s,
+                p_group_by_columns   => %(group_by_columns)s,
+                p_aggregate_function => %(aggregate_function)s
+            )
+            """,
+            {
+                "user_name":          req.user_name,
+                "user_id":            req.user_id,
+                "is_active":          req.is_active,
+                "is_occupied":        req.is_occupied,
+                "is_parking":         req.is_parking,
+                "is_allocated":       req.is_allocated,
+                "is_non_contract":    req.is_non_contract,
+                "date_from":          req.date_from,
+                "date_to":            req.date_to,
+                "group_by_columns":   group_by_str,
+                "aggregate_function": agg_function,
+            },
+        )
+        row = cursor.fetchone()
     raw = row[0] if row else {}
     if isinstance(raw, str):
         raw = json.loads(raw)

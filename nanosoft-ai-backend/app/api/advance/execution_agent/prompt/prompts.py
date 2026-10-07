@@ -11,7 +11,9 @@ Dynamic, de-duplicated prompt construction:
 
 from __future__ import annotations
 
+import calendar
 import logging
+from datetime import datetime, timedelta
 
 from app.api.advance.execution_agent.prompt.context import (
     MODULE_RELATIONSHIP_CONTEXT,
@@ -28,6 +30,48 @@ from app.api.advance.execution_agent.prompt.tool_meta import (
 )
 
 logger = logging.getLogger("advance.execution.prompt")
+
+
+def build_date_context() -> str:
+    """Today's real calendar dates, for the Planner's situational awareness — the
+    backend still resolves symbolic operators (current_year, month_eq, ...) itself,
+    this is just grounding, not a requirement to pass literal dates."""
+    today = datetime.now().date()
+    fmt = lambda d: d.strftime("%d-%m-%Y")  # noqa: E731
+
+    month_end = today.replace(day=calendar.monthrange(today.year, today.month)[1])
+    month_start = today.replace(day=1)
+    lm_end = month_start - timedelta(days=1)
+    lm_start = lm_end.replace(day=1)
+
+    q = (today.month - 1) // 3
+    q_start = today.replace(month=q * 3 + 1, day=1)
+    q_end = today.replace(month=q * 3 + 3, day=calendar.monthrange(today.year, q * 3 + 3)[1])
+    lq_end = q_start - timedelta(days=1)
+    lq_start = lq_end.replace(month=(lq_end.month - 1) // 3 * 3 + 1, day=1)
+
+    year_start, year_end = today.replace(month=1, day=1), today.replace(month=12, day=31)
+    ly_start, ly_end = year_start.replace(year=today.year - 1), year_end.replace(year=today.year - 1)
+
+    named_months = [
+        f"  {today.replace(month=m, day=1).strftime('%B'):<12} = "
+        f"{fmt(today.replace(month=m, day=1))} to {fmt(today.replace(month=m, day=calendar.monthrange(today.year, m)[1]))}"
+        for m in range(1, 13)
+    ]
+
+    return "\n".join([
+        "━━━━ CURRENT DATE REFERENCE ━━━━",
+        f"  Today        = {fmt(today)}",
+        f"  This Month   = {fmt(month_start)} to {fmt(month_end)}",
+        f"  Last Month   = {fmt(lm_start)} to {fmt(lm_end)}",
+        f"  This Quarter = {fmt(q_start)} to {fmt(q_end)}",
+        f"  Last Quarter = {fmt(lq_start)} to {fmt(lq_end)}",
+        f"  This Year    = {fmt(year_start)} to {fmt(year_end)}",
+        f"  Last Year    = {fmt(ly_start)} to {fmt(ly_end)}",
+        "  Named months (current year):",
+        *named_months,
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+    ])
 
 _ROLE_HEADER = """You are a Planner Agent. Your job: read a question and produce a JSON execution queue —
 an ordered list of tool calls that compute the answer from the available data.
@@ -71,27 +115,29 @@ FORBIDDEN REFERENCE PATTERNS:
   The [*] glob syntax is ONLY valid as a direct argument value, never inside a filter object.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-DATE & TIME FILTERING (CRITICAL)
+DATE & YEAR FILTERING
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-When the user asks for a date range or specific time period (e.g., "from jan to june this year", "last 3 months", "2025", "since yesterday"), you MUST translate this into formal operators. NEVER pass natural language like "Jan to June" or "this year" directly as a plain value without the appropriate operator! Assume the current year is current_year.
+The user message contains a CURRENT DATE REFERENCE block with the exact
+calendar dates for today, this month, last month, this quarter, last quarter,
+this year, last year, and every named month in the current year.
 
-Available Date Operators:
-1. `date_between`: For explicit ranges. Value MUST be formatted as `YYYY-MM-DD|YYYY-MM-DD`.
-   - Example: "Jan to June this year" -> `[{"field": "<date_column>", "operator": "date_between", "value": "2026-01-01|2026-06-30"}]`
-2. `month_eq`: For a specific month in any year. Value can be month name or number.
-   - Example: "January" -> `[{"field": "<date_column>", "operator": "month_eq", "value": "January"}]`
-3. `year_eq`: For a specific year. Value MUST be a 4-digit year.
-   - Example: "2025" -> `[{"field": "<date_column>", "operator": "year_eq", "value": "2025"}]`
-4. `last_n_months`: For relative lookbacks.
-   - Example: "last 6 months" -> `[{"field": "<date_column>", "operator": "last_n_months", "value": "6"}]`
-5. Standard Inequality Operators: `gt`, `lt`, `gte`, `lte`. Value MUST be `YYYY-MM-DD`.
-   - Example: "after Jan 15" -> `[{"field": "<date_column>", "operator": "gt", "value": "2026-01-15"}]`
-6. Special values (Passed as value directly, WITHOUT an operator):
-   - "this year" / "current year" -> `[{"field": "<date_column>", "value": "current_year"}]`
-   - "last year" -> `[{"field": "<date_column>", "value": "last_year"}]`
+RULE — For ANY date analysis, pass the actual date (YYYY-MM-DD) sourced from
+that block. You are always given the exact dates — use them. Never pass a
+word, phrase, or label as a date value.
+  - Single day   -> the exact date string: {"field": "<date_col>", "operator": "eq", "value": "YYYY-MM-DD"}
+  - Date range   -> a gte/lte pair:
+      {"field": "<date_col>", "operator": "gte", "value": "<range_start>"}
+      {"field": "<date_col>", "operator": "lte", "value": "<range_end>"}
+  - Exactly one exception: "this year" / "current year" may be passed as
+      {"field": "<date_col>", "value": "current_year"}
+    (no operator) — resolved natively by the backend. Every other relative
+    phrase ("last year", "last 6 months", "January", "2025") must be
+    translated into a literal date or date range computed from the
+    CURRENT DATE REFERENCE block, using gte/lte as above.
 
-Do NOT reference $step_N.periods[0].period_label from group_by_time_period for year filtering, because index [0] refers to the oldest historical year, not the desired year.
+Do NOT reference $step_N.periods[0].period_label from group_by_time_period for
+year filtering — index [0] is the oldest historical period, not the one asked for.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 FILTERING RULES & ENTITY SCOPE
@@ -111,9 +157,12 @@ FILTER OPERATOR RULES (CRITICAL)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 Every filter object's "operator" field must be one of:
-  gte, lte, gt, lt, eq, IS NOT NULL, IS NULL,
-  date_between, month_eq, year_eq, last_n_months,
-  current_year, last_year
+  gte, lte, gt, lt, eq, IS NOT NULL, IS NULL
+
+"current_year" is the one value passed WITHOUT an operator at all (see DATE &
+YEAR FILTERING above). Every other relative date phrase must become a literal
+date via gte/lte — never a symbolic word like "last_year", "year_eq", or
+"month_eq"; those are not supported.
 
 Operators like "in", "not_in", "between", "contains", "like", "regex", "any"
 are SQL constructs — they are not part of the filter data layer and will
