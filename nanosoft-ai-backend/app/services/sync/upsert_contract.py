@@ -1,35 +1,11 @@
 import psycopg2.extras
-from datetime import datetime
 from .config import log
+from .date_utils import normalize_date
 
-
-# ─────────────────────────────────────────────────────────────
-# DATE PARSER — handles DD-MM-YYYY, YYYY-MM-DD, DD/MM/YYYY, etc.
-# Returns a Python date object or None if unparseable
-# ─────────────────────────────────────────────────────────────
-_DATE_FORMATS = [
-    "%d-%m-%Y",
-    "%Y-%m-%d",
-    "%d/%m/%Y",
-    "%Y/%m/%d",
-    "%m-%d-%Y",
-    "%m/%d/%Y",
-    "%d-%m-%Y %H:%M:%S",
-    "%Y-%m-%d %H:%M:%S",
-    "%d/%m/%Y %H:%M:%S",
-]
 
 def _parse_date(value):
-    """Parse a date string from the API. Returns a date object or None."""
-    if not value or not isinstance(value, str):
-        return None
-    value = value.strip()
-    for fmt in _DATE_FORMATS:
-        try:
-            return datetime.strptime(value, fmt).date()
-        except ValueError:
-            continue
-    return None  # unparseable — store NULL instead of crashing
+    """Normalize API dates to sortable YYYY-MM-DD text."""
+    return normalize_date(value)
 
 
 # ─────────────────────────────────────────────────────────────

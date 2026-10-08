@@ -1,5 +1,6 @@
 import psycopg2.extras
 from .config import log
+from .date_utils import normalize_date
 
 
 # ─────────────────────────────────────────────────────────────
@@ -41,9 +42,9 @@ def upsert_assets(cursor, records: list, user_id: int, user_name: str):
                 r.get("IsEnableBDM") or False,    r.get("IsEnableBMS") or False,
                 r.get("IsEnableDSM") or False,    r.get("MakeName"),
                 r.get("ModelName"),               r.get("YearOfManuf") or 0,
-                r.get("LifeInYear"),              r.get("PurDate"),
-                r.get("PurValue"),                r.get("InstalledDate"),
-                r.get("ScrapDate"),               r.get("ScrapValue"),
+                r.get("LifeInYear"),              normalize_date(r.get("PurDate")),
+                r.get("PurValue"),                normalize_date(r.get("InstalledDate")),
+                normalize_date(r.get("ScrapDate")), r.get("ScrapValue"),
                 r.get("ServiceAreaName"),         r.get("TradeGroupName"),
                 r.get("DrawingNo"),               r.get("Remarks"),
             )

@@ -1,5 +1,6 @@
 import psycopg2.extras
 from .config import log
+from .date_utils import normalize_date
 
 
 # ─────────────────────────────────────────────────────────────
@@ -33,10 +34,10 @@ def upsert_fa(cursor, records: list, user_id: int, user_name: str):
                 r.get("RMCCMComplaintIDPK"),
                 r.get("RMCCMComplaintCode"),
                 r.get("RMComplaintNo") or "",
-                r.get("RMComplainedDateTime"),
-                r.get("RMBDMWOCompletedDate"),
+                normalize_date(r.get("RMComplainedDateTime")),
+                normalize_date(r.get("RMBDMWOCompletedDate")),
                 r.get("RMOverDueTime"),
-                r.get("RMETADate"),
+                normalize_date(r.get("RMETADate")),
                 r.get("RMRequestDetailsDesc"),
                 r.get("RMTechnicalFindings"),
                 r.get("RMMaintenanceRemarks"),
@@ -48,7 +49,7 @@ def upsert_fa(cursor, records: list, user_id: int, user_name: str):
                 r.get("RMFlowSeqNo"),
                 r.get("RMBDMStageDesc"),
                 r.get("RMXComplaintNo"),
-                r.get("RMXComplaintDate"),
+                normalize_date(r.get("RMXComplaintDate")),
                 r.get("RMResponseTime"),
                 r.get("RMResolutionTime"),
 
@@ -69,8 +70,8 @@ def upsert_fa(cursor, records: list, user_id: int, user_name: str):
                 # Technician
                 r.get("RMTechName"),
                 r.get("RMTechRemarks"),
-                r.get("RMTeStartDateTime"),
-                r.get("RMTeEndDateTime"),
+                normalize_date(r.get("RMTeStartDateTime")),
+                normalize_date(r.get("RMTeEndDateTime")),
 
                 # Location
                 r.get("BDMLongitude"),

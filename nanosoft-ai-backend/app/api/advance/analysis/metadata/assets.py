@@ -131,8 +131,8 @@ ASSETS_SCHEMA: dict[str, str] = {
 
     # --- Purchase / Installation ---
     "PurDate": (
-        "Purchase date of the asset. Format: 'DD-MM-YYYY'. "
-        "Example: '13-01-2022','24-03-2025'"
+        "Purchase date of the asset. Format: 'YYYY-MM-DD'; preserve the time if the source includes one. "
+        "Example: '2022-01-13','2025-03-24'"
     ),
 
     "PurValue": (
@@ -141,8 +141,8 @@ ASSETS_SCHEMA: dict[str, str] = {
     ),
 
     "InstalledDate": (
-        "Date the asset was installed. Format: 'DD-MM-YYYY'. "
-        "Example: '15-01-2022','28-03-2025'"
+        "Date the asset was installed. Format: 'YYYY-MM-DD'; preserve the time if the source includes one. "
+        "Example: '2022-01-15','2025-03-28'"
     ),
 
     "YearOfManuf": (
@@ -157,7 +157,7 @@ ASSETS_SCHEMA: dict[str, str] = {
 
     "ScrapDate": (
         "Date the asset was scrapped or written off. Null if still in service. "
-        "Example: '01-01-2035','15-06-2038'"
+        "Example: '2035-01-01','2038-06-15'"
     ),
 
     "ScrapValue": (

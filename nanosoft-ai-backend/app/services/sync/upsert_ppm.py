@@ -1,5 +1,6 @@
 import psycopg2.extras
 from .config import log
+from .date_utils import normalize_date
 
 
 # ─────────────────────────────────────────────────────────────
@@ -30,13 +31,13 @@ def upsert_ppm(cursor, records: list, user_id: int, user_name: str):
                 r.get("WorkOrder") or "",         r.get("AssetTagNo") or "",
                 r.get("EquipmentRefNo") or "",    r.get("PPMStatus") or "",
                 r.get("PPMStageName") or "",      r.get("FrequencyName") or "",
-                r.get("WoDateTime") or "",        r.get("WoCompletedDate"),
+                normalize_date(r.get("WoDateTime")), normalize_date(r.get("WoCompletedDate")),
                 r.get("LocalityName") or "",      r.get("LocalityCode") or "",
                 r.get("BuildingName") or "",      r.get("FloorName"),
                 r.get("SpotName"),                r.get("EquipmentName") or "",
                 r.get("DivisionName") or "",      r.get("DisciplineName"),
                 r.get("ContractName") or "",      r.get("PMTechName"),
-                r.get("PMTechStartDateTime"),     r.get("PMTechEndDateTime"),
+                normalize_date(r.get("PMTechStartDateTime")), normalize_date(r.get("PMTechEndDateTime")),
                 r.get("PMTechRemarks"),           r.get("LastStandByRemarks"),
                 r.get("PPMPendingPeriod"),        r.get("SLADuration") or 0,
             )

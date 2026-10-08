@@ -1,5 +1,6 @@
 import psycopg2.extras
 from .config import log
+from .date_utils import normalize_date
 
 
 # ─────────────────────────────────────────────────────────────
@@ -30,8 +31,8 @@ def upsert_bdm(cursor, records: list, user_id: int, user_name: str):
                 r.get("ComplaintNo") or "",       r.get("AssetTagNo"),
                 r.get("AssetBarcode"),            r.get("ClientWoNo"),
                 r.get("WoStatus") or "",          r.get("PriorityName") or "",
-                r.get("StageName"),               r.get("ComplainedDateTime") or "",
-                r.get("BDMWOCompletedDate"),      r.get("LocalityName") or "",
+                r.get("StageName"),               normalize_date(r.get("ComplainedDateTime")),
+                normalize_date(r.get("BDMWOCompletedDate")), r.get("LocalityName") or "",
                 r.get("LocalityCode") or "",      r.get("BuildingName") or "",
                 r.get("FloorName"),               r.get("SpotName"),
                 r.get("ComplaintTypeName") or "", r.get("ComplaintHeaderName"),
@@ -42,10 +43,10 @@ def upsert_bdm(cursor, records: list, user_id: int, user_name: str):
                 r.get("ComplainerName"),          r.get("RegisterBy"),
                 r.get("AnalysisTechName"),        r.get("ExecutionTechName"),
                 r.get("ResponseTAT"),             r.get("ResolutionTAT"),
-                r.get("SLACCMStartDateTime"),     r.get("SLACCMEndDateTime"),
-                r.get("SLABDMStartDateTime"),     r.get("SLABDMEndDateTime"),
-                r.get("AnalysisStartTime"),       r.get("AnalysisEndTime"),
-                r.get("ExecutionStartTime"),      r.get("ExecutionEndTime"),
+                normalize_date(r.get("SLACCMStartDateTime")), normalize_date(r.get("SLACCMEndDateTime")),
+                normalize_date(r.get("SLABDMStartDateTime")), normalize_date(r.get("SLABDMEndDateTime")),
+                normalize_date(r.get("AnalysisStartTime")), normalize_date(r.get("AnalysisEndTime")),
+                normalize_date(r.get("ExecutionStartTime")), normalize_date(r.get("ExecutionEndTime")),
                 r.get("StandByRemarks"),
             )
             for r in records

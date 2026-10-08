@@ -220,7 +220,8 @@ BUILDING_SCHEMA: dict[str, str] = {
 
     "CreatedTtm": (
         "Timestamp indicating when the building record was created in the system. "
-        "Example: '2023-01-15 11:45:00','22-08-2026 10:53:12'"
+        "Format: 'YYYY-MM-DD HH:MM:SS'; preserve the time. "
+        "Example: '2023-01-15 11:45:00','2026-08-22 10:53:12'"
     ),
 
     "UpdatedTtm": (

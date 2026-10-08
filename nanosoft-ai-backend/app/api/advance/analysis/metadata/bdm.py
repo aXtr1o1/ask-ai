@@ -142,53 +142,53 @@ BDM_SCHEMA: dict[str, str] = {
 
     # --- Timestamps ---
     "ComplainedDateTime": (
-    "Date and time the complaint was raised. Format: DD-MM-YYYY HH:MM:SS, always populated. "
-    "Example: '15-07-2026 09:30:15'."
+    "Date and time the complaint was raised. Format: YYYY-MM-DD HH:MM:SS, always populated. "
+    "Preserve the time because it is used to determine the latest complaint. Example: '2026-07-15 09:30:15'."
     ),
 
     "AnalysisStartTime": (
-    "Timestamp technician began analysis, format DD-MM-YYYY HH:MM:SS. "
-    "Null if analysis has not started. Example: '15-07-2026 09:45:00'."
+    "Timestamp technician began analysis, format YYYY-MM-DD HH:MM:SS. "
+    "Null if analysis has not started. Example: '2026-07-15 09:45:00'."
     ),
 
     "AnalysisEndTime": (
         "Date and time analysis was completed. Null if in progress. "
-        "Example: '15-07-2026 10:30:00','18-07-2026 15:45:00'"
+        "Example: '2026-07-15 10:30:00','2026-07-18 15:45:00'"
     ),
 
     "ExecutionStartTime": (
         "Date and time execution/repair work started. Null if not yet started. "
-        "Example: '15-07-2026 11:00:00','18-07-2026 16:00:00'"
+        "Example: '2026-07-15 11:00:00','2026-07-18 16:00:00'"
     ),
 
     "ExecutionEndTime": (
         "Date and time execution was completed. Null if in progress. "
-        "Example: '15-07-2026 12:45:00','18-07-2026 17:20:00'"
+        "Example: '2026-07-15 12:45:00','2026-07-18 17:20:00'"
     ),
 
     "BDMWOCompletedDate": (
         "Date and time the work order was fully closed. Null for open work orders. "
-        "Example: '15-07-2026 13:00:00','18-07-2026 17:30:00'"
+        "Example: '2026-07-15 13:00:00','2026-07-18 17:30:00'"
     ),
 
     "SLACCMStartDateTime": (
         "SLA response start deadline — when the response must begin by. "
-        "Example: '15-07-2026 09:35:00','18-07-2026 14:50:00'"
+        "Example: '2026-07-15 09:35:00','2026-07-18 14:50:00'"
     ),
 
     "SLABDMStartDateTime": (
         "SLA resolution start time indicating when the resolution SLA period begins. "
-        "Example: '15-07-2026 09:40:00','18-07-2026 14:55:00'"
+        "Example: '2026-07-15 09:40:00','2026-07-18 14:55:00'"
     ),
 
     "SLACCMEndDateTime": (
         "SLA response end deadline — when the response must be completed by. "
-        "Example: '15-07-2026 10:00:00','18-07-2026 15:15:00'"
+        "Example: '2026-07-15 10:00:00','2026-07-18 15:15:00'"
     ),
 
     "SLABDMEndDateTime": (
         "SLA resolution deadline — when the full resolution must be completed by. "
-        "Example: '15-07-2026 17:00:00','18-07-2026 20:00:00'"
+        "Example: '2026-07-15 17:00:00','2026-07-18 20:00:00'"
     ),
 
     # --- SLA / TAT ---
