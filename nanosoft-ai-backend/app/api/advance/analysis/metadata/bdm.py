@@ -193,12 +193,12 @@ BDM_SCHEMA: dict[str, str] = {
 
     # --- SLA / TAT ---
     "ResponseTAT": (
-        "Whether the response met the required turnaround time threshold. "
-        "Example: 'NROT','Within SLA'"
+        "Response Turnaround Time status. How quickly the complaint was responded to. "
+        "Example: 'NROT','ROT','SNA'"
     ),
 
     "ResolutionTAT": (
-        "Resolution Turnaround Time status. "
-        "Example: 'SNA','Achieved'"
+        "Resolution Turnaround Time status. How quickly the complaint was resolved. "
+        "Example: 'COT','NCOT'"
     ),
 }

@@ -105,7 +105,14 @@ def load_records_as_dataframe(state_or_data, module: str) -> pd.DataFrame:
     if not records:
         return pd.DataFrame()
 
-    return pd.DataFrame(records)
+    df = pd.DataFrame(records)
+    # Normalize missing-value encodings across every module field, not only
+    # staff assignment columns. This keeps empty strings and UI/source
+    # sentinels such as "(EMPTY)" consistent with SQL NULL for all tools.
+    for column in df.select_dtypes(include=["object", "string"]).columns:
+        text_values = df[column].astype("string").str.strip().str.casefold()
+        df.loc[text_values.isin({"", "null", "none", "nan", "(empty)"}), column] = pd.NA
+    return df
 
 
 # =============================================================================
@@ -261,11 +268,18 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
             )
 
         normalized_value = value.strip().upper()
+        # Upstream BDM records can encode missing assignments as actual NULLs,
+        # blank strings, or display sentinels such as "(EMPTY)". Normalize
+        # these consistently so a null filter does not miss unassigned rows.
+        missing_text = df[actual].fillna("").astype(str).str.strip().str.casefold()
+        is_missing = df[actual].isna() | missing_text.isin(
+            {"", "null", "none", "nan", "(empty)"}
+        )
         if normalized_value == "IS NOT NULL" or operator == "is not null":
-            df = df[df[actual].notna()]
+            df = df[~is_missing]
             continue
         if normalized_value == "IS NULL" or operator == "is null":
-            df = df[df[actual].isna()]
+            df = df[is_missing]
             continue
 
         if value.strip().lower() == "current_year":
