@@ -189,6 +189,13 @@ class DataRecordType:
     module_id: int
     data: JSON
 
+    @strawberry.field
+    def user_id(self) -> Optional[int]:
+        """Parent source owner user_id."""
+        from app.schemabreakdown import repository as repo
+        source = repo.get_source(self.source_id)
+        return source.get("user_id") if source else None
+
 
 @strawberry.type
 class DataRecordConnection:

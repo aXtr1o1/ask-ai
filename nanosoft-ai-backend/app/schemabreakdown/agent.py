@@ -27,7 +27,14 @@ from google.genai import types
 
 from app.schemabreakdown.prompt import build_schema_analysis_prompt
 from app.schemabreakdown.schemas.discovery import DiscoveredSource
-from app.schemabreakdown.schemas.semantic import SemanticAnalysis
+from app.schemabreakdown.schemas.semantic import (
+    EnumValue,
+    FieldMetadata,
+    MandatoryField,
+    ModuleMetadata,
+    Relationship,
+    SemanticAnalysis,
+)
 from app.api.advance.gemini_stream import stream_with_thoughts
 
 
@@ -343,14 +350,102 @@ def _repair_semantic_dict(raw_dict: dict, discovered: DiscoveredSource) -> dict:
 
     # 5. Relationships
     rels = raw_dict.get("relationships")
+    repaired_rels = []
     if isinstance(rels, list):
         for rel in rels:
             if not isinstance(rel, dict):
                 continue
-            if not rel.get("from_module"):
-                rel["from_module"] = default_mod_name
-            if not rel.get("to_module"):
-                rel["to_module"] = default_mod_name
+
+            # Module name aliases
+            from_mod = (
+                rel.get("from_module")
+                or rel.get("source_module")
+                or rel.get("source_module_name")
+                or rel.get("from_module_name")
+                or rel.get("source_table")
+                or rel.get("from_table")
+            )
+            to_mod = (
+                rel.get("to_module")
+                or rel.get("target_module")
+                or rel.get("target_module_name")
+                or rel.get("to_module_name")
+                or rel.get("dest_module")
+                or rel.get("destination_module")
+                or rel.get("target_table")
+                or rel.get("to_table")
+            )
+
+            # Field name aliases
+            from_fld = (
+                rel.get("from_field")
+                or rel.get("source_field")
+                or rel.get("source_field_name")
+                or rel.get("from_field_name")
+                or rel.get("from_column")
+                or rel.get("source_column")
+                or rel.get("from_column_name")
+                or rel.get("from_col")
+                or rel.get("from")
+            )
+            to_fld = (
+                rel.get("to_field")
+                or rel.get("target_field")
+                or rel.get("target_field_name")
+                or rel.get("to_field_name")
+                or rel.get("to_column")
+                or rel.get("target_column")
+                or rel.get("target_column_name")
+                or rel.get("to_col")
+                or rel.get("to")
+            )
+
+            # Support dot-notation e.g. "Anime_Genre.anime_id"
+            if isinstance(from_fld, str) and "." in from_fld:
+                parts = from_fld.split(".", 1)
+                if not from_mod:
+                    from_mod = parts[0]
+                from_fld = parts[1]
+
+            if isinstance(to_fld, str) and "." in to_fld:
+                parts = to_fld.split(".", 1)
+                if not to_mod:
+                    to_mod = parts[0]
+                to_fld = parts[1]
+
+            # Module name alignment with discovered modules
+            if len(disc_mods) == 1:
+                from_mod = default_mod_name
+                to_mod = default_mod_name
+            else:
+                if from_mod and _normalize_name(str(from_mod)) in valid_mod_map:
+                    from_mod = valid_mod_map[_normalize_name(str(from_mod))]
+                elif not from_mod:
+                    from_mod = default_mod_name
+
+                if to_mod and _normalize_name(str(to_mod)) in valid_mod_map:
+                    to_mod = valid_mod_map[_normalize_name(str(to_mod))]
+                elif not to_mod:
+                    to_mod = default_mod_name
+
+            # Skip if from_field or to_field could not be resolved
+            if not from_fld or not to_fld:
+                logger.warning(
+                    "[Schema Breakdown Agent] Dropping incomplete relationship in repair: %s",
+                    rel,
+                )
+                continue
+
+            repaired_rels.append({
+                "from_module": str(from_mod),
+                "from_field": str(from_fld),
+                "to_module": str(to_mod),
+                "to_field": str(to_fld),
+                "relationship_type": str(rel.get("relationship_type") or "many_to_one"),
+                "description": rel.get("description"),
+            })
+
+    raw_dict["relationships"] = repaired_rels
 
     return raw_dict
 
@@ -490,18 +585,34 @@ def analyze_source(
     # Build prompt
     # =========================================================================
 
-    discovered_json = discovered.model_dump_json(indent=2)
+    # Keep the durable discovery intact for persistence and review, but trim
+    # redundant context for the model: five representative rows per module,
+    # five field examples, no repeated endpoint response sample, and compact
+    # JSON formatting.
+    analysis_payload = discovered.model_dump(mode="json")
+    for module in analysis_payload.get("modules", []):
+        module["sample_records"] = module.get("sample_records", [])[:5]
+        for field in module.get("fields", []):
+            field["sample_values"] = field.get("sample_values", [])[:5]
+    for endpoint in analysis_payload.get("endpoints", []):
+        endpoint["response_sample"] = None
 
-    system_prompt = build_schema_analysis_prompt(
-        discovered_json
+    discovered_json = _json.dumps(
+        analysis_payload,
+        ensure_ascii=False,
+        separators=(",", ":"),
     )
+
+    # Keep the stable instructions in the system prompt and send the source
+    # payload only once as user data to avoid nearly doubling input tokens.
+    system_prompt = build_schema_analysis_prompt()
 
     config = types.GenerateContentConfig(
         system_instruction=system_prompt,
         response_mime_type="application/json",
         temperature=0.2,
         thinking_config=types.ThinkingConfig(
-            thinking_budget=512,
+            thinking_budget=1024,
             include_thoughts=True,
         ),
     )
@@ -528,6 +639,7 @@ def analyze_source(
         config=config,
         thought_cb=thought_callback,
     )
+    aggregate_usage = dict(usage)
 
     llm_time = time.perf_counter() - start_llm
 
@@ -572,11 +684,13 @@ def analyze_source(
                     "[Schema Breakdown Agent] retrying LLM call..."
                 )
 
-                _, json_text, usage = stream_with_thoughts(
+                _, json_text, retry_usage = stream_with_thoughts(
                     contents=contents,
                     config=config,
                     thought_cb=None,
                 )
+                for key, value in retry_usage.items():
+                    aggregate_usage[key] = aggregate_usage.get(key, 0) + value
 
     else:
         logger.error(
@@ -604,15 +718,63 @@ def analyze_source(
         response = SemanticAnalysis.model_validate(raw_dict)
 
     except Exception as exc:
-        logger.error(
-            "[Schema Breakdown Agent] schema validation failed: %s | raw=%.500s",
+        logger.warning(
+            "[Schema Breakdown Agent] schema validation encountered errors: %s — attempting item-level salvage",
             exc,
-            json_text,
         )
 
-        raise ValueError(
-            f"Schema Breakdown Agent returned unparseable JSON: {exc}"
-        ) from exc
+        valid_mods = []
+        for m in raw_dict.get("modules", []):
+            try:
+                valid_mods.append(ModuleMetadata.model_validate(m))
+            except Exception as m_exc:
+                logger.warning("[Schema Breakdown Agent] Dropping invalid module in salvage: %s", m_exc)
+
+        valid_flds = []
+        for f in raw_dict.get("fields", []):
+            try:
+                valid_flds.append(FieldMetadata.model_validate(f))
+            except Exception as f_exc:
+                logger.warning("[Schema Breakdown Agent] Dropping invalid field in salvage: %s", f_exc)
+
+        valid_enums = []
+        for e in raw_dict.get("enums", []):
+            try:
+                valid_enums.append(EnumValue.model_validate(e))
+            except Exception:
+                pass
+
+        valid_mands = []
+        for mf in raw_dict.get("mandatory_fields", []):
+            try:
+                valid_mands.append(MandatoryField.model_validate(mf))
+            except Exception:
+                pass
+
+        valid_rels = []
+        for r in raw_dict.get("relationships", []):
+            try:
+                valid_rels.append(Relationship.model_validate(r))
+            except Exception as r_exc:
+                logger.warning("[Schema Breakdown Agent] Dropping invalid relationship in salvage: %s", r_exc)
+
+        if not valid_flds and not valid_mods:
+            logger.error(
+                "[Schema Breakdown Agent] schema validation failed completely: %s | raw=%.500s",
+                exc,
+                json_text,
+            )
+            raise ValueError(
+                f"Schema Breakdown Agent returned unparseable JSON: {exc}"
+            ) from exc
+
+        response = SemanticAnalysis(
+            modules=valid_mods,
+            fields=valid_flds,
+            enums=valid_enums,
+            mandatory_fields=valid_mands,
+            relationships=valid_rels,
+        )
 
     # =========================================================================
     # Validate against discovered source
@@ -671,9 +833,9 @@ def analyze_source(
             "total_time": round(total_time, 2),
         },
         "token_usage": {
-            "input_tokens": usage.get("input_tokens", 0),
-            "output_tokens": usage.get("output_tokens", 0),
-            "thought_tokens": usage.get("thought_tokens", 0),
-            "total_tokens": usage.get("total_tokens", 0),
+            "input_tokens": aggregate_usage.get("input_tokens", 0),
+            "output_tokens": aggregate_usage.get("output_tokens", 0),
+            "thought_tokens": aggregate_usage.get("thought_tokens", 0),
+            "total_tokens": aggregate_usage.get("total_tokens", 0),
         },
     }

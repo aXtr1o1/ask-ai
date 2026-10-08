@@ -65,25 +65,36 @@ class CSVAdapter(SourceAdapter):
         fields: list[DiscoveredField] = []
 
         for field_name in reader.fieldnames:
-            values = [
+            all_values = [
                 row.get(field_name)
-                for row in sample_rows
+                for row in rows
                 if row.get(field_name) not in (None, "")
             ]
+            unique_values = list(dict.fromkeys(all_values))
 
             inferred_type = "string"
 
-            if values:
-                inferred_type = infer_data_type(values[0])
+            if unique_values:
+                inferred_type = infer_data_type(unique_values[0])
 
-            nullable = len(values) < len(sample_rows)
+            nullable = len(all_values) < len(rows)
+
+            if len(unique_values) <= 30:
+                final_samples = unique_values
+            else:
+                sample_values = [
+                    row.get(field_name)
+                    for row in sample_rows
+                    if row.get(field_name) not in (None, "")
+                ]
+                final_samples = sample_values[:10]
 
             fields.append(
                 DiscoveredField(
                     name=field_name,
                     data_type=inferred_type,
                     nullable=nullable,
-                    sample_values=values[:10],
+                    sample_values=final_samples,
                 )
             )
 

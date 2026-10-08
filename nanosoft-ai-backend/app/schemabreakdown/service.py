@@ -98,6 +98,7 @@ class SchemaBreakdownService:
     def analyze_source(
         self,
         source_id: int,
+        discovery_overrides: dict[str, Any] | None = None,
         thought_callback=None,
     ) -> dict[str, Any]:
         """
@@ -111,6 +112,15 @@ class SchemaBreakdownService:
             raise ValueError(f"Source {source_id} not found")
 
         discovery_result = source.get("discovery_result", {})
+        if discovery_overrides:
+            if isinstance(discovery_overrides, dict):
+                if "modules" in discovery_overrides:
+                    discovery_result = discovery_overrides
+                elif "discovery" in discovery_overrides:
+                    discovery_result = discovery_overrides["discovery"]
+            repo.update_source_discovery(source_id, discovery_result)
+            logger.info("[Service] Updated source %d discovery from Human Confirmation 1", source_id)
+
         if not discovery_result:
             raise ValueError(
                 f"Source {source_id} has no discovery result. "
@@ -169,8 +179,10 @@ class SchemaBreakdownService:
         if source is None:
             raise ValueError(f"Source {source_id} not found")
 
-        semantic_draft = source.get("semantic_draft", {})
-        if not semantic_draft:
+        semantic_draft = source.get("semantic_draft") or {}
+        if not semantic_draft and user_overrides:
+            semantic_draft = user_overrides
+        elif not semantic_draft:
             raise ValueError(
                 f"Source {source_id} has no semantic draft. "
                 "Run analyze_source first."
@@ -344,9 +356,12 @@ def _apply_overrides(
     """
     Merge user corrections into the semantic draft.
 
-    Currently supports simple top-level key replacement.
+    Supports both top-level key replacement and nested {'overrides': {...}} wrappers.
     """
     merged = dict(draft)
+
+    if "overrides" in overrides and isinstance(overrides["overrides"], dict):
+        overrides = overrides["overrides"]
 
     for key in ("modules", "fields", "enums", "mandatory_fields", "relationships"):
         if key in overrides:

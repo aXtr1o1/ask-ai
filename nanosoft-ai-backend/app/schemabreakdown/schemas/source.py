@@ -33,6 +33,17 @@ class SourceCreate(BaseModel):
     connection_config: dict[str, Any] = Field(default_factory=dict)
 
 
+class ConnectAPIRequest(BaseModel):
+    """Payload to connect a REST API source and run discovery."""
+    user_id: int
+    name: str
+    url: str
+    method: str = "GET"
+    headers: dict[str, str] | None = None
+    body: dict[str, Any] | None = None
+    data_path: str | None = None
+
+
 class SourceUpdate(BaseModel):
     """Payload to update a source row."""
     name: str | None = None

@@ -182,104 +182,203 @@ def persist_semantic_metadata(
         Summary counts of inserted rows.
     """
     with get_db_cursor(commit=True) as cur:
-        # Clear existing metadata for this source (cascade handles children)
+        # -----------------------------------------------------------------
+        # 1. Modules — Reconcile (Upsert & preserve existing module IDs)
+        # -----------------------------------------------------------------
         cur.execute(
-            f"DELETE FROM {_S}.relationships WHERE source_id = %s",
+            f"SELECT id, name FROM {_S}.module_metadata WHERE source_id = %s",
             (source_id,),
         )
-        cur.execute(
-            f"DELETE FROM {_S}.module_metadata WHERE source_id = %s",
-            (source_id,),
-        )
-
-        # -----------------------------------------------------------------
-        # 1. Modules
-        # -----------------------------------------------------------------
-        modules = analysis.get("modules", [])
+        existing_modules = {row[1]: row[0] for row in cur.fetchall()}
         module_id_map: dict[str, int] = {}  # module_name -> module_id
 
+        modules = analysis.get("modules", [])
+        incoming_module_names: set[str] = set()
+
         for module in modules:
-            module_name = module["module_name"]
+            module_name = module.get("module_name") or module.get("name")
+            if not module_name:
+                continue
+            incoming_module_names.add(module_name)
             description = module.get("description")
             source_ref = module.get("source_ref", {})
+            source_ref_val = json.dumps(source_ref) if isinstance(source_ref, (dict, list)) else source_ref
 
+            if module_name in existing_modules:
+                mod_id = existing_modules[module_name]
+                cur.execute(
+                    f"""
+                    UPDATE {_S}.module_metadata
+                    SET description = %s, source_ref = %s
+                    WHERE id = %s
+                    """,
+                    (description, source_ref_val, mod_id),
+                )
+                module_id_map[module_name] = mod_id
+            else:
+                cur.execute(
+                    f"""
+                    INSERT INTO {_S}.module_metadata (source_id, name, description, source_ref)
+                    VALUES (%s, %s, %s, %s)
+                    RETURNING id
+                    """,
+                    (source_id, module_name, description, source_ref_val),
+                )
+                module_id_map[module_name] = cur.fetchone()[0]
+
+        # Only delete modules that were explicitly removed from the analysis
+        removed_module_ids = [
+            existing_modules[name]
+            for name in existing_modules
+            if name not in incoming_module_names
+        ]
+        if removed_module_ids:
             cur.execute(
-                f"""
-                INSERT INTO {_S}.module_metadata (source_id, name, description, source_ref)
-                VALUES (%s, %s, %s, %s)
-                RETURNING id
-                """,
-                (source_id, module_name, description, json.dumps(source_ref)),
+                f"DELETE FROM {_S}.module_metadata WHERE id = ANY(%s)",
+                (removed_module_ids,),
             )
-            module_id_map[module_name] = cur.fetchone()[0]
+            logger.info(
+                "[Repository] Removed %d deprecated modules for source %d",
+                len(removed_module_ids), source_id,
+            )
 
         logger.info(
-            "[Repository] Inserted %d modules for source %d",
+            "[Repository] Reconciled %d modules for source %d (existing=%d, new=%d)",
             len(module_id_map), source_id,
+            len(set(existing_modules.keys()) & incoming_module_names),
+            len(incoming_module_names - set(existing_modules.keys())),
         )
 
         # -----------------------------------------------------------------
-        # 2. Fields
+        # 2. Fields — Reconcile (Upsert & preserve existing field IDs)
         # -----------------------------------------------------------------
+        cur.execute(
+            f"""
+            SELECT fm.id, mm.name, fm.source_name, fm.canonical_name
+            FROM {_S}.field_metadata fm
+            JOIN {_S}.module_metadata mm ON mm.id = fm.module_id
+            WHERE mm.source_id = %s
+            """,
+            (source_id,),
+        )
+        existing_fields: dict[tuple[str, str], int] = {}
+        existing_fields_by_canon: dict[tuple[str, str], int] = {}
+        for r in cur.fetchall():
+            existing_fields[(r[1], r[2])] = r[0]
+            if r[3]:
+                existing_fields_by_canon[(r[1], r[3])] = r[0]
+
         fields = analysis.get("fields", [])
-        field_id_map: dict[str, int] = {}  # "module_name.source_name" -> field_id
+        field_id_map: dict[str, int] = {}  # "module_name.field_name" -> field_id
+        incoming_field_keys: set[tuple[str, str]] = set()
         field_count = 0
 
         for field in fields:
-            module_name = field["module_name"]
+            module_name = field.get("module_name")
+            source_name = field.get("source_name") or field.get("canonical_name") or "field"
+            canonical_name = field.get("canonical_name") or source_name
             module_id = module_id_map.get(module_name)
 
             if module_id is None:
                 logger.warning(
                     "[Repository] Skipping field '%s' — module '%s' not found",
-                    field["source_name"], module_name,
+                    source_name, module_name,
                 )
                 continue
 
-            cur.execute(
-                f"""
-                INSERT INTO {_S}.field_metadata
-                    (module_id, source_name, source_path, canonical_name,
-                     data_type, semantic_type, description, is_nullable)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                RETURNING id
-                """,
-                (
-                    module_id,
-                    field["source_name"],
-                    field.get("source_path"),
-                    field["canonical_name"],
-                    field["data_type"],
-                    field.get("semantic_type"),
-                    field.get("description"),
-                    field.get("is_nullable", True),
-                ),
-            )
-            field_id = cur.fetchone()[0]
-            field_key = f"{module_name}.{field['source_name']}"
+            incoming_field_keys.add((module_name, source_name))
+            existing_id = existing_fields.get((module_name, source_name)) or existing_fields_by_canon.get((module_name, canonical_name))
+
+            if existing_id is not None:
+                cur.execute(
+                    f"""
+                    UPDATE {_S}.field_metadata
+                    SET source_name = %s,
+                        source_path = %s,
+                        canonical_name = %s,
+                        data_type = %s,
+                        semantic_type = %s,
+                        description = %s,
+                        is_nullable = %s
+                    WHERE id = %s
+                    """,
+                    (
+                        source_name,
+                        field.get("source_path"),
+                        canonical_name,
+                        field.get("data_type", "string"),
+                        field.get("semantic_type"),
+                        field.get("description"),
+                        field.get("is_nullable", True),
+                        existing_id,
+                    ),
+                )
+                field_id = existing_id
+            else:
+                cur.execute(
+                    f"""
+                    INSERT INTO {_S}.field_metadata
+                        (module_id, source_name, source_path, canonical_name,
+                         data_type, semantic_type, description, is_nullable)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id
+                    """,
+                    (
+                        module_id,
+                        source_name,
+                        field.get("source_path"),
+                        canonical_name,
+                        field.get("data_type", "string"),
+                        field.get("semantic_type"),
+                        field.get("description"),
+                        field.get("is_nullable", True),
+                    ),
+                )
+                field_id = cur.fetchone()[0]
+
+            field_key = f"{module_name}.{source_name}"
             field_id_map[field_key] = field_id
+            field_id_map[f"{module_name}.{canonical_name}"] = field_id
             field_count += 1
 
+        # Delete only fields explicitly removed from the analysis
+        removed_field_ids = [
+            fid for (mname, sname), fid in existing_fields.items()
+            if (mname, sname) not in incoming_field_keys and mname in incoming_module_names
+        ]
+        if removed_field_ids:
+            cur.execute(
+                f"DELETE FROM {_S}.field_metadata WHERE id = ANY(%s)",
+                (removed_field_ids,),
+            )
+            logger.info(
+                "[Repository] Removed %d deprecated fields for source %d",
+                len(removed_field_ids), source_id,
+            )
+
         logger.info(
-            "[Repository] Inserted %d fields for source %d",
+            "[Repository] Reconciled %d fields for source %d",
             field_count, source_id,
         )
 
         # -----------------------------------------------------------------
         # 3. Enums
         # -----------------------------------------------------------------
+        all_active_field_ids = list(set(field_id_map.values()))
+        if all_active_field_ids:
+            cur.execute(
+                f"DELETE FROM {_S}.enums WHERE field_id = ANY(%s)",
+                (all_active_field_ids,),
+            )
+
         enums = analysis.get("enums", [])
         enum_count = 0
 
         for enum in enums:
-            field_key = f"{enum['module_name']}.{enum['field_name']}"
+            field_key = f"{enum.get('module_name')}.{enum.get('field_name')}"
             field_id = field_id_map.get(field_key)
 
             if field_id is None:
-                logger.warning(
-                    "[Repository] Skipping enum — field '%s' not found",
-                    field_key,
-                )
                 continue
 
             cur.execute(
@@ -300,18 +399,20 @@ def persist_semantic_metadata(
         # -----------------------------------------------------------------
         # 4. Mandatory fields
         # -----------------------------------------------------------------
+        if all_active_field_ids:
+            cur.execute(
+                f"DELETE FROM {_S}.mandatory_fields WHERE field_id = ANY(%s)",
+                (all_active_field_ids,),
+            )
+
         mandatory_fields = analysis.get("mandatory_fields", [])
         mandatory_count = 0
 
         for mf in mandatory_fields:
-            field_key = f"{mf['module_name']}.{mf['field_name']}"
+            field_key = f"{mf.get('module_name')}.{mf.get('field_name')}"
             field_id = field_id_map.get(field_key)
 
             if field_id is None:
-                logger.warning(
-                    "[Repository] Skipping mandatory — field '%s' not found",
-                    field_key,
-                )
                 continue
 
             cur.execute(
@@ -332,12 +433,17 @@ def persist_semantic_metadata(
         # -----------------------------------------------------------------
         # 5. Relationships
         # -----------------------------------------------------------------
+        cur.execute(
+            f"DELETE FROM {_S}.relationships WHERE source_id = %s",
+            (source_id,),
+        )
+
         relationships = analysis.get("relationships", [])
         rel_count = 0
 
         for rel in relationships:
-            from_key = f"{rel['from_module']}.{rel['from_field']}"
-            to_key = f"{rel['to_module']}.{rel['to_field']}"
+            from_key = f"{rel.get('from_module')}.{rel.get('from_field')}"
+            to_key = f"{rel.get('to_module')}.{rel.get('to_field')}"
 
             from_field_id = field_id_map.get(from_key)
             to_field_id = field_id_map.get(to_key)
@@ -362,7 +468,7 @@ def persist_semantic_metadata(
                     source_id,
                     from_field_id,
                     to_field_id,
-                    rel["relationship_type"],
+                    rel.get("relationship_type", "many_to_one"),
                     rel.get("description"),
                 ),
             )
@@ -373,14 +479,16 @@ def persist_semantic_metadata(
             rel_count, source_id,
         )
 
-        # Update source status
+        # Update source status and semantic_draft JSON
         cur.execute(
             f"""
             UPDATE {_S}.source
-            SET status = 'semantic_confirmed', updated_at = NOW()
+            SET status = 'semantic_confirmed',
+                semantic_draft = %s,
+                updated_at = NOW()
             WHERE id = %s
             """,
-            (source_id,),
+            (json.dumps(analysis, default=str), source_id),
         )
 
     return {
@@ -715,4 +823,260 @@ def _source_row_to_dict(row: tuple) -> dict[str, Any]:
         "semantic_draft": row[7],
         "created_at": row[8],
         "updated_at": row[9],
+    }
+
+
+def get_sources_summary_by_user(user_id: int | None = None) -> list[dict[str, Any]]:
+    """Fetch all sources (optionally filtered by user_id) with aggregated module and record counts."""
+    with get_db_cursor() as cur:
+        where_clause = "WHERE s.user_id = %s" if user_id is not None else ""
+        params = (user_id,) if user_id is not None else ()
+        cur.execute(
+            f"""
+            SELECT s.id, s.user_id, s.name, s.source_type, s.connection_config,
+                   s.status, s.discovery_result, s.semantic_draft,
+                   s.created_at, s.updated_at,
+                   COALESCE(m_cnt.cnt, 0) AS modules_count,
+                   COALESCE(r_cnt.cnt, 0) AS records_count
+            FROM {_S}.source s
+            LEFT JOIN (
+                SELECT source_id, COUNT(*) AS cnt
+                FROM {_S}.module_metadata
+                GROUP BY source_id
+            ) m_cnt ON m_cnt.source_id = s.id
+            LEFT JOIN (
+                SELECT source_id, COUNT(*) AS cnt
+                FROM {_S}.data_records
+                GROUP BY source_id
+            ) r_cnt ON r_cnt.source_id = s.id
+            {where_clause}
+            ORDER BY s.updated_at DESC, s.created_at DESC
+            """,
+            params,
+        )
+        rows = cur.fetchall()
+
+    return [
+        {
+            **_source_row_to_dict(row[:10]),
+            "modules_count": row[10],
+            "records_count": row[11],
+        }
+        for row in rows
+    ]
+
+
+def get_source_detailed(source_id: int) -> dict[str, Any] | None:
+    """
+    Fetch a complete snapshot of a source:
+      - Source table row
+      - Modules with their fields, enums, and mandatory constraints
+      - Relationships
+      - Total records count and per-module records count
+    """
+    source = get_source(source_id)
+    if source is None:
+        return None
+
+    # Modules
+    modules = get_modules_by_source(source_id)
+    enriched_modules: list[dict[str, Any]] = []
+
+    for mod in modules:
+        mod_id = mod["id"]
+        fields = get_fields_by_module(mod_id)
+        enriched_fields: list[dict[str, Any]] = []
+
+        for fld in fields:
+            enums = get_enums_by_field(fld["id"])
+            mandatory = get_mandatory_by_field(fld["id"])
+            enriched_fields.append({
+                **fld,
+                "enums": [e["value"] for e in enums],
+                "is_mandatory": mandatory is not None or not fld.get("is_nullable", True),
+                "mandatory_reason": mandatory["reason"] if mandatory else None,
+            })
+
+        enriched_modules.append({
+            **mod,
+            "fields": enriched_fields,
+        })
+
+    # Relationships
+    relationships = get_relationships_by_source(source_id)
+
+    # Records counts
+    with get_db_cursor() as cur:
+        cur.execute(
+            f"SELECT COUNT(*) FROM {_S}.data_records WHERE source_id = %s",
+            (source_id,),
+        )
+        total_records = cur.fetchone()[0]
+
+        cur.execute(
+            f"SELECT module_id, COUNT(*) FROM {_S}.data_records WHERE source_id = %s GROUP BY module_id",
+            (source_id,),
+        )
+        module_record_counts = {r[0]: r[1] for r in cur.fetchall()}
+
+    for m in enriched_modules:
+        m["records_count"] = module_record_counts.get(m["id"], 0)
+
+    return {
+        **source,
+        "modules": enriched_modules,
+        "relationships": relationships,
+        "records_count": total_records,
+        "module_records": module_record_counts,
+    }
+
+
+def add_table_to_source(
+    source_id: int,
+    module_name: str,
+    description: str = "",
+    fields: list[dict[str, Any]] | None = None,
+    relationships: list[dict[str, Any]] | None = None,
+    records: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """
+    Directly insert a new table/module and its metadata into an existing source,
+    preserving existing tables and records.
+    Optionally inserts initial row records.
+    """
+    fields = fields or []
+    relationships = relationships or []
+    records = records or []
+
+    with get_db_cursor(commit=True) as cur:
+        # Check if module already exists
+        cur.execute(
+            f"SELECT id FROM {_S}.module_metadata WHERE source_id = %s AND name = %s",
+            (source_id, module_name),
+        )
+        row = cur.fetchone()
+        if row:
+            module_id = row[0]
+            cur.execute(
+                f"UPDATE {_S}.module_metadata SET description = %s WHERE id = %s",
+                (description, module_id),
+            )
+        else:
+            cur.execute(
+                f"""
+                INSERT INTO {_S}.module_metadata (source_id, name, description, source_ref)
+                VALUES (%s, %s, %s, %s)
+                RETURNING id
+                """,
+                (source_id, module_name, description, json.dumps({"custom": True})),
+            )
+            module_id = cur.fetchone()[0]
+
+        # Insert fields
+        field_id_map: dict[str, int] = {}
+        for fld in fields:
+            source_name = fld.get("source_name") or fld.get("name") or "col"
+            canonical_name = fld.get("canonical_name") or source_name
+            data_type = fld.get("data_type", "string")
+            semantic_type = fld.get("semantic_type", "other")
+            f_desc = fld.get("description", "")
+            is_nullable = fld.get("is_nullable", True)
+            if fld.get("is_mandatory"):
+                is_nullable = False
+
+            cur.execute(
+                f"""
+                INSERT INTO {_S}.field_metadata
+                    (module_id, source_name, source_path, canonical_name,
+                     data_type, semantic_type, description, is_nullable)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (module_id, source_name, source_name, canonical_name, data_type, semantic_type, f_desc, is_nullable),
+            )
+            field_id = cur.fetchone()[0]
+            field_id_map[source_name] = field_id
+            field_id_map[canonical_name] = field_id
+
+            # Enums
+            for enum_val in fld.get("enums", []):
+                cur.execute(
+                    f"INSERT INTO {_S}.enums (field_id, value) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                    (field_id, str(enum_val)),
+                )
+
+            # Mandatory
+            if not is_nullable or fld.get("is_mandatory"):
+                cur.execute(
+                    f"INSERT INTO {_S}.mandatory_fields (field_id, reason) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                    (field_id, fld.get("mandatory_reason", "Required")),
+                )
+
+        # Update source semantic_draft & discovery_result to include the new module
+        cur.execute(
+            f"SELECT discovery_result, semantic_draft FROM {_S}.source WHERE id = %s",
+            (source_id,),
+        )
+        src_row = cur.fetchone()
+        discovery_res = src_row[0] or {} if src_row else {}
+        draft = src_row[1] or {} if src_row else {}
+
+        # Add module to draft
+        draft_modules = draft.get("modules", [])
+        if not any(m.get("module_name") == module_name for m in draft_modules):
+            draft_modules.append({"module_name": module_name, "description": description})
+            draft["modules"] = draft_modules
+
+        draft_fields = draft.get("fields", [])
+        for fld in fields:
+            s_name = fld.get("source_name") or fld.get("name") or "col"
+            c_name = fld.get("canonical_name") or s_name
+            if not any(df.get("module_name") == module_name and df.get("source_name") == s_name for df in draft_fields):
+                draft_fields.append({
+                    "module_name": module_name,
+                    "source_name": s_name,
+                    "source_path": s_name,
+                    "canonical_name": c_name,
+                    "data_type": fld.get("data_type", "string"),
+                    "semantic_type": fld.get("semantic_type", "other"),
+                    "description": fld.get("description", ""),
+                    "is_nullable": fld.get("is_nullable", True),
+                })
+        draft["fields"] = draft_fields
+
+        # Add module to discovery
+        disc_modules = discovery_res.get("modules", [])
+        if not any(m.get("name") == module_name for m in disc_modules):
+            disc_modules.append({
+                "id": module_id,
+                "name": module_name,
+                "fields": [
+                    {"name": f.get("source_name") or f.get("name"), "data_type": f.get("data_type", "string"), "nullable": f.get("is_nullable", True)}
+                    for f in fields
+                ],
+                "sample_records": records[:5] if records else [],
+            })
+            discovery_res["modules"] = disc_modules
+
+        cur.execute(
+            f"""
+            UPDATE {_S}.source
+            SET semantic_draft = %s,
+                discovery_result = %s,
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (json.dumps(draft, default=str), json.dumps(discovery_res, default=str), source_id),
+        )
+
+    # If records are provided, bulk insert them
+    inserted_records_count = 0
+    if records:
+        inserted_records_count = bulk_insert_data_records(source_id, module_id, records)
+
+    return {
+        "module_id": module_id,
+        "module_name": module_name,
+        "fields_count": len(fields),
+        "records_inserted": inserted_records_count,
     }

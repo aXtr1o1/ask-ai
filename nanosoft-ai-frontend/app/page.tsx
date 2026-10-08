@@ -16,7 +16,7 @@ import TableWithTile, { TableWithTileRow } from "./components/TableWithTile";
 import UpgradePlan from "./components/UpgradePlan";
 import ManageAccount from "./components/ManageAccount/ManageAccount";
 // import WalkthroughPopup from "./components/WalkthroughPopup";
-import LandingSuggestedQueries from "./components/LandingSuggestedQueries";
+
 import GroupsChat, { FolderListItem, ChatListItem } from "./components/GroupsChat";
 /* changes done by megnathan: Added imports for the new Ghost Completion feature */
 import { useGhostInputCompletion } from "./hooks/useGhostInputCompletion";
@@ -4652,32 +4652,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
             </SpaceBooking>
           </div>
         )}
-        {variant === "landing" && !isSpaceBooking && !isComplaints && (
-          <LandingSuggestedQueries
-            isAdvanceAskAI={isAdvanceAskAI}
-            onSelect={(q) => {
-              if (inputDebounceRef.current) { clearTimeout(inputDebounceRef.current); inputDebounceRef.current = null; }
-              if (inputRef.current) {
-                inputRef.current.value = q;
-              }
-              rawInputRef.current = q;
-              setInput(q);
-              requestAnimationFrame(() => inputRef.current?.focus());
-              // Auto-submit the suggestion
-              setTimeout(() => {
-                if (typeof sendMessage === 'function') {
-                  sendMessage();
-                }
-              }, 50);
-            }}
-            disabled={
-              isLoading ||
-              wsConnectionState !== "connected" ||
-              voiceRecorder.isRecording ||
-              !!voiceRecorder.recordedAudioBlob
-            }
-          />
-        )}
+
         <p className="footer-disclaimer">
         </p>
       </div>

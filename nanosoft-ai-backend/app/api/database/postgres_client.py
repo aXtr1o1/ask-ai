@@ -60,6 +60,8 @@ def is_connection_alive(conn: connection) -> bool:
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT 1")
+        if not conn.autocommit:
+            conn.rollback()
         return True
     except Exception:
         return False
@@ -70,7 +72,7 @@ def get_pool() -> connection:
 
     Each thread receives and reuses its own isolated connection, ensuring
     concurrent threads/workers do not conflict or block each other.
-    Handles stale/dead connections by refreshing from the pool.
+    Handles stale/dead connections by refreshing from the pool and validating liveness.
     """
     global _client
     pool = _init_pool()
@@ -79,33 +81,49 @@ def get_pool() -> connection:
 
     # Validate existing thread connection
     if conn is not None:
-        if not is_connection_alive(conn):
-            logger.warning("⚠️ Thread-local PostgreSQL connection dead or closed — refreshing from pool")
-            try:
-                pool.putconn(conn, close=True)
-            except Exception:
-                pass
-            conn = None
-            _thread_local.conn = None
-
-    if conn is None:
+        if is_connection_alive(conn):
+            return conn
+        logger.warning("⚠️ Thread-local PostgreSQL connection dead or closed — refreshing from pool")
         try:
-            conn = pool.getconn()
-            conn.autocommit = False
-            _thread_local.conn = conn
-            _client = conn  # keep alias alive
-        except PoolError as e:
-            logger.error("❌ Connection pool exhausted: %s — attempting direct fallback connection", e)
-            conn = psycopg2.connect(
-                host=settings.PG_HOST,
-                port=settings.PG_PORT,
-                dbname=settings.PG_DATABASE,
-                user=settings.PG_USER,
-                password=settings.PG_PASSWORD,
-            )
-            _thread_local.conn = conn
-            _client = conn
+            pool.putconn(conn, close=True)
+        except Exception:
+            pass
+        conn = None
+        _thread_local.conn = None
 
+    # Fetch a verified live connection from pool, closing and discarding any dead idle connections
+    max_retries = getattr(settings, "PG_POOL_MAX", 30)
+    for _ in range(max_retries):
+        try:
+            candidate = pool.getconn()
+            if is_connection_alive(candidate):
+                if candidate.autocommit:
+                    candidate.autocommit = False
+                _thread_local.conn = candidate
+                _client = candidate  # keep alias alive
+                return candidate
+            else:
+                logger.warning("⚠️ Discarding dead idle connection from pool")
+                try:
+                    pool.putconn(candidate, close=True)
+                except Exception:
+                    pass
+        except PoolError:
+            break
+
+    # If pool is exhausted or all connections were dead, fallback to a fresh direct connection
+    logger.warning("⚠️ Connection pool exhausted or dead — creating direct fallback connection")
+    conn = psycopg2.connect(
+        host=settings.PG_HOST,
+        port=settings.PG_PORT,
+        dbname=settings.PG_DATABASE,
+        user=settings.PG_USER,
+        password=settings.PG_PASSWORD,
+    )
+    if conn.autocommit:
+        conn.autocommit = False
+    _thread_local.conn = conn
+    _client = conn
     return conn
 
 
@@ -115,8 +133,31 @@ def get_dedicated_connection() -> connection:
     Callers must return this connection via release_connection(conn) when finished.
     """
     pool = _init_pool()
-    conn = pool.getconn()
-    conn.autocommit = False
+    max_retries = getattr(settings, "PG_POOL_MAX", 30)
+    for _ in range(max_retries):
+        try:
+            conn = pool.getconn()
+            if is_connection_alive(conn):
+                if conn.autocommit:
+                    conn.autocommit = False
+                return conn
+            else:
+                try:
+                    pool.putconn(conn, close=True)
+                except Exception:
+                    pass
+        except PoolError:
+            break
+
+    conn = psycopg2.connect(
+        host=settings.PG_HOST,
+        port=settings.PG_PORT,
+        dbname=settings.PG_DATABASE,
+        user=settings.PG_USER,
+        password=settings.PG_PASSWORD,
+    )
+    if conn.autocommit:
+        conn.autocommit = False
     return conn
 
 
@@ -131,13 +172,28 @@ def release_connection(conn: connection, close: bool = False):
 
 @contextmanager
 def get_db_cursor(commit: bool = False):
-    """Context manager for obtaining a database cursor with automatic rollback/commit."""
+    """Context manager for obtaining a database cursor with automatic rollback/commit and connection recovery."""
     conn = get_pool()
-    cursor = conn.cursor()
+    try:
+        cursor = conn.cursor()
+    except (psycopg2.OperationalError, psycopg2.InterfaceError) as e:
+        logger.warning("⚠️ DB connection failed on cursor creation (%s) — refreshing connection", e)
+        _thread_local.conn = None
+        conn = get_pool()
+        cursor = conn.cursor()
+
     try:
         yield cursor
         if commit:
             conn.commit()
+    except (psycopg2.OperationalError, psycopg2.InterfaceError) as e:
+        logger.error("⚠️ Operational DB error during query execution: %s", e)
+        _thread_local.conn = None
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
     except Exception:
         try:
             conn.rollback()

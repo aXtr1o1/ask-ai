@@ -16,6 +16,7 @@ from app.schemabreakdown.graphql.types import (
     RelationshipType,
     SourceType,
 )
+from app.schemabreakdown.security import sanitize_source
 
 
 @strawberry.type
@@ -53,6 +54,11 @@ class Query:
         filter: Optional[JSON] = None,
     ) -> DataRecordConnection:
         from app.schemabreakdown import repository as repo
+
+        if limit < 1 or limit > 500:
+            raise ValueError("limit must be between 1 and 500")
+        if offset < 0:
+            raise ValueError("offset must be non-negative")
 
         filters = dict(filter) if filter else None
 
@@ -93,6 +99,7 @@ schema = strawberry.Schema(query=Query)
 
 def _source_dict_to_type(row: dict) -> SourceType:
     """Convert a repository source dict to a Strawberry SourceType."""
+    row = sanitize_source(row) or row
     return SourceType(
         id=row["id"],
         user_id=row["user_id"],
