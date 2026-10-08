@@ -13,7 +13,6 @@ Exports:
   SCALAR_TYPE_ARGS      — argument names that must be scalars (guardrail 6)
   STRING_TYPE_ARGS      — argument names that must be strings (guardrail 6)
   TOOL_LIST_OUTPUT_SCHEMA — field-level schema of list outputs (lineage validation)
-  EXECUTION_REASONING_CONTEXT — reasoning block for the Planner prompt
 
 All registries feed build_tool_api_block() and _validate_queue().
 Keep in sync with tool implementations in tools_basic.py and tools_advanced.py.
@@ -794,8 +793,4 @@ def build_reasoning_context(
     ])
 
     return "\n".join(lines)
-
-
-# Retain static constant for backward compatibility
-EXECUTION_REASONING_CONTEXT = build_reasoning_context(None)
 

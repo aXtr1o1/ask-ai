@@ -13,6 +13,8 @@ Pipeline for every query:
   4. The filter values are remapped from DB column names to the tool argument
      names (via Advance's retrieval mappings) and the matching module function
      is called directly.
+  4b. Date constraints ("date_filters") are applied in Python, not SQL — see
+      _apply_date_filters / _group_in_python below.
   5. The result is rendered — count / table / large dataset / graph — reusing
      the existing display-length threshold.
 
@@ -32,6 +34,7 @@ import re as _re
 import json
 import inspect
 
+import pandas as pd
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage
 
@@ -45,6 +48,10 @@ from app.api.advance.Understanding_Agent.conversation_memory import conversation
 from app.api.advance.analysis.metadata import get_metadata
 from app.api.advance.analysis.metadata.enum_values import get_enum_block
 from app.api.advance.retrieval.mappings import ALL_MAPPINGS
+# Date-filter logic reused from Advance — see _apply_date_filters below.
+from app.api.advance.execution_agent.tools.tool_helpers import _safe_apply, _clean_records
+# Turns a keyword-fallback/field-filter result into a sentence the final prompt can state.
+from app.services.keyword_match_context import extract_from_tool_response
 
 logger = logging.getLogger("langchain_service")
 logger.setLevel(logging.INFO)
@@ -117,6 +124,27 @@ def _map_filters_to_tool_args(module: str, filters: dict) -> dict:
     str_map, bool_map, num_map = ALL_MAPPINGS.get(module, ({}, {}, {}))
     combined = {**str_map, **bool_map, **num_map}
     return {combined.get(key, key): value for key, value in (filters or {}).items()}
+
+
+def _apply_date_filters(p_list: list, date_filters: list) -> list:
+    """Filter already-fetched records by the real date column (SQL never filters by date)."""
+    if not date_filters or not p_list:
+        return p_list
+    df, err = _safe_apply(pd.DataFrame(p_list), date_filters)
+    if err:
+        logger.warning("⚠️ Date filter could not be applied | error=%s", err.get("error"))
+        return []
+    return _clean_records(df.to_dict("records"))
+
+
+def _group_in_python(p_list: list, group_by_columns: list, aggregate_function: str) -> list | None:
+    """Group+count in Python (returns None for SUM/AVG — no numeric column is known here)."""
+    if not p_list:
+        return []
+    if aggregate_function != "COUNT":
+        return None
+    grouped = pd.DataFrame(p_list).groupby(group_by_columns, dropna=False).size().reset_index(name="result")
+    return _clean_records(grouped.to_dict("records"))
 
 
 class LangChainService(LangChainToolPathsMixin, LangChainResponseBuilderMixin):
@@ -211,6 +239,7 @@ class LangChainService(LangChainToolPathsMixin, LangChainResponseBuilderMixin):
         is_aggregate = bool(agent_out.get("is_aggregate"))
         group_by_columns = agent_out.get("group_by_columns") or None
         aggregate_function = agent_out.get("aggregate_function") if is_aggregate else None
+        date_filters = agent_out.get("date_filters") or []
 
         # Safety guard: is_aggregate=True without group_by_columns is invalid — the sp_*_aggregate
         # stored proc requires at least one grouping column. If the model omitted it, this is a
@@ -222,22 +251,24 @@ class LangChainService(LangChainToolPathsMixin, LangChainResponseBuilderMixin):
             )
             is_aggregate = False
             aggregate_function = None
-            
+
         limit = agent_out.get("limit")
         limit = int(limit) if isinstance(limit, (int, float)) else None
         response_type = agent_out.get("response_type")
         if response_type not in ("list", "count", "graph"):
             response_type = "list"
 
+        needs_python_regroup = is_aggregate and bool(date_filters)
+
         payload = _map_filters_to_tool_args(module, agent_out.get("filters") or {})
         payload.update({
             "user_name": user_name,
             "user_id": user_id,
-            "limit": limit,
+            "limit": None if date_filters else limit,
             "offset": 0,
-            "is_aggregate": is_aggregate,
-            "group_by_columns": group_by_columns,
-            "aggregate_function": aggregate_function,
+            "is_aggregate": False if needs_python_regroup else is_aggregate,
+            "group_by_columns": None if needs_python_regroup else group_by_columns,
+            "aggregate_function": None if needs_python_regroup else aggregate_function,
         })
 
         tool_fn = MODULE_TOOL_MAP[module]
@@ -258,6 +289,8 @@ class LangChainService(LangChainToolPathsMixin, LangChainResponseBuilderMixin):
             logger.error("❌ Module call failed for %s: %s", module, e, exc_info=True)
             parsed = {"p_list": [], "p_count": 0}
 
+        friendly_name = MODULE_FRIENDLY_NAMES.get(module, module.title())
+
         if isinstance(parsed, dict):
             p_list = parsed.get("p_list", [])
             p_count = parsed.get("p_count", len(p_list))
@@ -266,14 +299,37 @@ class LangChainService(LangChainToolPathsMixin, LangChainResponseBuilderMixin):
             p_count = len(p_list)
         display_count = int(p_count) if isinstance(p_count, (int, float)) and p_count >= 0 else len(p_list)
 
+        # Was this a keyword-fallback retry or a plain field filter? Carried through so the
+        # final answer can say so instead of silently presenting the fallback as a direct match.
+        search_context = extract_from_tool_response(parsed, entity=friendly_name.lower()) if isinstance(parsed, dict) else None
+
+        if date_filters:
+            before_count = len(p_list)
+            p_list = _apply_date_filters(p_list, date_filters)  # real date filter, applied post-fetch
+            logger.info(
+                "📅 [%s] date_filters=%s | before=%s | after=%s",
+                module.upper(), date_filters, before_count, len(p_list),
+            )
+
+            if needs_python_regroup:
+                grouped = _group_in_python(p_list, group_by_columns, aggregate_function)
+                is_aggregate = grouped is not None  # SUM/AVG: fall back to plain filtered list
+                if grouped is not None:
+                    p_list = grouped
+
+            if limit is not None:
+                p_list = p_list[:limit]  # SQL limit was skipped above; apply it now, post-filter
+            display_count = len(p_list)
+
         return {
             "module": module,
-            "friendly_name": MODULE_FRIENDLY_NAMES.get(module, module.title()),
+            "friendly_name": friendly_name,
             "p_list": p_list,
             "display_count": display_count,
             "is_aggregate": is_aggregate,
             "response_type": response_type,
             "filters": agent_out.get("filters") or {},
+            "search_context": search_context,
         }
 
     async def process_query(self, messages: list, user_name: str = None, user_id: str = None, session_id: str = None, is_graph: bool = False, is_after_clarification: bool = False, is_all_datasets: bool = False) -> tuple[str, str, list]:

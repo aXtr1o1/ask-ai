@@ -15,9 +15,10 @@ Two model-driven steps live here:
 get_system_prompt() is kept for scoped_memory_service, which still opens the
 model conversation with an identity/tone message.
 """
-from datetime import date
-
 from langchain_core.messages import SystemMessage
+
+# Literal today/this-month/etc. dates, reused from Advance instead of duplicated.
+from app.api.advance.execution_agent.prompt.prompts import build_date_context
 
 
 def get_system_prompt(user_name: str) -> SystemMessage:
@@ -37,26 +38,21 @@ Your source covers Parent Nodes (location, building, floor, spot) and Child Node
 """
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# CRITICAL DATE RULES — single source of truth, injected into the payload
-# prompt below. Every relative-date query must resolve through these exact
-# keywords; the model must never invent or hardcode a calendar date itself.
-# ─────────────────────────────────────────────────────────────────────────────
-CRITICAL_DATE_RULES = """
-CRITICAL DATE RULES:
-- Today's actual date is {today}. Use this for all relative date references.
-- User says "today" -> date_from="today" and date_to="today"
-- User says "yesterday" -> date_from="yesterday" and date_to="yesterday"
-- User says "this week" -> date_from="this week" and date_to="today"
-- User says "last week" -> date_from="last week" and date_to="last week"
-- User says "this month" -> date_from="this month" and date_to="today"
-- User says "last month" -> date_from="last month" and date_to="last month"
-- User says "this year" -> date_from="this year" and date_to="today"
-- User says "last year" -> date_from="last year" and date_to="last year"
-- User says NOTHING about a date -> do NOT include date_from or date_to in filters at all.
-- NEVER invent, guess, or hardcode a specific calendar date yourself. Only ever pass one of the
-  exact relative keywords above, an explicit "X days/weeks/months/years ago" phrase the user typed,
-  or an explicit YYYY-MM-DD date the user typed.
+# Dates are just another filter: {field, operator, value} — no date_from/date_to.
+DATE_FILTER_RULES = """
+{date_reference}
+
+DATE FILTER RULES:
+A date implied anywhere in the query becomes an entry in "date_filters" — never in "filters", and
+never as a word like "today" or "last month". Always read the actual calendar date (or date range)
+for whatever the user means from the CURRENT DATE REFERENCE block above, and pass that literal
+YYYY-MM-DD value. A single day needs a matching gte and lte pair on that same date; a range needs
+a gte for its start and an lte for its end. No date implied -> "date_filters": null.
+
+Each entry: {{"field": "<ExactDbColumnName>", "operator": "gte" or "lte", "value": "YYYY-MM-DD"}}.
+Choose "field" by reading the field descriptions in FIELDS AVAILABLE below and matching what the
+user actually means (e.g. when something was raised/created vs. when it was last modified) — not
+by name alone.
 """
 
 
@@ -142,8 +138,8 @@ Reply with ONLY strict JSON, no markdown fences, no explanation:
 # whether the user wants a count, a list of records, or a graph.
 # ─────────────────────────────────────────────────────────────────────────────
 def get_payload_prompt(query_summary: str, module: str, metadata_block: str, enum_block: str) -> str:
-    today = date.today().strftime("%A, %B %d, %Y")
-    date_rules = CRITICAL_DATE_RULES.format(today=today)
+    # Inject real calendar dates so relative phrases resolve to literal dates.
+    date_rules = DATE_FILTER_RULES.format(date_reference=build_date_context())
 
     return f"""You are building a database query payload for the "{module}" module of a facility
 management system, based on what the user asked.
@@ -167,6 +163,7 @@ ALLOWED VALUES FOR ENUM FIELDS (a filter on one of these fields MUST use one of 
 TASK: Return strict JSON, no markdown fences, no explanation, in exactly this shape:
 {{
   "filters": {{"<ExactDbColumnName>": "<value>"}},
+  "date_filters": [{{"field": "<ExactDbColumnName>", "operator": "gte" or "lte", "value": "YYYY-MM-DD"}}] or null,
   "limit": <integer or null>,
   "is_aggregate": true or false,
   "group_by_columns": ["<ExactDbColumnName>"] or null,
@@ -176,8 +173,7 @@ TASK: Return strict JSON, no markdown fences, no explanation, in exactly this sh
 
 RULES:
 - "filters" keys MUST be exact DB column names copied from FIELDS AVAILABLE above. Never invent a
-  field name. Use "date_from" / "date_to" as literal keys (not a column from the list above) for
-  any date-range filter, following the CRITICAL DATE RULES.
+  field name. Date constraints never go in "filters" — see DATE FILTER RULES above for "date_filters".
 - Only include a filter the user actually implied. Do not guess values.
 - "limit": set to an integer ONLY when the user explicitly asked for a specific number of results
   (e.g. "show 5", "top 10"). Otherwise null.
