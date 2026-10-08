@@ -186,7 +186,8 @@ SPOT_SCHEMA: dict[str, str] = {
 
     "CreatedTtm": (
         "Timestamp indicating when the spot record was created in the system. "
-        "Example: '2023-01-16 14:30:00','24-08-2026 13:53:33'"
+        "Format: 'YYYY-MM-DD HH:MM:SS'; preserve the time. "
+        "Example: '2023-01-16 14:30:00','2026-08-24 13:53:33'"
     ),
 
     "UpdatedTtm": (

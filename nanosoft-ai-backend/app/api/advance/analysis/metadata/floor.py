@@ -108,7 +108,8 @@ FLOOR_SCHEMA: dict[str, str] = {
 
     "CreatedTtm": (
         "Timestamp indicating when the floor record was created in the system. "
-        "Example: '2023-01-16 09:20:00','24-08-2026'"
+        "Format: 'YYYY-MM-DD HH:MM:SS' when time is available; preserve the time. "
+        "Example: '2023-01-16 09:20:00','2026-08-24'"
     ),
 
     "UpdatedTtm": (

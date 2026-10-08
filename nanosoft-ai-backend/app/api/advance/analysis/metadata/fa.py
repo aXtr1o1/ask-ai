@@ -109,29 +109,29 @@ FA_SCHEMA: dict[str, str] = {
 
     # --- Timestamps ---
     "RMComplainedDateTime": (
-        "Date and time the audit task was created. Format: 'DD-MM-YYYY HH:MM:SS'. "
-        "Example: '15-07-2026 09:30:15','18-07-2026 14:45:00'"
+        "Date and time the audit task was created. Format: 'YYYY-MM-DD HH:MM:SS'; preserve the time. "
+        "Example: '2026-07-15 09:30:15','2026-07-18 14:45:00'"
     ),
 
     "RMTeStartDateTime": (
         "Date and time the technician started the audit work. Null if not started. "
-        "Example: '15-07-2026 10:00:00','18-07-2026 15:00:00'"
+        "Example: '2026-07-15 10:00:00','2026-07-18 15:00:00'"
     ),
 
     "RMTeEndDateTime": (
         "Date and time the technician completed the audit. Null if not done. "
-        "Example: '15-07-2026 11:30:00','18-07-2026 16:20:00'"
+        "Example: '2026-07-15 11:30:00','2026-07-18 16:20:00'"
     ),
 
     "RMBDMWOCompletedDate": (
-    "Date the linked BDM work order was closed, format DD-MM-YYYY HH:MM:SS. "
-    "Null if still open. Example: '15-07-2026 12:00:00'."
+    "Date and time the linked BDM work order was closed, format YYYY-MM-DD HH:MM:SS. "
+    "Null if still open. Example: '2026-07-15 12:00:00'."
     ),
 
     "RMXComplaintDate": (
         "Date and time of the original complaint or request associated with this audit record. "
-        "Format: 'DD-MM-YYYY HH:MM:SS'. "
-        "Example: '14-07-2026 18:30:00','17-07-2026 08:45:00'"
+        "Format: 'YYYY-MM-DD HH:MM:SS'; preserve the time. "
+        "Example: '2026-07-14 18:30:00','2026-07-17 08:45:00'"
     ),
 
     # --- Metrics ---
@@ -182,7 +182,7 @@ FA_SCHEMA: dict[str, str] = {
 
     "RMETADate": (
         "Estimated completion date and time for the audit task. "
-        "Example: '20-07-2026 17:00:00','25-07-2026 18:30:00'"
+        "Example: '2026-07-20 17:00:00','2026-07-25 18:30:00'"
     ),
 
     "RMDownloadStat": (
@@ -301,11 +301,11 @@ FA_SCHEMA: dict[str, str] = {
 
     "CreatedTtm": (
         "Date and time when the audit record was created. "
-        "Example: '15-07-2026 09:15:00','18-07-2026 14:20:00'"
+        "Example: '2026-07-15 09:15:00','2026-07-18 14:20:00'"
     ),
 
     "UpdatedTtm": (
         "Date and time when the audit record was last updated. "
-        "Example: '15-07-2026 17:30:00','18-07-2026 18:10:00'"
+        "Example: '2026-07-15 17:30:00','2026-07-18 18:10:00'"
     ),
 }

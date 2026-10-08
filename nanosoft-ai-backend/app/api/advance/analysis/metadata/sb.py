@@ -73,7 +73,7 @@ SB_SCHEMA: dict[str, str] = {
 
     "PMSBLastSBDateTime": (
         "Date and time of the most recent standby event. "
-        "Example: '15-07-2026 10:30:00','18-07-2026 14:15:00'"
+        "Example: '2026-07-15 10:30:00','2026-07-18 14:15:00'"
     ),
 
     "PMSBStaffAssignBy": (
@@ -104,34 +104,34 @@ SB_SCHEMA: dict[str, str] = {
 
     # --- Timestamps ---
     "SBCreWoDateTime": (
-        "Scheduled date and time for this booking. Format: 'DD-MM-YYYY HH:MM:SS'. "
-        "Example: '15-07-2026 09:00:00','20-07-2026 14:30:00'"
+        "Scheduled date and time for this booking. Format: 'YYYY-MM-DD HH:MM:SS'; preserve the time. "
+        "Example: '2026-07-15 09:00:00','2026-07-20 14:30:00'"
     ),
 
     "SBCreGeneratedTtm": (
         "Date and time this booking record was system-generated. "
-        "Format: 'DD-MM-YYYY HH:MM:SS'. "
-        "Example: '15-07-2026 08:45:00','20-07-2026 14:15:00'"
+        "Format: 'YYYY-MM-DD HH:MM:SS'; preserve the time. "
+        "Example: '2026-07-15 08:45:00','2026-07-20 14:15:00'"
     ),
 
     "SBCreActualDate": (
-        "Actual date of the booking. Format: 'DD-MM-YYYY HH:MM:SS'. "
-        "Example: '15-07-2026 09:05:00','20-07-2026 14:35:00'"
+        "Actual date of the booking. Format: 'YYYY-MM-DD HH:MM:SS'; preserve the time if present. "
+        "Example: '2026-07-15 09:05:00','2026-07-20 14:35:00'"
     ),
 
     "SBCreWoCompletedDate": (
         "Date and time the booking was completed and closed. Null if still open. "
-        "Example: '15-07-2026 11:30:00','20-07-2026 17:00:00'"
+        "Example: '2026-07-15 11:30:00','2026-07-20 17:00:00'"
     ),
 
     "SBTechStartDateTime": (
         "Date and time the technician started the work. Null if not started. "
-        "Example: '15-07-2026 09:10:00','20-07-2026 14:40:00'"
+        "Example: '2026-07-15 09:10:00','2026-07-20 14:40:00'"
     ),
 
     "SBTechEndDateTime": (
         "Date and time the technician completed the work. Null if not finished. "
-        "Example: '15-07-2026 11:15:00','20-07-2026 16:45:00'"
+        "Example: '2026-07-15 11:15:00','2026-07-20 16:45:00'"
     ),
 
     # --- SLA / Metrics ---
@@ -283,11 +283,11 @@ SB_SCHEMA: dict[str, str] = {
 
     "CreatedTtm": (
         "Date and time when this schedule booking record was created. "
-        "Example: '15-07-2026 09:15:00','18-07-2026 14:20:00'"
+        "Example: '2026-07-15 09:15:00','2026-07-18 14:20:00'"
     ),
 
     "UpdatedTtm": (
         "Date and time when this schedule booking record was last updated. "
-        "Example: '15-07-2026 17:30:00','18-07-2026 18:10:00'"
+        "Example: '2026-07-15 17:30:00','2026-07-18 18:10:00'"
     ),
 }

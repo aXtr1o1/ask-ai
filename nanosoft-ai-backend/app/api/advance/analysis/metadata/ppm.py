@@ -104,23 +104,23 @@ PPM_SCHEMA: dict[str, str] = {
 
     # --- Timestamps ---
     "WoDateTime": (
-        "Scheduled date and time for this PPM task. Format: 'DD-MM-YYYY HH:MM:SS'. "
-        "Example: '15-07-2026 09:00:00','20-07-2026 14:30:00'"
+        "Scheduled date and time for this PPM task. Format: 'YYYY-MM-DD HH:MM:SS'; preserve the time. "
+        "Example: '2026-07-15 09:00:00','2026-07-20 14:30:00'"
     ),
 
     "WoCompletedDate": (
         "Date and time the PPM task was completed. Null for open tasks. "
-        "Example: '15-07-2026 11:15:00','20-07-2026 16:45:00'"
+        "Example: '2026-07-15 11:15:00','2026-07-20 16:45:00'"
     ),
 
     "PMTechStartDateTime": (
         "Date and time the technician started the work. Null if not started. "
-        "Example: '15-07-2026 09:15:00','20-07-2026 14:45:00'"
+        "Example: '2026-07-15 09:15:00','2026-07-20 14:45:00'"
     ),
 
     "PMTechEndDateTime": (
         "Date and time the technician completed the work. Null if not finished. "
-        "Example: '15-07-2026 11:00:00','20-07-2026 16:30:00'"
+        "Example: '2026-07-15 11:00:00','2026-07-20 16:30:00'"
     ),
 
     # --- Metrics ---
