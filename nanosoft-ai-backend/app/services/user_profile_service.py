@@ -8,6 +8,7 @@ UPDATE-only behavior:
 
 import logging
 from decimal import Decimal, ROUND_HALF_UP
+from psycopg2 import InterfaceError, OperationalError
 
 from app.api.database.postgres_client import get_db_cursor
 
@@ -107,52 +108,54 @@ def get_profile_name_by_external_user_id(
     user_id: int | None = None,
 ) -> tuple[str, int] | None:
     """
-    Resolve user_profile.name from external_user_id (and optionally user_id).
+    Resolve user_profile.name only when external_user_id and user_id identify
+    the same profile row.
 
-    When user_id is provided the lookup is scoped to that exact user,
-    preventing the wrong profile from being returned in multi-user orgs.
+    Both identifiers are required to prevent resolving the wrong profile.
 
     Example:
         external_user_id='poc', user_id=42
         -> ('vishal', 42)
     """
-    if not external_user_id:
+    if user_id is None or not external_user_id:
         return None
 
-    with get_db_cursor() as cur:
-        if user_id is not None:
-            cur.execute(
-                """
-                SELECT name, user_id
-                FROM public.user_profile
-                WHERE external_user_id = %s
-                  AND user_id = %s
-                LIMIT 1
-                """,
-                (external_user_id, user_id),
-            )
-        else:
-            cur.execute(
-                """
-                SELECT name, user_id
-                FROM public.user_profile
-                WHERE external_user_id = %s
-                LIMIT 1
-                """,
-                (external_user_id,),
-            )
+    row = None
+    for attempt in range(2):
+        try:
+            with get_db_cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT name, user_id
+                    FROM public.user_profile
+                    WHERE external_user_id = %s
+                      AND user_id = %s
+                    LIMIT 1
+                    """,
+                    (external_user_id, user_id),
+                )
 
-        row = cur.fetchone()
-
-        if not row:
+                row = cur.fetchone()
+            break
+        except (OperationalError, InterfaceError):
+            if attempt == 1:
+                raise
             logger.warning(
-                "⚠️ user_profile missing for external_user_id=%s user_id=%s",
+                "Profile lookup connection dropped; retrying with a fresh pooled connection "
+                "for external_user_id=%s user_id=%s",
                 external_user_id,
                 user_id,
             )
-            return None
 
-        return (row[0], row[1])
+    if not row:
+        logger.warning(
+            "⚠️ user_profile missing for external_user_id=%s user_id=%s",
+            external_user_id,
+            user_id,
+        )
+        return None
+
+    return (row[0], row[1])
 
 
 # =============================================================================
