@@ -109,12 +109,19 @@ module inherently contains Breakdown Maintenance work orders), do not
 re-apply that same category as a field-level filter within that module.
 Language in the query that merely names or describes the module itself is not a request for an additional filter.
 
-DATE FIELDS — DO NOT FILTER
-────────────────────────────
-Never put any date value into filter_values — not a real date, not a word
-like "today", "this month", "this year", "january", or any other date expression.
-Leave date fields completely out of filter_values.
-The Execution Agent handles all date filtering at runtime.
+FIELD SELECTION — ANSWER THE USER'S REQUEST
+───────────────────────────────────────────
+Select the schema fields needed to answer the user's request, based on the
+meaning of the question and the operation requested. Include fields needed to
+identify, filter, compare, group, sort, or report the requested information.
+Map the user's wording to the matching field descriptions in the schema; do
+not rely only on exact field-name matches.
+
+DATE FILTER VALUES
+──────────────────
+Never put date values or relative date expressions into filter_values. The
+Execution Agent handles date filtering at runtime using the selected date
+field and the date context.
 """
 
 def get_system_prompt(modules: list[str]) -> str:

@@ -1,5 +1,6 @@
 import psycopg2.extras
 from .config import log
+from .date_utils import normalize_date
 
 
 # ─────────────────────────────────────────────────────────────
@@ -32,10 +33,10 @@ def upsert_sb(cursor, records: list, user_id: int, user_name: str):
                 # Core Work Order Fields
                 r.get("SBCreMRNo"),
                 r.get("SBCreWorkOrder") or "",
-                r.get("SBCreWoDateTime"),
-                r.get("SBCreGeneratedTtm"),
-                r.get("SBCreActualDate"),
-                r.get("SBCreWoCompletedDate"),
+                normalize_date(r.get("SBCreWoDateTime")),
+                normalize_date(r.get("SBCreGeneratedTtm")),
+                normalize_date(r.get("SBCreActualDate")),
+                normalize_date(r.get("SBCreWoCompletedDate")),
                 r.get("SBCreParentCreationKey"),
                 r.get("SBCreSLAHours"),
                 r.get("SBCreMaintenanceHours"),
@@ -60,10 +61,10 @@ def upsert_sb(cursor, records: list, user_id: int, user_name: str):
                 r.get("SBTechName"),
                 r.get("PMTechRemarks"),
                 r.get("PMSBLastSBRemarks"),
-                r.get("PMSBLastSBDateTime"),
+                normalize_date(r.get("PMSBLastSBDateTime")),
                 r.get("PMSBStaffAssignBy"),
-                r.get("SBTechStartDateTime"),
-                r.get("SBTechEndDateTime"),
+                normalize_date(r.get("SBTechStartDateTime")),
+                normalize_date(r.get("SBTechEndDateTime")),
 
                 # Location
                 r.get("SBCrePPMLattitude"),

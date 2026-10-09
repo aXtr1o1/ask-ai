@@ -6,26 +6,8 @@ import {
   IconPlus,
   IconX,
   IconMessageReport,
+  IconMessageCircle as IconChat,
 } from "@tabler/icons-react";
-
-const IconChat = ({ size = 16, stroke = 2, ...props }: { size?: number; stroke?: number | string; [key: string]: any }) => {
-  const strokeWidth = typeof stroke === "number" ? stroke : 2;
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...props}
-    >
-      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-    </svg>
-  );
-};
 
 interface SpaceBookingProps {
   children: React.ReactNode;
@@ -92,7 +74,7 @@ export default function SpaceBooking({
   }, [isOpen]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", width: "100%", gap: "4px" }}>
+    <div className="space-booking-root" style={{ display: "flex", flexDirection: "column", width: "100%", gap: "4px" }}>
       {/* Dropdown Action Menu */}
       {isOpen && (
         <div

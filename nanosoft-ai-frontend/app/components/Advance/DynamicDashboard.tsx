@@ -14,68 +14,58 @@ import {
   AreaChart, Area, LabelList,
   ScatterChart, Scatter, ZAxis
 } from "recharts";
+import { IconChartBar, IconChartLine, IconClockHour4, IconCoin, IconPercentage, IconSum, IconUsers } from "@tabler/icons-react";
 
 // ─── Design Tokens ────────────────────────────────────────────────────────────
 const G = {
-  // Gold
-  gold:        "#D4AF37",
-  goldBright:  "#F7EF8A",
-  goldDim:     "#AA7C11",
-  goldGlow:    "rgba(212,175,55,0.35)",
-  goldBorder:  "rgba(212,175,55,0.28)",
-  goldBg:      "rgba(212,175,55,0.07)",
-  // Silver
-  silver:      "#C0C0C0",
-  silverBright:"#E8E8E8",
-  silverDim:   "#808090",
-  silverGlow:  "rgba(192,192,200,0.32)",
-  silverBorder:"rgba(192,192,200,0.26)",
-  silverBg:    "rgba(192,192,200,0.07)",
-  // Bronze (for #3 podium)
-  bronze:      "#CD7F32",
-  // Glass
-  glass:       "rgba(255,255,255,0.03)",
-  glassBorder: "rgba(255,255,255,0.07)",
-  textPrimary: "#f1f5f9",
-  textMuted:   "rgba(255,255,255,0.45)",
-  textFaint:   "rgba(255,255,255,0.22)",
+  gold: "var(--color-primary)",
+  goldBright: "var(--color-primary-strong)",
+  goldDim: "var(--color-primary-deep)",
+  goldGlow: "var(--color-focus-ring)",
+  goldBorder: "var(--chart-surface-border)",
+  goldBg: "var(--color-primary-soft)",
+  silver: "var(--color-text-muted)",
+  silverBright: "var(--color-text)",
+  silverDim: "var(--color-text-muted)",
+  silverGlow: "var(--color-focus-ring)",
+  silverBorder: "var(--chart-surface-border)",
+  silverBg: "var(--chart-surface)",
+  bronze: "var(--color-text-muted)",
+  glass: "var(--chart-surface)",
+  glassBorder: "var(--chart-surface-border)",
+  textPrimary: "var(--color-text)",
+  textMuted: "var(--color-text-muted)",
+  textFaint: "var(--color-text-muted)",
 };
 
 // Podium accent per rank index (0-based)
 function podiumColor(idx: number): string {
   if (idx === 0) return G.gold;
-  if (idx === 1) return G.silver;
-  if (idx === 2) return G.bronze;
+  if (idx === 1) return G.silverBright;
+  if (idx === 2) return G.goldDim;
   return G.textMuted;
 }
 
 // Rank-based fill: top bar = bright gold, bottom = muted slate.
 // This replaces rainbow coloring with a professional monochromatic gradient.
 function rankFill(idx: number, total: number): string {
-  const t = total > 1 ? idx / (total - 1) : 0;
-  // Interpolate: gold rgb(212,175,55) → slate rgb(96,100,120)
-  const r = Math.round(212 - t * (212 - 96));
-  const g = Math.round(175 - t * (175 - 100));
-  const b = Math.round(55  + t * (120 - 55));
-  return `rgb(${r},${g},${b})`;
+  return `var(--chart-${Math.min(idx, 7)})`;
 }
 
-// Cohesive multi-series palette (gold, silver, then harmonious accent colors)
 const CHART_COLORS = [
-  "#D4AF37","#C0C0C0","#818cf8","#34d399","#f472b6",
-  "#fb923c","#60a5fa","#a78bfa","#4ade80","#fbbf24",
+  "var(--chart-0)", "var(--chart-1)", "var(--chart-2)", "var(--chart-3)",
+  "var(--chart-4)", "var(--chart-5)", "var(--chart-6)", "var(--chart-7)",
 ];
 
-// KPI icon symbols per common metric title keywords
-function kpiIcon(title: string): string {
+function kpiIcon(title: string) {
   const t = title.toLowerCase();
-  if (/total|count|sum/.test(t))   return "◈";
-  if (/avg|average|mean/.test(t))  return "◎";
-  if (/rate|ratio|pct|%/.test(t))  return "◐";
-  if (/time|duration/.test(t))     return "◷";
-  if (/revenue|cost|price/.test(t)) return "◇";
-  if (/user|person|staff/.test(t)) return "◉";
-  return "◈";
+  if (/avg|average|mean/.test(t)) return <IconChartLine size={16} stroke={1.7} aria-hidden="true" />;
+  if (/rate|ratio|pct|%/.test(t)) return <IconPercentage size={16} stroke={1.7} aria-hidden="true" />;
+  if (/time|duration/.test(t)) return <IconClockHour4 size={16} stroke={1.7} aria-hidden="true" />;
+  if (/revenue|cost|price/.test(t)) return <IconCoin size={16} stroke={1.7} aria-hidden="true" />;
+  if (/user|person|staff/.test(t)) return <IconUsers size={16} stroke={1.7} aria-hidden="true" />;
+  if (/total|count|sum/.test(t)) return <IconSum size={16} stroke={1.7} aria-hidden="true" />;
+  return <IconChartBar size={16} stroke={1.7} aria-hidden="true" />;
 }
 
 // ─── Animation injector ───────────────────────────────────────────────────────
@@ -86,21 +76,19 @@ function injectAnimations() {
   s.setAttribute("data-dd", "1");
   s.textContent = `
     @keyframes ddFadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
-    @keyframes ddGlowPulse{0%,100%{box-shadow:0 0 8px rgba(212,175,55,.28),0 0 24px rgba(212,175,55,.08)}50%{box-shadow:0 0 20px rgba(212,175,55,.55),0 0 48px rgba(212,175,55,.18)}}
-    @keyframes ddGlowPulseSilver{0%,100%{box-shadow:0 0 8px rgba(192,192,200,.25),0 0 24px rgba(192,192,200,.07)}50%{box-shadow:0 0 18px rgba(192,192,200,.48),0 0 44px rgba(192,192,200,.16)}}
     @keyframes ddBarFill{from{width:0}}
     @keyframes ddCountUp{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
-    @keyframes ddShimmer{0%{background-position:-600px 0}100%{background-position:600px 0}}
-    .ddCard{animation:ddFadeUp .48s cubic-bezier(.16,1,.3,1) both}
-    .ddGlow{animation:ddGlowPulse 3.2s ease-in-out infinite}
-    .ddGlowSilver{animation:ddGlowPulseSilver 3.6s ease-in-out infinite}
-    .ddKpiVal{animation:ddCountUp .5s cubic-bezier(.16,1,.3,1) both}
+    .ddCard{animation:ddFadeUp .24s ease-out both}
+    .ddGlow,.ddGlowSilver{animation:ddFadeUp .24s ease-out both}
+    .ddKpiVal{font-variant-numeric:tabular-nums}
     .ddBar{animation:ddBarFill .9s cubic-bezier(.4,0,.2,1) both}
-    .ddCard:hover{transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease!important}
-    .ddTr:hover td{background:rgba(212,175,55,.04)!important;transition:background .15s}
-    .ddBtn{transition:all .15s ease;outline:none}
-    .ddBtn:hover:not(:disabled){background:rgba(212,175,55,.18)!important;box-shadow:0 0 12px rgba(212,175,55,.22)}
+    .ddCard:hover{transition:border-color .16s ease,background-color .16s ease!important}
+    .ddTr:hover td{background:var(--color-primary-soft)!important;transition:background-color .15s}
+    .ddBtn{transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+    .ddBtn:hover:not(:disabled){background:var(--color-primary-soft)!important}
+    .ddBtn:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
     @media (max-width:640px){.ddGrid{grid-template-columns:1fr!important;}}
+    @media (prefers-reduced-motion:reduce){.ddCard,.ddGlow,.ddGlowSilver,.ddKpiVal,.ddBar{animation:none!important}}
   `;
   document.head.appendChild(s);
 }
@@ -108,9 +96,9 @@ function injectAnimations() {
 // ─── Semantic color ───────────────────────────────────────────────────────────
 function sem(label: string, idx: number): string {
   const n = label.toLowerCase().trim();
-  if (/^(online|active|open|completed|yes|true|success|high)$/.test(n))      return "#10b981";
-  if (/^(offline|inactive|closed|failed|no|false|critical|expired)$/.test(n)) return "#f43f5e";
-  if (/^(pending|hold|warning|in progress|medium)$/.test(n))                  return "#f59e0b";
+  if (/^(online|active|open|completed|yes|true|success|high)$/.test(n)) return "var(--chart-positive)";
+  if (/^(offline|inactive|closed|failed|no|false|critical|expired)$/.test(n)) return "var(--chart-negative)";
+  if (/^(pending|hold|warning|in progress|medium)$/.test(n)) return "var(--chart-caution)";
   return CHART_COLORS[idx % CHART_COLORS.length];
 }
 
@@ -123,7 +111,7 @@ function humanKey(k: string): string {
 }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-interface KpiC   { type:"kpi"; title:string; value:string; raw:unknown; subtitle:string|null; sparkline?:number[]|null; delta?:number|null; delta_label?:string; }
+interface KpiC   { type:"kpi"; title:string; value:string; raw:unknown; subtitle:string|null; sparkline?:number[]|null; delta?:number|null; delta_label?:string; definition?:string; calculation?:string; interpretation?:string; }
 interface SumC   { type:"dashboard_summary"; title:string; category_key:string; metric_key:string; total_value:number; data:Record<string,unknown>[]; }
 interface RecC   { type:"record_cards"; title:string; data:Record<string,unknown>[]; }
 interface BarC   { type:"bar_chart"; title:string; x_key:string; y_key:string; data:Record<string,unknown>[]; }
@@ -140,23 +128,22 @@ interface DDProps { components:DC[]; explanation?:string; }
 
 // ─── Shared styles ────────────────────────────────────────────────────────────
 const goldPanel: React.CSSProperties = {
-  background: `linear-gradient(135deg,rgba(212,175,55,.07) 0%,rgba(212,175,55,.01) 60%,rgba(255,255,255,.02) 100%)`,
+  background: "var(--color-surface)",
   border: `1px solid ${G.goldBorder}`,
-  borderRadius: 16,
-  boxShadow: `0 6px 32px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.05)`,
+  borderRadius: 10,
+  boxShadow: "0 2px 8px rgba(0,0,0,.08)",
 };
-// Silver variant panel — used for alternating KPI cards and secondary panels
 const silverPanel: React.CSSProperties = {
-  background: `linear-gradient(135deg,rgba(192,192,200,.07) 0%,rgba(192,192,200,.01) 60%,rgba(255,255,255,.02) 100%)`,
+  background: "var(--color-surface)",
   border: `1px solid ${G.silverBorder}`,
-  borderRadius: 16,
-  boxShadow: `0 6px 32px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.05)`,
+  borderRadius: 10,
+  boxShadow: "0 2px 8px rgba(0,0,0,.08)",
 };
 const glassCard: React.CSSProperties = {
-  background: "linear-gradient(135deg,rgba(255,255,255,.055) 0%,rgba(255,255,255,.02) 100%)",
+  background: "var(--color-surface-raised)",
   border: `1px solid ${G.glassBorder}`,
-  borderRadius: 14,
-  boxShadow: "0 4px 24px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.06)",
+  borderRadius: 9,
+  boxShadow: "none",
 };
 
 // ─── Subcomponents ────────────────────────────────────────────────────────────
@@ -190,7 +177,7 @@ function CustomYTick({ y, payload, yW }: any) {
   const truncated = label && label.length > maxChars ? label.slice(0, maxChars - 1) + "…" : label;
   return (
     <g transform={`translate(10,${y})`}>
-      <text x={0} y={4} fill="rgba(255,255,255,.8)" fontSize={10.5} textAnchor="start" fontFamily="inherit">
+      <text x={0} y={4} fill={G.textPrimary} fontSize={10.5} textAnchor="start" fontFamily="inherit">
         {truncated}
       </text>
     </g>
@@ -260,19 +247,17 @@ function KpiGrid({items, activeFilter, allComponents}:{items:KpiC[]; activeFilte
   useEffect(()=>{injectAnimations();},[]);
   const n=items.length;
   const cols=n===1?1:n===2?2:n<=4?2:n<=6?3:4;
-  const iconColors=[G.gold,G.silver,"#34d399","#818cf8","#f472b6","#fb923c","#60a5fa"];
+  const iconColors=[G.gold,G.silverBright,G.goldDim];
   return (
     <div style={{display:"grid",gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,gap:12,width:"100%"}}>
       {items.map((kpi,i)=>{
         const isSilver=i%2===1;
         const panel=isSilver?silverPanel:goldPanel;
-        const valGrad=isSilver
-          ?`linear-gradient(135deg,${G.silverBright} 0%,${G.silver} 50%,${G.silverDim} 100%)`
-          :`linear-gradient(135deg,${G.goldBright}  0%,${G.gold}  50%,${G.goldDim}  100%)`;
+        const valGrad = isSilver ? G.textPrimary : G.gold;
         const accentC=isSilver?G.silver:G.gold;
         const glowCls=isSilver?"ddCard ddGlowSilver":"ddCard ddGlow";
         const ic=iconColors[i%iconColors.length];
-        const glowFilter=isSilver?`drop-shadow(0 0 6px ${G.silverGlow})`:`drop-shadow(0 0 6px ${G.goldGlow})`;
+        const glowFilter = "none";
 
         // BUG 1.4 FIX — suppress flat sparklines where all values are identical
         const sparkData = kpi.sparkline
@@ -289,8 +274,8 @@ function KpiGrid({items, activeFilter, allComponents}:{items:KpiC[]; activeFilte
             {/* Top row: title + icon badge */}
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:10}}>
               <span style={{fontSize:10,fontWeight:700,color:G.textMuted,textTransform:"uppercase",letterSpacing:".08em",lineHeight:1.4,maxWidth:"70%"}}>{kpi.title}{labelSuffix}</span>
-              <div style={{width:30,height:30,borderRadius:8,background:`${ic}14`,border:`1px solid ${ic}33`,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
-                <span style={{fontSize:14,color:ic,filter:`drop-shadow(0 0 4px ${ic}66)`}}>{kpiIcon(kpi.title)}</span>
+              <div style={{width:30,height:30,borderRadius:7,background:isSilver?"var(--chart-surface)":"var(--color-primary-soft)",border:`1px solid ${G.goldBorder}`,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,color:ic}}>
+                {kpiIcon(kpi.title)}
               </div>
             </div>
             {/* Value + Sparkline layout */}
@@ -319,8 +304,8 @@ function KpiGrid({items, activeFilter, allComponents}:{items:KpiC[]; activeFilte
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 3,
-                  color: kpi.delta > 0 ? "#10b981" : kpi.delta < 0 ? "#ef4444" : G.textMuted,
-                  background: kpi.delta > 0 ? "rgba(16,185,129,0.12)" : kpi.delta < 0 ? "rgba(239,68,68,0.12)" : "rgba(255,255,255,0.05)"
+                  color: kpi.delta > 0 ? G.gold : G.textMuted,
+                  background: kpi.delta > 0 ? G.goldBg : G.glass
                 }}>
                   {/* BUG 1.5 FIX — cap delta display to 999% to avoid partial-week inflation */}
                   {(() => {
@@ -338,6 +323,22 @@ function KpiGrid({items, activeFilter, allComponents}:{items:KpiC[]; activeFilte
                 <span style={{fontSize:10,color:G.textFaint,fontStyle:"italic"}}>—</span>
               )}
             </div>
+            {kpi.definition && (
+              <div style={{marginTop:10,paddingTop:9,borderTop:"1px solid var(--chart-surface-border)"}}>
+                <p style={{margin:0,fontSize:11,lineHeight:1.5,color:G.textMuted}}>{kpi.definition}</p>
+                {(kpi.calculation || kpi.interpretation) && (
+                  <details style={{marginTop:6,fontSize:11,color:G.textPrimary}}>
+                    <summary style={{cursor:"pointer",width:"fit-content",color:"var(--color-primary)",fontWeight:650,outlineColor:"var(--color-primary)"}}>
+                      How to read this KPI
+                    </summary>
+                    <div style={{display:"grid",gap:5,marginTop:7,lineHeight:1.5,color:G.textMuted}}>
+                      {kpi.calculation && <p style={{margin:0}}><strong style={{color:G.textPrimary}}>Calculation:</strong> {kpi.calculation}</p>}
+                      {kpi.interpretation && <p style={{margin:0}}><strong style={{color:G.textPrimary}}>Meaning:</strong> {kpi.interpretation}</p>}
+                    </div>
+                  </details>
+                )}
+              </div>
+            )}
             {/* Bottom accent line */}
             <div style={{position:"absolute",bottom:0,left:0,right:0,height:2,background:`linear-gradient(90deg,transparent,${accentC},transparent)`,opacity:.35}}/>
           </div>
@@ -461,10 +462,10 @@ function SummaryPanel({comp, activeFilter, toggleFilter}:{comp:SumC; activeFilte
                     <div style={{width:8,height:8,borderRadius:"50%",background:item.color,boxShadow:`0 0 6px ${item.color}`,flexShrink:0}}/>
                     <span style={{fontSize:12,fontWeight:600,color:G.textPrimary}}>{item.name}</span>
                   </div>
-                  <div style={{fontSize:12,fontWeight:800,color:"#fff",whiteSpace:"nowrap"}}>{item.value.toLocaleString()}<span style={{fontSize:10,fontWeight:400,color:G.textFaint,marginLeft:5}}>({item.pct.toFixed(1)}%)</span></div>
+                  <div style={{fontSize:12,fontWeight:800,color:G.textPrimary,whiteSpace:"nowrap"}}>{item.value.toLocaleString()}<span style={{fontSize:10,fontWeight:400,color:G.textFaint,marginLeft:5}}>({item.pct.toFixed(1)}%)</span></div>
                 </div>
-                <div style={{width:"100%",height:5,background:"rgba(255,255,255,.06)",borderRadius:3,overflow:"hidden"}}>
-                  <div className="ddBar" style={{width:`${item.pct}%`,height:"100%",borderRadius:3,animationDelay:`${idx*.08}s`,background:`linear-gradient(90deg,${item.color}cc,${item.color})`,boxShadow:`0 0 6px ${item.color}88`}}/>
+                <div style={{width:"100%",height:5,background:"var(--chart-surface-border)",borderRadius:3,overflow:"hidden"}}>
+                  <div className="ddBar" style={{width:`${item.pct}%`,height:"100%",borderRadius:3,animationDelay:`${idx*.08}s`,background:item.color}}/>
                 </div>
               </div>
             );
@@ -483,10 +484,10 @@ function SummaryPanel({comp, activeFilter, toggleFilter}:{comp:SumC; activeFilte
         <div style={{flex:"1 1 0",minWidth:0,height:barH}}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={paged} layout="vertical" margin={{top:2,right:16,bottom:4,left:8}}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,.04)" horizontal={false}/>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" horizontal={false}/>
               <XAxis type="number" domain={[0,globalMax]} tick={{fill:G.textMuted,fontSize:10}} axisLine={false} tickLine={false} tickFormatter={(v:number)=>v>=1000?`${(v/1000).toFixed(1)}k`:v.toLocaleString()}/>
               <YAxis type="category" dataKey="name" width={yW} tick={<CustomYTick yW={yW}/>} axisLine={false} tickLine={false} />
-              <Tooltip content={<Tip/>} cursor={{fill:"rgba(255,255,255,.03)"}}/>
+              <Tooltip content={<Tip/>} cursor={{fill:"var(--chart-surface)"}}/>
               <Bar 
                 dataKey="value" 
                 radius={[0,4,4,0]} 
@@ -527,7 +528,7 @@ function SummaryPanel({comp, activeFilter, toggleFilter}:{comp:SumC; activeFilte
             );
           })()}
           {/* Top-5 mini leaderboard — grows to fill available space */}
-          <div style={{background:"rgba(255,255,255,.03)",border:`1px solid ${G.glassBorder}`,borderRadius:10,padding:"10px 14px",flex:1,display:"flex",flexDirection:"column",gap:8,overflow:"hidden"}}>
+          <div style={{background:G.glass,border:`1px solid ${G.glassBorder}`,borderRadius:9,padding:"10px 14px",flex:1,display:"flex",flexDirection:"column",gap:8,overflow:"hidden"}}>
             <span style={{fontSize:9,fontWeight:700,color:G.textMuted,textTransform:"uppercase",letterSpacing:".06em"}}>Top 5 Overall</span>
             {sorted.slice(0,5).map((item,idx)=>{
               const pc=podiumColor(idx);
@@ -548,10 +549,10 @@ function SummaryPanel({comp, activeFilter, toggleFilter}:{comp:SumC; activeFilte
                 >
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
                     <span style={{fontSize:10,color:idx<3?pc:G.textPrimary,fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:105}} title={item.name}>{item.name}</span>
-                    <span style={{fontSize:10,fontWeight:800,color:idx<3?pc:"#fff",flexShrink:0,marginLeft:4}}>{item.value.toLocaleString()}</span>
+                    <span style={{fontSize:10,fontWeight:800,color:idx<3?pc:G.textPrimary,flexShrink:0,marginLeft:4}}>{item.value.toLocaleString()}</span>
                   </div>
-                  <div style={{width:"100%",height:3,background:"rgba(255,255,255,.06)",borderRadius:2,overflow:"hidden"}}>
-                    <div className="ddBar" style={{width:`${item.pct}%`,height:"100%",borderRadius:2,background:`linear-gradient(90deg,${pc}88,${pc})`,animationDelay:`${idx*.05}s`}}/>
+                  <div style={{width:"100%",height:3,background:"var(--chart-surface-border)",borderRadius:2,overflow:"hidden"}}>
+                    <div className="ddBar" style={{width:`${item.pct}%`,height:"100%",borderRadius:2,background:pc,animationDelay:`${idx*.05}s`}}/>
                   </div>
                 </div>
               );
@@ -594,10 +595,10 @@ function SummaryPanel({comp, activeFilter, toggleFilter}:{comp:SumC; activeFilte
                 >
                   <span style={{fontSize:10,fontWeight:800,color:pc,width:22,textAlign:"right",flexShrink:0,textShadow:idx<3?`0 0 6px ${pc}66`:"none"}}>#{idx+1}</span>
                   <span style={{width:130,color:G.textPrimary,fontWeight:500,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",flexShrink:0}} title={item.name}>{item.name}</span>
-                  <div style={{flex:1,height:6,background:"rgba(255,255,255,.06)",borderRadius:3,overflow:"hidden"}}>
-                    <div className="ddBar" style={{width:`${pctW}%`,height:"100%",borderRadius:3,background:`linear-gradient(90deg,${pc}88,${pc})`,animationDelay:`${idx*.04}s`}}/>
+                  <div style={{flex:1,height:6,background:"var(--chart-surface-border)",borderRadius:3,overflow:"hidden"}}>
+                    <div className="ddBar" style={{width:`${pctW}%`,height:"100%",borderRadius:3,background:pc,animationDelay:`${idx*.04}s`}}/>
                   </div>
-                  <span style={{fontWeight:800,color:idx<3?pc:"#fff",whiteSpace:"nowrap",width:60,textAlign:"right",textShadow:idx<3?`0 0 6px ${pc}44`:"none"}}>{item.value.toLocaleString()}</span>
+                  <span style={{fontWeight:800,color:idx<3?pc:G.textPrimary,whiteSpace:"nowrap",width:60,textAlign:"right"}}>{item.value.toLocaleString()}</span>
                   <span style={{color:G.textFaint,whiteSpace:"nowrap",width:42,textAlign:"right"}}>{item.pct.toFixed(1)}%</span>
                 </div>
               );
@@ -672,7 +673,7 @@ function RecordCards({comp, activeFilter}:{comp:RecC; activeFilter: {key: string
                 onMouseLeave={e=>{(e.currentTarget as HTMLElement).style.borderColor=G.glassBorder;(e.currentTarget as HTMLElement).style.boxShadow=glassCard.boxShadow as string;}}
               >
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:10}}>
-                  <span style={{fontSize:13,fontWeight:700,color:"#fff",lineHeight:1.3}}>{ct}</span>
+                  <span style={{fontSize:13,fontWeight:700,color:G.textPrimary,lineHeight:1.3}}>{ct}</span>
                   {cb&&<span style={{fontSize:9,fontWeight:800,color:G.goldBright,background:G.goldBg,border:`1px solid ${G.goldBorder}`,borderRadius:4,padding:"2px 7px",textTransform:"uppercase",whiteSpace:"nowrap",flexShrink:0}}>{cb}</span>}
                 </div>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,borderTop:`1px solid ${G.glassBorder}`,paddingTop:10}}>
@@ -691,8 +692,8 @@ function RecordCards({comp, activeFilter}:{comp:RecC; activeFilter: {key: string
       {mode==="table"&&(
         <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",borderRadius:10,border:`1px solid ${G.goldBorder}`,boxShadow:`0 0 24px rgba(0,0,0,.3)`}}>
           <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,textAlign:"left"}}>
-            <thead><tr style={{background:`linear-gradient(90deg,rgba(212,175,55,.12),rgba(212,175,55,.04))`,borderBottom:`1.5px solid ${G.goldBorder}`}}>{keys.map(col=><th key={col} style={{padding:"10px 14px",fontWeight:800,color:G.gold,fontSize:10,textTransform:"uppercase",letterSpacing:".06em",whiteSpace:"nowrap"}}>{humanKey(col)}</th>)}</tr></thead>
-            <tbody>{vis.map((row,ri)=><tr key={ri} className="ddTr" style={{borderBottom:`1px solid ${G.glassBorder}`,background:ri%2===1?"rgba(255,255,255,.012)":"transparent"}}>{keys.map(k=><td key={k} style={{padding:"8px 14px",color:G.textPrimary}}>{(row[k] === null || row[k] === undefined || row[k] === "" || String(row[k]) === "null") ? <span style={{color:G.textFaint}}>—</span> : String(row[k])}</td>)}</tr>)}</tbody>
+            <thead><tr style={{background:G.goldBg,borderBottom:`1px solid ${G.goldBorder}`}}>{keys.map(col=><th key={col} style={{padding:"10px 14px",fontWeight:700,color:G.gold,fontSize:10,textTransform:"uppercase",letterSpacing:".06em",whiteSpace:"nowrap"}}>{humanKey(col)}</th>)}</tr></thead>
+            <tbody>{vis.map((row,ri)=><tr key={ri} className="ddTr" style={{borderBottom:`1px solid ${G.glassBorder}`,background:ri%2===1?G.glass:"transparent"}}>{keys.map(k=><td key={k} style={{padding:"8px 14px",color:G.textPrimary}}>{(row[k] === null || row[k] === undefined || row[k] === "" || String(row[k]) === "null") ? <span style={{color:G.textFaint}}>—</span> : String(row[k])}</td>)}</tr>)}</tbody>
           </table>
         </div>
       )}
@@ -723,10 +724,10 @@ function DynBar({comp, activeFilter, toggleFilter}:{comp:BarC; activeFilter: {ke
       <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",width:"100%",height:Math.min(d.length*28+60,380)}}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={d} layout="vertical" margin={{top:4,right:20,bottom:4,left:8}}>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,.04)" horizontal={false}/>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" horizontal={false}/>
             <XAxis type="number" tick={{fill:G.textMuted,fontSize:10}} axisLine={false} tickLine={false} tickFormatter={(v:number)=>v>=1000?`${(v/1000).toFixed(1)}k`:v.toLocaleString()}/>
             <YAxis type="category" dataKey={comp.x_key} width={yW} tick={<CustomYTick yW={yW}/>} axisLine={false} tickLine={false} />
-            <Tooltip content={<Tip/>} cursor={{fill:"rgba(255,255,255,.03)"}}/>
+            <Tooltip content={<Tip/>} cursor={{fill:"var(--chart-surface)"}}/>
             <Bar 
               dataKey={comp.y_key} 
               maxBarSize={10} 
@@ -773,7 +774,7 @@ function DynTs({comp, activeFilter}:{comp:TsC; activeFilter: {key: string; value
       <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",width:"100%",height:240}}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={displayData} margin={{top:4,right:24,bottom:4,left:0}}>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,.04)"/>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)"/>
             {/* BUG 2.3 FIX — angled labels prevent overlap on mobile */}
             <XAxis dataKey={comp.x_key} tick={{fill:G.textMuted,fontSize:10}} axisLine={false} tickLine={false} interval="preserveStartEnd" angle={-35} textAnchor="end" height={45}/>
             <YAxis tick={{fill:G.textMuted,fontSize:10}} axisLine={false} tickLine={false} tickFormatter={(v:number)=>v>=1000?`${(v/1000).toFixed(1)}k`:v.toLocaleString()}/>
@@ -803,12 +804,7 @@ function isStatusValue(cell: string): boolean {
 function getStatusStyle(cell: string): { color: string; bg: string } | null {
   if (!isStatusValue(cell)) return null;
   const color = sem(cell, 0);
-  const bgMap: Record<string, string> = {
-    "#10b981": "rgba(16,185,129,0.12)",
-    "#f43f5e": "rgba(244,63,94,0.12)",
-    "#f59e0b": "rgba(245,158,11,0.12)",
-  };
-  return { color, bg: bgMap[color] || "rgba(255,255,255,0.05)" };
+  return { color, bg: color === "var(--chart-0)" || color === "var(--chart-4)" ? G.goldBg : G.glass };
 }
 
 // ─── Table ────────────────────────────────────────────────────────────────────
@@ -855,7 +851,7 @@ function DynTable({comp, activeFilter, toggleFilter}:{comp:TabC; activeFilter: {
       <div style={{overflowX:"auto",borderRadius:10,border:`1px solid ${G.goldBorder}`,boxShadow:`0 0 24px rgba(0,0,0,.3)`}}>
         <table style={{width:"100%",minWidth:"max-content",borderCollapse:"collapse",fontSize:12,textAlign:"left"}}>
           <thead>
-            <tr style={{background:`linear-gradient(90deg,rgba(212,175,55,.12),rgba(212,175,55,.04))`,borderBottom:`1.5px solid ${G.goldBorder}`}}>
+            <tr style={{background:"var(--color-primary-soft)",borderBottom:`1px solid ${G.goldBorder}`}}>
               {comp.columns.map((c, ci)=>(
                 <th key={c} style={{
                   padding:"10px 14px",
@@ -874,7 +870,7 @@ function DynTable({comp, activeFilter, toggleFilter}:{comp:TabC; activeFilter: {
           </thead>
           <tbody>
             {vis.map((row,ri)=>(
-              <tr key={ri} className="ddTr" style={{borderBottom:ri<vis.length-1?`1px solid ${G.glassBorder}`:"none",background:ri%2===1?"rgba(255,255,255,.012)":"transparent"}}>
+              <tr key={ri} className="ddTr" style={{borderBottom:ri<vis.length-1?`1px solid ${G.glassBorder}`:"none",background:ri%2===1?"var(--color-surface-raised)":"transparent"}}>
                 {row.map((cell,ci)=>{
                   const isNumeric = parsedCols[ci].isNumeric;
                   const isPercent = cell.endsWith("%") && !isNaN(parseFloat(cell));
@@ -905,7 +901,7 @@ function DynTable({comp, activeFilter, toggleFilter}:{comp:TabC; activeFilter: {
                     cellContent = (
                       <div style={{display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end"}}>
                         <span style={{fontSize: 11, width: 42, textAlign: "right"}}>{cell}</span>
-                        <div style={{flex: 1, maxWidth: 80, height: 6, background: "rgba(255,255,255,.06)", borderRadius: 3, overflow: "hidden", minWidth: 40}}>
+                        <div style={{flex: 1, maxWidth: 80, height: 6, background: "var(--chart-surface-border)", borderRadius: 3, overflow: "hidden", minWidth: 40}}>
                           <div style={{width: `${Math.min(Math.max(val, 0), 100)}%`, height: "100%", background: G.gold, borderRadius: 3}} />
                         </div>
                       </div>
@@ -918,7 +914,7 @@ function DynTable({comp, activeFilter, toggleFilter}:{comp:TabC; activeFilter: {
                       <span style={{
                         padding: isTop20 ? "2px 6px" : "0px",
                         borderRadius: 4,
-                        background: isTop20 ? "rgba(212,175,55,0.08)" : "transparent",
+                        background: isTop20 ? G.goldBg : "transparent",
                         color: isTop20 ? G.gold : G.textPrimary,
                         fontWeight: isTop20 ? 700 : 500
                       }}>
@@ -967,7 +963,7 @@ function TxtBlock({value}:{value:string}) {
       </div>
     );
   }
-  return <p style={{margin:0,fontSize:13,color:"rgba(255,255,255,.72)",lineHeight:1.7}}>{value}</p>;
+  return <p style={{margin:0,fontSize:13,color:G.textPrimary,lineHeight:1.7}}>{value}</p>;
 }
 
 // ─── Layout Grouper — pairs components to fill horizontal space ───────────────
@@ -1053,7 +1049,7 @@ function DynDonut({comp, activeFilter, toggleFilter}:{comp:DonutC; activeFilter:
               >
                 <div style={{width:8,height:8,borderRadius:2,background:item.color,flexShrink:0}}/>
                 <span style={{flex:1,fontSize:11,color:G.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={item.name}>{item.name}</span>
-                <span style={{fontSize:11,fontWeight:800,color:"#fff",whiteSpace:"nowrap"}}>{item.value.toLocaleString()}</span>
+                <span style={{fontSize:11,fontWeight:800,color:G.textPrimary,whiteSpace:"nowrap"}}>{item.value.toLocaleString()}</span>
                 <span style={{fontSize:10,color:G.textFaint,width:38,textAlign:"right"}}>{total>0?((item.value/total)*100).toFixed(1):0}%</span>
               </div>
             );
@@ -1092,7 +1088,7 @@ function DynGroupedBar({comp, activeFilter, toggleFilter}:{comp:GrpBarC; activeF
   
   const ml = Math.max(...d.map((r:any)=>String(r[comp.category_key]).length), 1);
   const yW = Math.min(Math.max(ml*7.2, 80), 180);
-  const GRP_COLORS = [G.gold,G.silver,"#818cf8","#34d399","#f472b6","#fb923c","#60a5fa","#a78bfa"];
+  const GRP_COLORS = CHART_COLORS;
   
   return (
     <div style={{display:"flex",flexDirection:"column",gap:4}}>
@@ -1100,11 +1096,11 @@ function DynGroupedBar({comp, activeFilter, toggleFilter}:{comp:GrpBarC; activeF
       <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",width:"100%",height:barH}}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={paged} layout="vertical" margin={{top:4,right:20,bottom:4,left:8}}>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,.04)" horizontal={false}/>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" horizontal={false}/>
             <XAxis type="number" tick={{fill:G.textMuted,fontSize:10}} axisLine={false} tickLine={false}
               tickFormatter={(v:number)=>v>=1000?`${(v/1000).toFixed(1)}k`:v.toLocaleString()}/>
             <YAxis type="category" dataKey={comp.category_key} width={yW} tick={<CustomYTick yW={yW}/>} axisLine={false} tickLine={false} />
-            <Tooltip content={<Tip/>} cursor={{fill:"rgba(255,255,255,.03)"}}/>
+            <Tooltip content={<Tip/>} cursor={{fill:"var(--color-primary-soft)"}}/>
             <Legend wrapperStyle={{fontSize:10,color:G.textMuted,paddingTop:6}} formatter={(v:string)=>humanKey(v)}/>
             {comp.metric_keys.map((k,i)=>(
               <Bar 
@@ -1139,7 +1135,7 @@ function DynGroupedBar({comp, activeFilter, toggleFilter}:{comp:GrpBarC; activeF
       </div>
       {/* Pagination controls inside dashboard card */}
       {tPages > 1 && (
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:14,borderTop:"1px solid rgba(255,255,255,.05)",paddingTop:12}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:14,borderTop:`1px solid ${G.glassBorder}`,paddingTop:12}}>
           <PBtn disabled={page===0} onClick={()=>setPage(p=>p-1)}>‹ Previous</PBtn>
           <span style={{fontSize:11,color:G.textMuted}}>Showing {page*GPAGE+1}–{Math.min((page+1)*GPAGE,total)} of {total} categories</span>
           <PBtn disabled={page>=tPages-1} onClick={()=>setPage(p=>p+1)}>Next ›</PBtn>
@@ -1158,7 +1154,7 @@ function DynArea({comp, activeFilter}:{comp:AreaC; activeFilter: {key: string; v
     ? comp.data.filter(r => String(r[activeFilter.key]) === activeFilter.value)
     : comp.data;
 
-  const AREA_COLORS = [G.gold,G.silver,"#818cf8","#34d399","#f472b6"];
+  const AREA_COLORS = CHART_COLORS;
   return (
     <div style={{display:"flex",flexDirection:"column",gap:4}}>
       <SecLabel label={comp.title}/>
@@ -1174,7 +1170,7 @@ function DynArea({comp, activeFilter}:{comp:AreaC; activeFilter: {key: string; v
                 </linearGradient>
               ))}
             </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,.04)"/>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)"/>
             {/* BUG 2.3 FIX — angled labels prevent overlap on mobile */}
             <XAxis dataKey={comp.x_key} tick={{fill:G.textMuted,fontSize:10}} axisLine={false} tickLine={false} interval="preserveStartEnd" angle={-35} textAnchor="end" height={45}/>
             <YAxis tick={{fill:G.textMuted,fontSize:10}} axisLine={false} tickLine={false}
@@ -1218,7 +1214,7 @@ function DynGauge({comp}:{comp:GaugeC}) {
               stroke="none"
             >
               <Cell fill={G.gold} />
-              <Cell fill="rgba(255,255,255,0.06)" />
+              <Cell fill="var(--chart-surface-border)" />
             </Pie>
           </PieChart>
         </ResponsiveContainer>
@@ -1232,7 +1228,7 @@ function DynGauge({comp}:{comp:GaugeC}) {
           flexDirection: "column",
           alignItems: "center"
         }}>
-          <span style={{fontSize: 22, fontWeight: 900, color: "#fff", lineHeight: 1}}>{val}%</span>
+          <span style={{fontSize: 22, fontWeight: 800, color: G.textPrimary, lineHeight: 1}}>{val}%</span>
         </div>
       </div>
     </div>
@@ -1266,7 +1262,7 @@ function DynScatter({comp, activeFilter, toggleFilter}:{comp:ScatterC; activeFil
       <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",width:"100%",height:240}}>
         <ResponsiveContainer width="100%" height="100%">
           <ScatterChart margin={{top:12,right:20,bottom:4,left:0}}>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,.04)"/>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)"/>
             <XAxis 
               type="number" 
               dataKey="x" 
@@ -1290,9 +1286,9 @@ function DynScatter({comp, activeFilter, toggleFilter}:{comp:ScatterC; activeFil
                   const d = payload[0].payload;
                   return (
                     <div style={{background:"rgba(20,20,20,0.9)",border:`1px solid ${G.goldBorder}`,padding:"8px 12px",borderRadius:8,fontSize:11}}>
-                      <div style={{fontWeight:700,color:"#fff",marginBottom:4}}>{d.label}</div>
-                      <div style={{color:G.textMuted}}>{humanKey(comp.x_key)}: <span style={{color:"#fff",fontWeight:600}}>{d.x.toLocaleString()}</span></div>
-                      <div style={{color:G.textMuted}}>{humanKey(comp.y_key)}: <span style={{color:"#fff",fontWeight:600}}>{d.y.toLocaleString()}</span></div>
+                      <div style={{fontWeight:700,color:G.textPrimary,marginBottom:4}}>{d.label}</div>
+                      <div style={{color:G.textMuted}}>{humanKey(comp.x_key)}: <span style={{color:G.textPrimary,fontWeight:600}}>{d.x.toLocaleString()}</span></div>
+                      <div style={{color:G.textMuted}}>{humanKey(comp.y_key)}: <span style={{color:G.textPrimary,fontWeight:600}}>{d.y.toLocaleString()}</span></div>
                     </div>
                   );
                 }
@@ -1451,10 +1447,10 @@ export default function DynamicDashboard({components,explanation}:DDProps) {
   const groups=layoutGroups(rest);
 
   return (
-    <div style={{display:"flex",flexDirection:"column",gap:14,fontFamily:"var(--font-sans,'Inter',sans-serif)",width:"100%"}}>
+    <div className="advance-dashboard" style={{display:"flex",flexDirection:"column",gap:14,fontFamily:"var(--font-sans)",width:"100%"}}>
       {explanation&&(
         <div className="ddCard" style={{...goldPanel,padding:"12px 18px",borderLeft:`3px solid ${G.goldBorder}`}}>
-          <p style={{margin:0,fontSize:13,lineHeight:1.7,color:"rgba(255,255,255,.72)"}}>{explanation}</p>
+          <p style={{margin:0,fontSize:13,lineHeight:1.7,color:G.textPrimary}}>{explanation}</p>
         </div>
       )}
       
@@ -1481,8 +1477,8 @@ export default function DynamicDashboard({components,explanation}:DDProps) {
             onClick={() => setActiveFilter(null)}
             className="ddBtn"
             style={{
-              background: "rgba(255,255,255,0.08)",
-              border: "1px solid rgba(255,255,255,0.15)",
+              background: G.glass,
+              border: `1px solid ${G.glassBorder}`,
               color: G.textPrimary,
               borderRadius: 6,
               fontSize: 10,
@@ -1513,9 +1509,9 @@ export default function DynamicDashboard({components,explanation}:DDProps) {
             <div style={{
               padding: "14px 20px",
               borderRadius: 10,
-              background: "rgba(244,63,94,0.08)",
-              border: "1px solid rgba(244,63,94,0.25)",
-              color: "#f43f5e",
+              background: "var(--color-primary-soft)",
+              border: "1px solid var(--color-primary)",
+              color: "var(--color-text)",
               fontSize: 13,
               fontWeight: 600
             }}>

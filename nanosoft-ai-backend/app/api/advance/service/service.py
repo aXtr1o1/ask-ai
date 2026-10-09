@@ -3,6 +3,7 @@ import logging
 import asyncio
 import queue as _queue
 import threading
+from datetime import datetime
 
 from app.api.advance.pipeline import advance_pipeline
 from app.api.advance.Understanding_Agent.agent import classify_query
@@ -23,6 +24,29 @@ from app.services.user_profile_service import (
 )
 
 logger = logging.getLogger("advance.service")
+
+
+def _collect_date_values(value):
+    """Collect ISO date/timestamp values from arbitrary retrieved records."""
+    if isinstance(value, dict):
+        for item in value.values():
+            yield from _collect_date_values(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _collect_date_values(item)
+    elif isinstance(value, str) and len(value.strip()) >= 7:
+        candidate = value.strip()
+        for parse in (
+            lambda: datetime.fromisoformat(candidate.replace("Z", "+00:00")),
+            lambda: datetime.strptime(candidate, "%d-%m-%Y"),
+            lambda: datetime.strptime(candidate, "%d/%m/%Y"),
+            lambda: datetime.strptime(candidate, "%Y/%m/%d"),
+        ):
+            try:
+                yield parse().date()
+                break
+            except (ValueError, TypeError):
+                continue
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -311,6 +335,46 @@ def _run_streaming_pipeline(
                 suggested_format=response_format,
                 user_specified=user_specified,
             )
+
+            # Attach the actual retrieval scope so answers can distinguish an
+            # unbounded count from a date-limited result. Coverage is inferred
+            # from returned values and does not depend on module-specific fields.
+            coverage = list(_collect_date_values(retrieved_data))
+            formatting_context["search_context"] = {
+                "modules": modules,
+                "filters": {
+                    mod: filter_values.get(mod, {}) for mod in modules
+                    if filter_values.get(mod)
+                },
+                "selected_fields": {
+                    mod: list(filter_fields.get(mod, {}).keys()) for mod in modules
+                },
+                "retrieved_record_counts": {
+                    mod: len((retrieved_data.get(mod, {}) or {}).get("p_list") or [])
+                    for mod in modules
+                },
+                "limit": limit,
+                "available_data_date_coverage": {
+                    "start": min(coverage).isoformat(),
+                    "end": max(coverage).isoformat(),
+                } if coverage else None,
+            }
+
+            # Keep genuine zero-row retrievals distinct from computations that
+            # return zero. The Formatting Agent can then ask for a useful,
+            # query-specific refinement using the filters that were actually tried.
+            empty_modules = [
+                mod for mod in modules
+                if not (retrieved_data.get(mod, {}).get("p_list") or [])
+            ]
+            if modules and len(empty_modules) == len(modules):
+                formatting_context["shape_descriptor"] = {
+                    "shape": "empty_retrieval",
+                    "reason": "The requested retrieval returned no matching records.",
+                }
+                formatting_context["response_format"] = "PLAIN_TEXT"
+                formatting_context["final_answer"] = None
+                formatting_context["dashboard"] = []
 
             stream_queue.put({
                 "status": "running_end",

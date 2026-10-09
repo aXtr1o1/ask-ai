@@ -105,7 +105,14 @@ def load_records_as_dataframe(state_or_data, module: str) -> pd.DataFrame:
     if not records:
         return pd.DataFrame()
 
-    return pd.DataFrame(records)
+    df = pd.DataFrame(records)
+    # Normalize missing-value encodings across every module field, not only
+    # staff assignment columns. This keeps empty strings and UI/source
+    # sentinels such as "(EMPTY)" consistent with SQL NULL for all tools.
+    for column in df.select_dtypes(include=["object", "string"]).columns:
+        text_values = df[column].astype("string").str.strip().str.casefold()
+        df.loc[text_values.isin({"", "null", "none", "nan", "(empty)"}), column] = pd.NA
+    return df
 
 
 # =============================================================================
@@ -159,10 +166,38 @@ def _try_parse_date(value: str):
     Try to parse `value` as a date.  Returns a datetime.date on success,
     None on failure.  Accepts DD-MM-YYYY, YYYY-MM-DD, and common variants.
     """
+    parsed = _parse_date_value(value)
+    return None if pd.isna(parsed) else parsed
+
+
+def _parse_date_value(value):
+    """Parse one date without interpreting ISO year-month-day as day-first."""
+    if value is None or pd.isna(value):
+        return pd.NaT
+    if isinstance(value, (datetime, pd.Timestamp)):
+        return value.date()
+
+    value = str(value).strip()
+    if not value:
+        return pd.NaT
+
+    # Synced date strings use ISO order, optionally followed by a time.
+    if re.match(r"^\d{4}-\d{2}-\d{2}(?:$|[ T])", value):
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00")).date()
+        except ValueError:
+            return pd.NaT
+
     try:
-        return pd.to_datetime(value, dayfirst=True).date()
+        parsed = pd.to_datetime(value, dayfirst=True, errors="coerce")
+        return pd.NaT if pd.isna(parsed) else parsed.date()
     except Exception:
-        return None
+        return pd.NaT
+
+
+def _parse_date_series(values: pd.Series) -> pd.Series:
+    """Parse mixed ISO and legacy day-first date values consistently."""
+    return values.map(_parse_date_value)
 
 
 # =============================================================================
@@ -233,16 +268,23 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
             )
 
         normalized_value = value.strip().upper()
+        # Upstream BDM records can encode missing assignments as actual NULLs,
+        # blank strings, or display sentinels such as "(EMPTY)". Normalize
+        # these consistently so a null filter does not miss unassigned rows.
+        missing_text = df[actual].fillna("").astype(str).str.strip().str.casefold()
+        is_missing = df[actual].isna() | missing_text.isin(
+            {"", "null", "none", "nan", "(empty)"}
+        )
         if normalized_value == "IS NOT NULL" or operator == "is not null":
-            df = df[df[actual].notna()]
+            df = df[~is_missing]
             continue
         if normalized_value == "IS NULL" or operator == "is null":
-            df = df[df[actual].isna()]
+            df = df[is_missing]
             continue
 
         if value.strip().lower() == "current_year":
-            date_col = pd.to_datetime(df[actual], dayfirst=True, errors="coerce")
-            df = df[date_col.dt.year == today.year]
+            date_col = _parse_date_series(df[actual])
+            df = df[date_col.map(lambda parsed: parsed.year if not pd.isna(parsed) else None) == today.year]
             continue
 
         # Single-day equality ("eq", or no operator at all) against a value
@@ -252,9 +294,9 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
         if operator in ("eq", ""):
             target = _try_parse_date(value)
             if target is not None:
-                date_col = pd.to_datetime(df[actual], dayfirst=True, errors="coerce")
+                date_col = _parse_date_series(df[actual])
                 if date_col.notna().any():
-                    df = df[date_col.dt.date == target]
+                    df = df[date_col == target]
                     continue
 
         if operator in _DATE_OPERATORS:
@@ -280,7 +322,7 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
                     df = df[numeric_col <= numeric_target]
                 continue
 
-            date_col = pd.to_datetime(df[actual], dayfirst=True, errors="coerce").dt.date
+            date_col = _parse_date_series(df[actual])
             target = _try_parse_date(value)
             if target is None:
                 raise ValueError(
