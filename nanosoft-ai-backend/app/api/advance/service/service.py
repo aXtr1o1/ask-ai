@@ -312,6 +312,31 @@ def _run_streaming_pipeline(
                 user_specified=user_specified,
             )
 
+            # Keep genuine zero-row retrievals distinct from computations that
+            # return zero. The Formatting Agent can then ask for a useful,
+            # query-specific refinement using the filters that were actually tried.
+            empty_modules = [
+                mod for mod in modules
+                if not (retrieved_data.get(mod, {}).get("p_list") or [])
+            ]
+            if modules and len(empty_modules) == len(modules):
+                formatting_context["shape_descriptor"] = {
+                    "shape": "empty_retrieval",
+                    "reason": "The requested retrieval returned no matching records.",
+                }
+                formatting_context["response_format"] = "PLAIN_TEXT"
+                formatting_context["final_answer"] = None
+                formatting_context["dashboard"] = []
+                formatting_context["search_context"] = {
+                    "modules": modules,
+                    "filter_fields": {
+                        mod: filter_fields.get(mod, {}) for mod in modules
+                    },
+                    "filter_values": {
+                        mod: filter_values.get(mod, {}) for mod in modules
+                    },
+                }
+
             stream_queue.put({
                 "status": "running_end",
                 "stage": "Execution Agent",

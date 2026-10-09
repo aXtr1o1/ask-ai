@@ -74,6 +74,7 @@ def format_response(
     response_format   = formatting_context.get("response_format",   "PLAIN_TEXT").upper()
     final_answer      = formatting_context.get("final_answer",      None)
     shape_descriptor  = formatting_context.get("shape_descriptor",  {})
+    search_context    = formatting_context.get("search_context")
     # Dashboard component list produced by DashboardComposer (deterministic, no LLM).
     # May be an empty list if composition was skipped or failed gracefully.
     dashboard         = formatting_context.get("dashboard",          [])
@@ -87,6 +88,13 @@ def format_response(
     ]
 
     is_data_heavy = response_format in _DATA_HEAVY_FORMATS
+    search_context_block = (
+        "Search context:\n"
+        + json.dumps(search_context, indent=2, ensure_ascii=False, default=str)
+        + "\n\n"
+        if search_context is not None
+        else ""
+    )
 
     _log_input(response_format, query_summary or "", planned_steps, final_answer)
 
@@ -110,6 +118,7 @@ def format_response(
             f"Format: {response_format}\n\n"
             f"User question:\n{query_summary or '(not provided)'}\n\n"
             f"Computation steps:\n{json.dumps(planned_steps, indent=2)}\n\n"
+            f"{search_context_block}"
             f"Computed result:\n{json.dumps(final_answer, indent=2, default=str)}\n"
         )
 
