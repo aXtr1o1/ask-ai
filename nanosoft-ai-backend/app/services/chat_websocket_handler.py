@@ -807,7 +807,7 @@ async def ws_chat_endpoint(websocket: WebSocket):
                         memory_store[session_id]["pending_table"] = None
                         memory_store[session_id]["pending_table_context"] = None
                         logger.info("⚠️ Non-yes/no after table question — clearing pending_table, processing as new query")
-            
+
             # ── Continue to normal query processing ──
             logger.info(f"WS Request | user_name={user_name} | session_id={session_id} | query={user_query}")
             

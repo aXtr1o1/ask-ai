@@ -10,6 +10,7 @@ import json
 import logging
 
 from langchain_core.messages import HumanMessage
+from app.services.keyword_match_context import search_context_prompt_block
 
 logger = logging.getLogger('chatbot_app')
 
@@ -26,6 +27,8 @@ class LangChainToolPathsMixin:
         response_type = result["response_type"]
         is_aggregate = result["is_aggregate"]
         friendly_name = result["friendly_name"]
+        # Sentence naming the keyword-fallback/field-filter that actually produced this data, if any.
+        match_context_block = search_context_prompt_block(result.get("search_context"))
 
         if display_count == 0:
             self._last_pending_table = None
@@ -43,6 +46,7 @@ class LangChainToolPathsMixin:
             ai_msg = self.model.invoke([HumanMessage(content=self._build_final_prompt(
                 is_count_query=True, is_aggregate_query=False, user_query=user_query,
                 display_count=display_count, p_list_for_model=[],
+                match_context_block=match_context_block,
             ))])
             self._accumulate_tokens(ai_msg)
             content = self._get_content_str(ai_msg) or f"There are {display_count} {friendly_name}."
@@ -70,6 +74,7 @@ class LangChainToolPathsMixin:
         ai_msg = self.model.invoke([HumanMessage(content=self._build_final_prompt(
             is_count_query=False, is_aggregate_query=is_aggregate, user_query=user_query,
             display_count=display_count, p_list_for_model=p_list_for_model,
+            match_context_block=match_context_block,
         ))])
         self._accumulate_tokens(ai_msg)
         final_content = self._get_content_str(ai_msg) or f"Found {display_count} {friendly_name} for your request."
