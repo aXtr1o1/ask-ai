@@ -97,6 +97,12 @@ def _is_currency(vals: list[float]) -> bool:
     return True
 
 
+
+# Every duration stat tool (age, diff, mtbf) always suffixes its output key "_days" — a fixed contract convention, not a guessed word.
+def _looks_like_duration_key(key: str) -> bool:
+    return key.lower().endswith("_days")
+
+
 def _is_ratio_column(vals: list[float]) -> bool:
     """
     All values strictly between 0.0 and 1.0 inclusive.
@@ -480,7 +486,7 @@ def _scan_column_types(
         col_vals = [float(r[k]) for r in records if _is_numeric(r.get(k))]
         if not col_vals:
             continue
-        if _is_currency(col_vals):
+        if _is_currency(col_vals) and not _looks_like_duration_key(k):
             currency_keys.add(k)
         elif _is_ratio_column(col_vals):
             ratio_keys.add(k)

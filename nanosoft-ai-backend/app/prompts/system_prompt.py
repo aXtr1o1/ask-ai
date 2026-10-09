@@ -55,6 +55,17 @@ user actually means (e.g. when something was raised/created vs. when it was last
 by name alone.
 """
 
+# Wanting things ordered by recency has no literal date to filter on — it's an ordering, not a range.
+SORT_RULES = """
+SORT RULES:
+Sometimes the user wants records ordered by when they happened, rather than restricted to a
+specific date or range — e.g. wanting the most recent one, or the oldest first. That intent is
+"sort_by", never "date_filters": {{"field": "<ExactDbColumnName>", "direction": "desc" or "asc"}}.
+"desc" when they want the newest first, "asc" when they want the oldest first. Choose "field" the
+same way as a date filter — the column whose description matches what the user means. No such
+intent in the query -> "sort_by": null.
+"""
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # LEVEL CHECK — Normal ASK-AI only answers Level 1 queries. Everything else
@@ -140,6 +151,7 @@ Reply with ONLY strict JSON, no markdown fences, no explanation:
 def get_payload_prompt(query_summary: str, module: str, metadata_block: str, enum_block: str) -> str:
     # Inject real calendar dates so relative phrases resolve to literal dates.
     date_rules = DATE_FILTER_RULES.format(date_reference=build_date_context())
+    sort_rules = SORT_RULES
 
     return f"""You are building a database query payload for the "{module}" module of a facility
 management system, based on what the user asked.
@@ -160,10 +172,13 @@ ALLOWED VALUES FOR ENUM FIELDS (a filter on one of these fields MUST use one of 
 
 {date_rules}
 
+{sort_rules}
+
 TASK: Return strict JSON, no markdown fences, no explanation, in exactly this shape:
 {{
   "filters": {{"<ExactDbColumnName>": "<value>"}},
   "date_filters": [{{"field": "<ExactDbColumnName>", "operator": "gte" or "lte", "value": "YYYY-MM-DD"}}] or null,
+  "sort_by": {{"field": "<ExactDbColumnName>", "direction": "desc" or "asc"}} or null,
   "limit": <integer or null>,
   "is_aggregate": true or false,
   "group_by_columns": ["<ExactDbColumnName>"] or null,
@@ -174,9 +189,10 @@ TASK: Return strict JSON, no markdown fences, no explanation, in exactly this sh
 RULES:
 - "filters" keys MUST be exact DB column names copied from FIELDS AVAILABLE above. Never invent a
   field name. Date constraints never go in "filters" — see DATE FILTER RULES above for "date_filters".
+  "Recent"/"latest"/"oldest" wording never goes in "filters" either — see SORT RULES for "sort_by".
 - Only include a filter the user actually implied. Do not guess values.
 - "limit": set to an integer ONLY when the user explicitly asked for a specific number of results
-  (e.g. "show 5", "top 10"). Otherwise null.
+  (e.g. "show 5", "top 10"). Otherwise null — this applies even when "sort_by" is set.
 - "is_aggregate": true ONLY when the user asks for a grouped breakdown across a category (e.g. "by division", "per status"). It MUST be false for a plain filtered list or a single total count of records (e.g. "how many X" without "by Y"). If is_aggregate is true, group_by_columns MUST NOT be null (it requires at least one column to group by).
 - "group_by_columns" / "aggregate_function": only set when is_aggregate is true. aggregate_function
   is "COUNT" unless the user asks for a sum or average of a numeric field.

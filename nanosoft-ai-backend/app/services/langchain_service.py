@@ -13,8 +13,8 @@ Pipeline for every query:
   4. The filter values are remapped from DB column names to the tool argument
      names (via Advance's retrieval mappings) and the matching module function
      is called directly.
-  4b. Date constraints ("date_filters") are applied in Python, not SQL — see
-      _apply_date_filters / _group_in_python below.
+  4b. Date constraints ("date_filters") and "recent"/"latest" ordering ("sort_by")
+      are applied in Python, not SQL — see _apply_date_filters / _apply_sort below.
   5. The result is rendered — count / table / large dataset / graph — reusing
      the existing display-length threshold.
 
@@ -48,8 +48,8 @@ from app.api.advance.Understanding_Agent.conversation_memory import conversation
 from app.api.advance.analysis.metadata import get_metadata
 from app.api.advance.analysis.metadata.enum_values import get_enum_block
 from app.api.advance.retrieval.mappings import ALL_MAPPINGS
-# Date-filter logic reused from Advance — see _apply_date_filters below.
-from app.api.advance.execution_agent.tools.tool_helpers import _safe_apply, _clean_records
+# Date-filter/sort logic reused from Advance — see _apply_date_filters / _apply_sort below.
+from app.api.advance.execution_agent.tools.tool_helpers import _safe_apply, _clean_records, _try_parse_date
 # Turns a keyword-fallback/field-filter result into a sentence the final prompt can state.
 from app.services.keyword_match_context import extract_from_tool_response
 
@@ -147,6 +147,27 @@ def _group_in_python(p_list: list, group_by_columns: list, aggregate_function: s
     return _clean_records(grouped.to_dict("records"))
 
 
+def _apply_sort(p_list: list, sort_by: dict) -> list:
+    """Sort by the real date column in Python — the stored proc's own default order isn't date-based."""
+    if not sort_by or not p_list:
+        return p_list
+    field = sort_by.get("field")
+    descending = sort_by.get("direction", "desc") != "asc"
+
+    dated, undated = [], []
+    for row in p_list:
+        parsed = _try_parse_date(row.get(field)) if isinstance(row, dict) else None
+        (dated if parsed is not None else undated).append((parsed, row))
+    undated = [row for _, row in undated]
+
+    if not dated:
+        logger.warning("⚠️ Sort field '%s' had no parseable dates — leaving order unchanged.", field)
+        return p_list
+
+    dated.sort(key=lambda pair: pair[0], reverse=descending)
+    return [row for _, row in dated] + undated
+
+
 class LangChainService(LangChainToolPathsMixin, LangChainResponseBuilderMixin):
     def __init__(self):
         try:
@@ -240,6 +261,7 @@ class LangChainService(LangChainToolPathsMixin, LangChainResponseBuilderMixin):
         group_by_columns = agent_out.get("group_by_columns") or None
         aggregate_function = agent_out.get("aggregate_function") if is_aggregate else None
         date_filters = agent_out.get("date_filters") or []
+        sort_by = agent_out.get("sort_by") or None
 
         # Safety guard: is_aggregate=True without group_by_columns is invalid — the sp_*_aggregate
         # stored proc requires at least one grouping column. If the model omitted it, this is a
@@ -254,17 +276,22 @@ class LangChainService(LangChainToolPathsMixin, LangChainResponseBuilderMixin):
 
         limit = agent_out.get("limit")
         limit = int(limit) if isinstance(limit, (int, float)) else None
+        # "the recent complaint" implies exactly one result when no number was stated —
+        # deterministic default, not left to the model to remember.
+        if sort_by and limit is None:
+            limit = 1
         response_type = agent_out.get("response_type")
         if response_type not in ("list", "count", "graph"):
             response_type = "list"
 
         needs_python_regroup = is_aggregate and bool(date_filters)
+        needs_python_postprocess = bool(date_filters) or bool(sort_by)
 
         payload = _map_filters_to_tool_args(module, agent_out.get("filters") or {})
         payload.update({
             "user_name": user_name,
             "user_id": user_id,
-            "limit": None if date_filters else limit,
+            "limit": None if needs_python_postprocess else limit,
             "offset": 0,
             "is_aggregate": False if needs_python_regroup else is_aggregate,
             "group_by_columns": None if needs_python_regroup else group_by_columns,
@@ -303,13 +330,17 @@ class LangChainService(LangChainToolPathsMixin, LangChainResponseBuilderMixin):
         # final answer can say so instead of silently presenting the fallback as a direct match.
         search_context = extract_from_tool_response(parsed, entity=friendly_name.lower()) if isinstance(parsed, dict) else None
 
-        if date_filters:
-            before_count = len(p_list)
-            p_list = _apply_date_filters(p_list, date_filters)  # real date filter, applied post-fetch
-            logger.info(
-                "📅 [%s] date_filters=%s | before=%s | after=%s",
-                module.upper(), date_filters, before_count, len(p_list),
-            )
+        if needs_python_postprocess:
+            if date_filters:
+                before_count = len(p_list)
+                p_list = _apply_date_filters(p_list, date_filters)  # real date filter, applied post-fetch
+                logger.info(
+                    "📅 [%s] date_filters=%s | before=%s | after=%s",
+                    module.upper(), date_filters, before_count, len(p_list),
+                )
+
+            if sort_by:
+                p_list = _apply_sort(p_list, sort_by)  # SQL's default order isn't date-based
 
             if needs_python_regroup:
                 grouped = _group_in_python(p_list, group_by_columns, aggregate_function)
