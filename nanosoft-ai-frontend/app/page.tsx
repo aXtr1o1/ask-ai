@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useLayoutEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 /* changes done by megnathan: Cleaned up unused imports */
 import { useRouter } from "next/navigation";
@@ -13,7 +13,6 @@ import { useTheme } from "./components/useTheme";
 import { useVoiceRecorder, RecordingInterface, VoicePreviewBar, VoiceMicButton } from "./components/VoiceRecorder";
 import { parseGraphData, BarChartRenderer, HorizontalBarChartRenderer, LineChartRenderer, PieChartRenderer, ChartType } from "./components/GraphRenderer";
 import TableWithTile, { TableWithTileRow } from "./components/TableWithTile";
-import UpgradePlan from "./components/UpgradePlan";
 import ManageAccount from "./components/ManageAccount/ManageAccount";
 // import WalkthroughPopup from "./components/WalkthroughPopup";
 import LandingSuggestedQueries from "./components/LandingSuggestedQueries";
@@ -32,8 +31,15 @@ import MigrationLoadingOverlay from "./components/MigrationLoadingOverlay";
 import {
   IconUser, IconMicrophone, IconPlayerPlay, IconPlayerPause,
   IconTrash, IconArrowUp, IconChartBar, IconList,
-  IconLayoutGrid, IconMenu2, IconX, IconCrown,
-  IconDotsVertical, IconCopy, IconCheck, IconBulb, IconFolder, IconDeviceAnalytics
+  IconLayoutGrid, IconMenu2, IconX,
+  IconDotsVertical, IconCopy, IconCheck, IconBulb, IconFolder, IconDeviceAnalytics,
+  IconPlus as TablerPlus, IconSearch as TablerSearch, IconLogout as TablerLogout,
+  IconUserCircle as TablerUserCircle, IconMessageCircle as TablerMessage,
+  IconCalendarEvent as TablerCalendar, IconArchive as TablerArchive,
+  IconBooks as TablerBooks, IconShare3 as TablerShare, IconPin as TablerPin,
+  IconFileImport as TablerFileImport,
+  IconSquare as TablerSquare, IconAlertTriangle as TablerAlert,
+  IconSun as TablerSun, IconSparkles as TablerSparkles
 } from "@tabler/icons-react";
 // ─── Types ───────────────────────────────────────────────────────────────────
 type MultiDatasetView = {
@@ -1140,125 +1146,22 @@ function generateSessionId(): string {
 // ─── Static Data ─────────────────────────────────────────────────────────────
 // Chat history will be implemented later
 
-// ─── Icons ────────────────────────────────────────────────────────────────────
-const IconPlus = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-    <path d="M12 5v14M5 12h14" />
-  </svg>
-);
-const IconSearch = ({ style }: { style?: React.CSSProperties }) => (
-  <svg
-    width="14"
-    height="14"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="#9CA3AF"
-    strokeWidth="1.7"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    style={style}
-  >
-    <circle cx="11" cy="11" r="5.5" />
-    <line x1="15" y1="15" x2="20" y2="20" />
-  </svg>
-);
-const IconHamburger = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-    <line x1="3" y1="6" x2="21" y2="6" />
-    <line x1="3" y1="12" x2="21" y2="12" />
-    <line x1="3" y1="18" x2="21" y2="18" />
-  </svg>
-);
-const IconLogout = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-    <polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" />
-  </svg>
-);
-const IconUser1 = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
-  </svg>
-);
-const IconChat = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => (
-  <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width, height, flexShrink: 0 }}>
-    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-  </svg>
-);
-const IconCalendar = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => (
-  <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width, height, flexShrink: 0 }}>
-    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-    <line x1="16" y1="2" x2="16" y2="6" />
-    <line x1="8" y1="2" x2="8" y2="6" />
-    <line x1="3" y1="10" x2="21" y2="10" />
-  </svg>
-);
-const IconArchive = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => (
-  <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width, height, flexShrink: 0 }}>
-    <rect x="3" y="4" width="18" height="4" rx="1" /><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" /><line x1="10" y1="12" x2="14" y2="12" />
-  </svg>
-);
-const IconLibrary = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => (
-  <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width, height, flexShrink: 0 }}>
-    <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
-  </svg>
-);
-const IconShare = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => (
-  <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width, height, flexShrink: 0 }}>
-    <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><line x1="8.59" y1="13.51" x2="15.41" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-  </svg>
-);
-
-const IconPin = ({ size = 16, style }: { size?: number; style?: React.CSSProperties }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width: size, height: size, flexShrink: 0 }}>
-    <path d="M12 17v5M9 17h6M15 13V4H9v9l-2 4h10l-2-4z" />
-  </svg>
-);
-
-const IconCheckbox = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => (
-  <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width, height, flexShrink: 0 }}>
-    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-  </svg>
-);
-const IconWarning = ({ width = 14, height = 14, style }: { width?: number; height?: number; style?: React.CSSProperties }) => (
-  <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width, height, flexShrink: 0 }}>
-    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
-  </svg>
-);
-const IconTheme = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 3v2M12 19v2M5.64 5.64l1.41 1.41M16.95 16.95l1.41 1.41M3 12h2M19 12h2M5.64 18.36l1.41-1.41M16.95 7.05l1.41-1.41" />
-    <circle cx="12" cy="12" r="4" />
-  </svg>
-);
-const IconAI = () => (
-  <svg width="22" height="22" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <linearGradient id="aiGrad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#f5c249" />
-        <stop offset="50%" stopColor="#d4af37" />
-        <stop offset="100%" stopColor="#b8941f" />
-      </linearGradient>
-      <radialGradient id="goldGlow" cx="50%" cy="50%">
-        <stop offset="0%" stopColor="#f5c249" stopOpacity="0.8" />
-        <stop offset="100%" stopColor="#d4af37" stopOpacity="0.3" />
-      </radialGradient>
-      <filter id="glow">
-        <feGaussianBlur stdDeviation="2.5" result="coloredBlur" />
-        <feMerge>
-          <feMergeNode in="coloredBlur" />
-          <feMergeNode in="SourceGraphic" />
-        </feMerge>
-      </filter>
-    </defs>
-    {/* Premium golden circle with glow */}
-    <circle cx="16" cy="16" r="15" fill="url(#goldGlow)" opacity="0.4" />
-    <circle cx="16" cy="16" r="14" fill="url(#aiGrad)" filter="url(#glow)" />
-    {/* Plus icon filling the circle */}
-    <line x1="16" y1="6" x2="16" y2="26" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" />
-    <line x1="6" y1="16" x2="26" y2="16" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" />
-  </svg>
-);
+// Keep all shared workspace icons on the same Tabler stroke system.
+const IconPlus = () => <TablerPlus size={16} stroke={1.8} aria-hidden="true" />;
+const IconSearch = ({ style }: { style?: React.CSSProperties }) => <TablerSearch size={14} stroke={1.7} style={style} aria-hidden="true" />;
+const IconHamburger = () => <IconMenu2 size={20} stroke={1.8} aria-hidden="true" />;
+const IconLogout = () => <TablerLogout size={15} stroke={1.8} aria-hidden="true" />;
+const IconUser1 = () => <TablerUserCircle size={15} stroke={1.8} aria-hidden="true" />;
+const IconChat = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => <TablerMessage width={width} height={height} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconCalendar = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => <TablerCalendar width={width} height={height} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconArchive = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => <TablerArchive width={width} height={height} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconLibrary = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => <TablerBooks width={width} height={height} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconShare = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => <TablerShare width={width} height={height} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconPin = ({ size = 16, style }: { size?: number; style?: React.CSSProperties }) => <TablerPin size={size} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconCheckbox = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => <TablerSquare width={width} height={height} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconWarning = ({ width = 14, height = 14, style }: { width?: number; height?: number; style?: React.CSSProperties }) => <TablerAlert width={width} height={height} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconTheme = () => <TablerSun size={15} stroke={1.8} aria-hidden="true" />;
+const IconAI = () => <TablerSparkles size={22} stroke={1.6} aria-hidden="true" />;
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export const dynamic = "force-dynamic";
@@ -1303,10 +1206,9 @@ export default function Home() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState<boolean>(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [showUpgradePlan, setShowUpgradePlan] = useState(false);
   const [showManageAccount, setShowManageAccount] = useState(false);
   const [isManageAccountMenuOpen, setIsManageAccountMenuOpen] = useState(false);
-  const [currentPlan, setCurrentPlan] = useState<string>("Free"); // Track active plan
+  const currentPlan = "Free";
   const [sidebarOpen, setSidebarOpen] = useState(true);  // Will be auto-closed by useEffect if mobile is detected
   const [wsConnectionState, setWsConnectionState] = useState<'connecting' | 'connected' | 'failed'>('connecting');
   const [isGraphMode, setIsGraphMode] = useState<boolean>(false);
@@ -1338,6 +1240,31 @@ export default function Home() {
   const [showFeaturePlaceholder, setShowFeaturePlaceholder] = useState<boolean>(false);
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
+  const normalizedSessionSearch = searchTerm.trim().toLocaleLowerCase();
+  const visibleChatSessions = useMemo(
+    () => chatSessions.filter((session) =>
+      !session.isArchived && !session.group_name &&
+      (!normalizedSessionSearch || session.title.toLocaleLowerCase().includes(normalizedSessionSearch))
+    ),
+    [chatSessions, normalizedSessionSearch]
+  );
+  const visibleArchivedSessions = useMemo(
+    () => chatSessions.filter((session) =>
+      session.isArchived &&
+      (!normalizedSessionSearch || session.title.toLocaleLowerCase().includes(normalizedSessionSearch))
+    ),
+    [chatSessions, normalizedSessionSearch]
+  );
+  const sessionsByGroup = useMemo(() => {
+    const groupedSessions = new Map<string, ChatSession[]>();
+    chatSessions.forEach((session) => {
+      if (!session.group_name) return;
+      const groupSessions = groupedSessions.get(session.group_name) ?? [];
+      groupSessions.push(session);
+      groupedSessions.set(session.group_name, groupSessions);
+    });
+    return groupedSessions;
+  }, [chatSessions]);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareLinkCopied, setShareLinkCopied] = useState(false);
   /* changes done by megnathan: Added share code states */
@@ -1847,7 +1774,7 @@ export default function Home() {
   // Update sidebar visibility based on screen size
   useEffect(() => {
     // Don't change sidebar if a modal is open
-    if (showManageAccount || showUpgradePlan) {
+    if (showManageAccount) {
       return;
     }
 
@@ -1858,7 +1785,7 @@ export default function Home() {
       // Close sidebar on mobile (user can open with menu button)
       setSidebarOpen(false);
     }
-  }, [responsive.isDesktop, responsive.isMobile, showManageAccount, showUpgradePlan]);
+  }, [responsive.isDesktop, responsive.isMobile, showManageAccount]);
 
   // Add this state at top of component with other states:
   const [tokenVerified, setTokenVerified] = useState(false);
@@ -1967,22 +1894,6 @@ export default function Home() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length, isLoading]);
-
-  // Handle body overflow when upgrade plan modal opens/closes
-  useEffect(() => {
-    if (showUpgradePlan) {
-      document.body.classList.add('upgrade-plan-open');
-      // Close sidebar on mobile/tablet when modal opens
-      if (responsive.isMobile || responsive.isTablet) {
-        setSidebarOpen(false);
-      }
-    } else {
-      document.body.classList.remove('upgrade-plan-open');
-    }
-    return () => {
-      document.body.classList.remove('upgrade-plan-open');
-    };
-  }, [showUpgradePlan, responsive.isMobile, responsive.isTablet]);
 
   // Handle sidebar close when manage account modal opens
   useEffect(() => {
@@ -3058,7 +2969,7 @@ const getAdvanceHistoryText = (m: Message): string => {
     const bg = isDark ? "rgba(28, 28, 30, 0.97)" : "rgba(255, 255, 255, 0.97)";
     const border = isDark ? "rgba(212, 175, 55, 0.5)" : "rgba(180, 140, 30, 0.4)";
     const textColor = isDark ? "#ffffff" : "#1a1a1a";
-    const accent = isDark ? "#D4AF37" : "#9A7B20";
+    const accent = isDark ? "var(--color-primary-strong)" : "#9A7B20";
     const shadow = isDark ? "0 8px 32px rgba(0,0,0,0.5)" : "0 8px 32px rgba(0,0,0,0.15)";
 
     const toast = document.createElement("div");
@@ -4043,7 +3954,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
           if (defaultAction) {
             const line = document.createElement("span");
             line.className = "active-stream-line default-action-text";
-            line.style.cssText = "font-family:var(--font-mono, 'Fira Code', monospace);font-size:12px;color:#D4AF37;line-height:1.6;font-style:italic;display:block;opacity:0.75;";
+            line.style.cssText = "font-family:var(--font-sans, 'Manrope', sans-serif);font-size:13px;color:var(--stream-stage);line-height:1.65;font-style:normal;display:block;opacity:1;";
             line.textContent = defaultAction;
             sc.appendChild(line);
           }
@@ -4255,7 +4166,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
           if (defaultAction) {
             const line = document.createElement("span");
             line.className = "active-stream-line default-action-text";
-            line.style.cssText = "font-family:var(--font-mono, 'Fira Code', monospace);font-size:12px;color:#D4AF37;line-height:1.6;font-style:italic;display:block;opacity:0.75;";
+            line.style.cssText = "font-family:var(--font-sans, 'Manrope', sans-serif);font-size:13px;color:var(--stream-stage);line-height:1.65;font-style:normal;display:block;opacity:1;";
             line.textContent = defaultAction;
             sc.appendChild(line);
           }
@@ -4460,7 +4371,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
   const isLanding = messages.length === 0;
 
   // Header with menu button is visible whenever sidebar is closed, and hidden when sidebar or modals are active.
-  const isMobileHeaderVisible = !sidebarOpen && !showUpgradePlan && !showManageAccount;
+  const isMobileHeaderVisible = !sidebarOpen && !showManageAccount;
 
   /** Chat input + disclaimer; `landing` = centered column on empty state before first message */
   const renderChatInputFooter = (variant: "landing" | "default") => {
@@ -4538,7 +4449,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                 textAlign: 'center'
               }}>
                 <span style={{
-                  color: '#f5c249',
+                  color: 'var(--color-primary)',
                   fontSize: responsive.isMobile ? '11px' : '13px',
                   fontWeight: 600,
                   lineHeight: 1.4,
@@ -4620,10 +4531,10 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                   title={isGraphMode ? "Graph mode ON — click to turn off" : "Click for graph output"}
                   style={{
                     background: isGraphMode
-                      ? "linear-gradient(135deg, #d4af37, #f5c249)"
+                      ? "linear-gradient(135deg, var(--color-primary-strong), var(--color-primary))"
                       : "transparent",
                     border: isGraphMode
-                      ? "1px solid #d4af37"
+                      ? "1px solid var(--color-primary-strong)"
                       : "1px solid rgba(255,255,255,0.15)",
                     borderRadius: 8,
                     padding: "6px 8px",
@@ -4721,7 +4632,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
             />
             <defs>
               <linearGradient id="infinity-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#D4AF37" />
+                <stop offset="0%" stopColor="var(--color-primary-strong)" />
                 <stop offset="100%" stopColor="#FFFF00" />
               </linearGradient>
             </defs>
@@ -4743,7 +4654,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
 
   return (
     <div className="app-container app-container-with-bg">
-      <BackgroundLayer theme={theme} />
+      <BackgroundLayer />
       {/* Content above background (MainLayout-style) */}
       <div
         className={
@@ -4785,7 +4696,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                 </div>
               </div>
               {/* Close button on mobile */}
-              {responsive.isMobile && !showManageAccount && !showUpgradePlan && (
+              {responsive.isMobile && !showManageAccount && (
                 <button
                   className="sidebar-close-btn"
                   onClick={() => setSidebarOpen(false)}
@@ -4834,25 +4745,6 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                     <button
                       className="profile-dropdown-item profile-action-btn"
                       onClick={() => {
-                        setShowUpgradePlan(true);
-                        setMenuOpen(false);
-                        setSidebarOpen(false);
-                      }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px',
-                        color: '#d4af37',
-                        fontWeight: 600,
-                      }}
-                    >
-                      <IconCrown size={18} />
-                      <span>Upgrade Plan</span>
-                    </button>
-                    <div className="profile-divider" />
-                    <button
-                      className="profile-dropdown-item profile-action-btn"
-                      onClick={() => {
                         setShowManageAccount(true);
                         setMenuOpen(false);
                         setSidebarOpen(false);
@@ -4887,7 +4779,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
             <div className="new-chat-container-top" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <button className="new-chat-btn" onClick={() => handleNewChat()} style={{ flex: 1 }}>
                 <IconChat width={16} height={16} />
-                <span>+ New Chat</span>
+                <span>New chat</span>
               </button>
 
               {/* changes done by megnathan: Added import via code menu button */}
@@ -4899,9 +4791,10 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                   setImportModalOpen(true);
                 }}
                 title="Import chat via code"
+                aria-label="Import chat via code"
                 style={{ width: '40px', padding: '10px 0', justifyContent: 'center' }}
               >
-                <span style={{ fontSize: '18px', fontWeight: 'bold' }}>...</span>
+                <TablerFileImport size={17} stroke={1.8} aria-hidden="true" />
               </button>
             </div>
 
@@ -4909,8 +4802,10 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
             <div className="sidebar-scroll">
               {/* FEATURES */}
               <div className="section-title">FEATURES</div>
-              <div
+              <button
+                type="button"
                 className={`feature-item ${activeFeature === 'chat' ? 'active' : ''}`}
+                aria-current={activeFeature === 'chat' ? 'page' : undefined}
                 onClick={() => {
                   setSearchTerm("");
                   setActiveFeature('chat');
@@ -4929,9 +4824,11 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
               >
                 <IconChat />
                 <span>Chat</span>
-              </div>
-              <div
+              </button>
+              <button
+                type="button"
                 className={`feature-item ${activeFeature === 'archived' ? 'active' : ''}`}
+                aria-current={activeFeature === 'archived' ? 'page' : undefined}
                 onClick={() => {
                   setSearchTerm("");
                   setActiveFeature('archived');
@@ -4947,9 +4844,17 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
               >
                 <IconArchive />
                 <span>Archived</span>
-              </div>
+              </button>
               <div
                 className={`feature-item ${activeFeature === 'groups' ? 'active' : ''}`}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    e.currentTarget.click();
+                  }
+                }}
                 onClick={() => {
                   setSearchTerm("");
                   setActiveFeature('groups');
@@ -5014,7 +4919,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                         onDelete={handleDeleteFolder}
                       />
 
-                      {expandedGroups.includes(group.name) && chatSessions.filter(s => s.group_name === group.name).map(s => (
+                      {expandedGroups.includes(group.name) && (sessionsByGroup.get(group.name) ?? []).map(s => (
                         <ChatListItem
                           key={s.id}
                           s={s}
@@ -5048,6 +4953,8 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                       placeholder="Search chats..."
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
+                      aria-label="Search chats"
+                      autoComplete="off"
                       style={{
                         width: '100%',
                         padding: '8px 10px 8px 34px',
@@ -5068,8 +4975,12 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
               {/* Archived view */}
               {activeFeature === 'archived' && (
                 <div className="chat-history-box" style={{ marginTop: 24, display: "flex", flexDirection: "column", minHeight: 0 }}>
+                  <div className="sidebar-list-heading">
+                    <span>Archived chats</span>
+                    <span className="sidebar-list-count">{visibleArchivedSessions.length}</span>
+                  </div>
                   <div className="chat-history-scroll">
-                    {chatSessions.filter(s => s.isArchived && (!searchTerm || s.title.toLowerCase().includes(searchTerm.toLowerCase()))).map(a => (
+                    {visibleArchivedSessions.map(a => (
                       <div
                         key={a.id}
                         className="sidebar-item"
@@ -5138,7 +5049,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                               borderRadius: 6,
                             }}
                           >
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></svg>
+                            <IconDotsVertical size={16} stroke={1.8} aria-hidden="true" />
                           </button>
 
                           {sessionMenuOpen === a.id && sessionMenuPos && typeof document !== 'undefined' && createPortal(
@@ -5179,8 +5090,8 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                         </div>
                       </div>
                     ))}
-                    {chatSessions.filter(s => s.isArchived && (!searchTerm || s.title.toLowerCase().includes(searchTerm.toLowerCase()))).length === 0 && (
-                      <div style={{ padding: "12px 16px", fontSize: 12, color: "#7a8f75", fontStyle: "italic" }}>
+                    {visibleArchivedSessions.length === 0 && (
+                      <div style={{ padding: "12px 16px", fontSize: 12, color: "var(--color-text-muted)", fontStyle: "italic" }}>
                         No archived chats
                       </div>
                     )}
@@ -5192,8 +5103,12 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
               {activeFeature === 'chat' && (
 
                 <div className="chat-history-box" style={{ marginTop: 24, display: "flex", flexDirection: "column", minHeight: 0 }}>
+                  <div className="sidebar-list-heading">
+                    <span>Recent chats</span>
+                    <span className="sidebar-list-count">{visibleChatSessions.length}</span>
+                  </div>
                   <div className="chat-history-scroll">
-                    {chatSessions.filter(s => !s.isArchived && !s.group_name && (!searchTerm || s.title.toLowerCase().includes(searchTerm.toLowerCase()))).map(s => (
+                    {visibleChatSessions.map(s => (
                       <div
                         key={s.id}
                         className={`sidebar-item${s.id === sessionId ? " active" : ""}`}
@@ -5201,13 +5116,20 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                         style={{ cursor: "pointer", display: 'flex', alignItems: 'center', gap: 8 }}
                       >
                         <div className="content" style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
-                          {s.isPinned ? (
-                            <IconPin size={16} style={{ color: 'var(--color-primary)' }} />
-                          ) : s.isSpaceBooking ? (
-                            <IconCalendar width={16} height={16} style={{ color: 'var(--color-primary, #d4af37)' }} />
-                          ) : (
-                            <IconChat width={16} height={16} />
-                          )}
+                          <span className="sidebar-session-kind" aria-hidden="true">
+                            {s.isSpaceBooking ? (
+                              <IconCalendar width={18} height={18} />
+                            ) : s.isAdvanceAskAI ? (
+                              <IconDeviceAnalytics size={18} stroke={1.8} />
+                            ) : (
+                              <IconChat width={18} height={18} />
+                            )}
+                            {s.isPinned && (
+                              <span className="sidebar-session-pin">
+                                <IconPin size={9} />
+                              </span>
+                            )}
+                          </span>
                           {editingSessionId === s.id ? (
                             <input
                               ref={(el) => { editingInputRef.current = el; if (el) el.focus(); }}
@@ -5266,7 +5188,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                               borderRadius: 6,
                             }}
                           >
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></svg>
+                            <IconDotsVertical size={16} stroke={1.8} aria-hidden="true" />
                           </button>
 
                           {sessionMenuOpen === s.id && sessionMenuPos && typeof document !== 'undefined' && createPortal(
@@ -5320,9 +5242,9 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                       </div>
                     ))}
 
-                    {chatSessions.length === 0 && (
-                      <div style={{ padding: "12px 16px", fontSize: 12, color: "#7a8f75", fontStyle: "italic" }}>
-                        No chats yet — click New Chat to start
+                    {visibleChatSessions.length === 0 && (
+                      <div style={{ padding: "12px 16px", fontSize: 12, color: "var(--color-text-muted)", fontStyle: "italic" }}>
+                        {normalizedSessionSearch ? "No chats match your search" : "No chats yet — click New Chat to start"}
                       </div>
                     )}
                   </div>
@@ -5440,7 +5362,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                   {[0, 1, 2].map(i => (
                     <span key={i} style={{
                       display: "inline-block", width: 8, height: 8,
-                      borderRadius: "50%", background: "#d4af37",
+                      borderRadius: "50%", background: "var(--color-primary-strong)",
                       animation: `bounce 1.2s ease-in-out ${i * 0.2}s infinite`,
                     }} />
                   ))}
@@ -5724,7 +5646,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                                   padding: '10px 14px',
                                   background: 'var(--color-surface-2, rgba(255,255,255,0.05))',
                                   borderRadius: '8px',
-                                  borderLeft: '3px solid var(--color-accent, #D4AF37)',
+                                  borderLeft: '3px solid var(--color-accent, var(--color-primary-strong))',
                                 }}>
                                   <span dangerouslySetInnerHTML={{ __html: injectCalendarIcon(msg.multiSummary, idx) }} />
                                 </div>
@@ -5806,7 +5728,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                                   background: (typeof window !== 'undefined' ? document.documentElement.getAttribute('data-theme') === 'dark' : (theme === 'dark')) ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.05)',
                                   border: 'none',
                                   borderRadius: '4px',
-                                  color: (typeof window !== 'undefined' ? document.documentElement.getAttribute('data-theme') === 'dark' : (theme === 'dark')) ? '#d4af37' : '#5c4033',
+                                  color: (typeof window !== 'undefined' ? document.documentElement.getAttribute('data-theme') === 'dark' : (theme === 'dark')) ? 'var(--color-primary-strong)' : '#5c4033',
                                   padding: '4px',
                                   cursor: 'pointer',
                                   display: 'flex',
@@ -5955,8 +5877,8 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                       {/* Bubble with cycling sliding workflow text */}
                       <div className="ai-bubble" style={{
                         background: isDarkTheme ? '#111111' : '#ffffff',
-                        color: isDarkTheme ? '#d4af37' : '#5c4033',
-                        border: '1px solid #d4af37',
+                        color: isDarkTheme ? 'var(--color-primary-strong)' : '#5c4033',
+                        border: '1px solid var(--color-primary-strong)',
                         borderRadius: '16px 16px 16px 4px',
                         padding: '10px 16px',
                         display: 'flex',
@@ -6051,46 +5973,6 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
 
           {/* Input footer — bottom bar after chat starts or while history loads (not duplicated on landing) */}
           {(historyLoading || (!isLanding && !isAssetAnalytics && (activeFeature === 'chat' || activeFeature === 'groups' || activeFeature === 'archived'))) && renderChatInputFooter("default")}
-
-          {/* Upgrade Plan Modal */}
-          {showUpgradePlan && (
-            <div
-              className="upgrade-plan-backdrop"
-              style={{
-                position: 'fixed',
-                inset: 0,
-                background: 'rgba(0, 0, 0, 0.60)',
-                backdropFilter: 'blur(12px) saturate(120%)',
-                WebkitBackdropFilter: 'blur(12px) saturate(120%)',
-                zIndex: 10010,
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-              }}
-              onClick={() => setShowUpgradePlan(false)}
-            >
-              <div
-                className="upgrade-plan-modal"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  onClick={() => setShowUpgradePlan(false)}
-                  className="upgrade-plan-close-btn"
-                >
-                  ×
-                </button>
-                <UpgradePlan
-                  onManageAccountClick={() => {
-                    setShowUpgradePlan(false);
-                    setShowManageAccount(true);
-                  }}
-                  onPlanChange={(planName) => {
-                    setCurrentPlan(planName);
-                  }}
-                />
-              </div>
-            </div>
-          )}
 
           {/* Delete Confirmation Modal (rendered via portal to avoid being blurred) */}
           {typeof document !== 'undefined' && showDeleteModal && createPortal(
@@ -6375,7 +6257,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                   />
                   {importError && (
                     <div style={{
-                      color: '#ef4444',
+                      color: "var(--color-primary-strong)",
                       fontSize: '13px',
                       fontWeight: 500,
                       marginTop: '10px',

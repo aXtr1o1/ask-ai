@@ -54,32 +54,17 @@ export default function AdvanceChatUI({
   }, [isOpen]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", width: "100%", gap: "4px" }}>
+    <div className="advance-composer">
       {/* Dropdown Action Menu */}
       {isOpen && (
         <div
           ref={menuRef}
           className="advance-ai-dropdown"
-          style={{
-            position: "absolute",
-            bottom: "calc(100% + 12px)",
-            left: "0",
-            width: "250px",
-            background: "var(--glass-bg, rgba(38, 38, 38, 0.95))",
-            backdropFilter: "blur(20px)",
-            WebkitBackdropFilter: "blur(20px)",
-            border: "var(--glass-border, 1px solid rgba(255, 255, 255, 0.08))",
-            borderRadius: "16px",
-            boxShadow: "0 10px 30px rgba(0, 0, 0, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.05)",
-            padding: "8px",
-            zIndex: 10000,
-            animation: "dropdownOpen 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards",
-            transformOrigin: "bottom left",
-          }}
         >
-          <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+          <div className="advance-ai-dropdown-items">
             <button
               type="button"
+              className={`advance-mode-option${isAdvanceAskAI ? " is-active" : ""}`}
               onClick={() => {
                 if (isChatStarted) {
                   onLockedClick?.();
@@ -88,146 +73,50 @@ export default function AdvanceChatUI({
                 setIsAdvanceAskAI(true);
                 setIsOpen(false);
               }}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                width: "100%",
-                padding: "12px 14px",
-                background: isAdvanceAskAI ? "var(--color-primary-soft, rgba(212, 175, 55, 0.15))" : "transparent",
-                border: "none",
-                borderRadius: "10px",
-                color: isAdvanceAskAI ? "var(--tile-label-color, #F7EF8A)" : "var(--color-text, #FFFFFF)",
-                fontSize: "14px",
-                fontWeight: 500,
-                cursor: "pointer",
-                textAlign: "left",
-                transition: "all 0.15s ease",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = isAdvanceAskAI
-                  ? "var(--color-primary-soft, rgba(212, 175, 55, 0.2))"
-                  : "var(--color-primary-soft, rgba(255, 255, 255, 0.05))";
-                e.currentTarget.style.color = "var(--tile-label-color, #F7EF8A)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = isAdvanceAskAI
-                  ? "var(--color-primary-soft, rgba(212, 175, 55, 0.15))"
-                  : "transparent";
-                e.currentTarget.style.color = isAdvanceAskAI
-                  ? "var(--tile-label-color, #F7EF8A)"
-                  : "var(--color-text, #FFFFFF)";
-              }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                <span
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    color: isAdvanceAskAI ? "var(--tile-label-color, #F7EF8A)" : "var(--color-text-muted, rgba(255, 255, 255, 0.7))",
-                    transition: "color 0.15s ease",
-                  }}
-                >
-                  <IconMessageChatbot size={18} stroke={1.5} />
-                </span>
+              <span className="advance-mode-option-label">
+                <IconMessageChatbot size={18} stroke={1.6} aria-hidden="true" />
                 <span>Advance AI</span>
-              </div>
+              </span>
               {isAdvanceAskAI && (
-                <span
-                  style={{
-                    width: "6px",
-                    height: "6px",
-                    borderRadius: "50%",
-                    backgroundColor: "var(--tile-label-color, #F7EF8A)",
-                    boxShadow: "0 0 8px var(--tile-label-color, #F7EF8A)",
-                  }}
-                />
+                <span className="advance-mode-indicator" aria-hidden="true" />
               )}
             </button>
-
           </div>
         </div>
       )}
 
       {/* Advance AI Mode pill — only visible when Advance AI is active */}
       {isAdvanceAskAI && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            padding: "4px 8px 8px 8px",
-            width: "100%",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              background: isChatStarted
-                ? "rgba(255, 255, 255, 0.08)"
-                : "var(--color-primary-soft, rgba(212, 175, 55, 0.15))",
-              border: isChatStarted
-                ? "1px solid rgba(255, 255, 255, 0.12)"
-                : "1px solid var(--color-primary, rgba(212, 175, 55, 0.3))",
-              borderRadius: "20px",
-              padding: "4px 12px",
-              fontSize: "12px",
-              fontWeight: 500,
-              color: isChatStarted
-                ? "#a0a0a0"
-                : "var(--tile-label-color, #F7EF8A)",
-              cursor: isChatStarted ? "default" : "pointer",
-            }}
+        <div className="advance-mode-pill-wrap">
+          <button
+            type="button"
+            className="advance-mode-pill"
+            disabled={isChatStarted}
             onClick={() => {
               if (!isChatStarted) setIsAdvanceAskAI(false);
             }}
             title={isChatStarted ? "Advance AI is active for this chat" : "Click to exit Advance AI mode"}
+            aria-label={isChatStarted ? "Advance AI is active for this chat" : "Exit Advance AI mode"}
           >
-            <IconMessageChatbot size={14} style={{ color: isChatStarted ? "#a0a0a0" : "var(--tile-label-color, #F7EF8A)" }} />
+            <IconMessageChatbot size={15} stroke={1.7} aria-hidden="true" />
             <span>Advance AI</span>
-            <span
-              style={{
-                width: "6px",
-                height: "6px",
-                borderRadius: "50%",
-                backgroundColor: isChatStarted ? "#a0a0a0" : "var(--tile-label-color, #F7EF8A)",
-                boxShadow: isChatStarted ? "none" : "0 0 8px var(--tile-label-color, #F7EF8A)",
-                marginLeft: "2px",
-              }}
-            />
-          </div>
+            <span className="advance-mode-indicator" aria-hidden="true" />
+          </button>
         </div>
       )}
 
       {/* Input Row */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "8px",
-          width: "100%",
-          paddingLeft: "0px",
-        }}
-      >
+      <div className="advance-composer-row">
         {/* Plus Button */}
         <button
           ref={buttonRef}
           type="button"
           onClick={() => setIsOpen(!isOpen)}
           title="Actions"
-          style={{
-            background: "transparent",
-            border: "none",
-            color: isOpen ? "var(--color-primary)" : "var(--color-text-muted, rgba(255, 255, 255, 0.5))",
-            cursor: "pointer",
-            padding: "8px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0,
-          }}
+          aria-label="Open chat actions"
+          aria-expanded={isOpen}
+          className={`advance-actions-trigger${isOpen ? " is-open" : ""}`}
         >
           <IconPlus size={20} />
         </button>
@@ -312,7 +201,7 @@ export function renderTableLayout(text: string, isDark: boolean) {
             background: ${isDark ? "rgba(255, 255, 255, 0.04)" : "rgba(0, 0, 0, 0.02)"};
             border-bottom: 1.5px solid ${isDark ? "rgba(255,255,255,0.12)" : "1.5px solid rgba(15,23,42,0.12)"};
           ">
-            ${headers.map(h => `<th style="padding: 10px 14px; font-weight: 600; color: ${isDark ? "#ffd700" : "#8a6508"}; white-space: nowrap;">${h}</th>`).join("")}
+            ${headers.map(h => `<th style="padding: 10px 14px; font-weight: 600; color: ${isDark ? "var(--color-primary-strong)" : "var(--color-primary-deep)"}; white-space: nowrap;">${h}</th>`).join("")}
           </tr>
         </thead>
         <tbody>
@@ -388,16 +277,16 @@ export function renderListLayout(text: string, isNumbered: boolean, isDark: bool
           flex-shrink: 0; display: flex; align-items: center; justify-content: center;
           width: 22px; height: 22px; border-radius: 50%;
           background: ${isDark ? "rgba(212, 175, 55, 0.15)" : "rgba(212, 175, 55, 0.1)"};
-          border: 1px solid ${isDark ? "rgba(212,175,55,0.3)" : "rgba(212,175,55,0.2)"};
-          color: ${isDark ? "#ffd700" : "#8a6508"}; font-size: 11px; font-weight: 600; margin-top: 2px;
+          border: 1px solid ${isDark ? "var(--color-primary-border)" : "var(--color-primary-soft)"};
+          color: ${isDark ? "var(--color-primary-strong)" : "var(--color-primary-deep)"}; font-size: 11px; font-weight: 600; margin-top: 2px;
         ">${idx + 1}</div>
       `;
     } else {
       markerHtml = `
         <div style="
           flex-shrink: 0; width: 6px; height: 6px; border-radius: 50%;
-          background: linear-gradient(135deg, #D4AF37 0%, #AA7C11 100%);
-          margin-top: 10px; box-shadow: 0 0 6px rgba(212, 175, 55, 0.8);
+          background: linear-gradient(135deg, var(--color-primary-strong) 0%, var(--color-primary-deep) 100%);
+          margin-top: 10px;
         "></div>
       `;
     }
@@ -464,7 +353,7 @@ export function renderGraphLayout(text: string, isDark: boolean) {
 
   const values = data.map(d => Number(d[valueKey]) || 0);
   const maxVal = Math.max(...values, 1);
-  const barColor = isDark ? "#D4AF37" : "#AA7C11";
+  const barColor = isDark ? "var(--color-primary-strong)" : "var(--color-primary-deep)";
   const textColor = isDark ? "#cbd5e1" : "#475569";
   const labelColor = isDark ? "#94a3b8" : "#64748b";
   const bgBar = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.04)";
@@ -477,7 +366,7 @@ export function renderGraphLayout(text: string, isDark: boolean) {
       <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
         <div style="width:130px; flex-shrink:0; font-size:12px; color:${labelColor}; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title='${escapeHtml(label)}'>${escapeHtml(label)}</div>
         <div style="flex:1; background:${bgBar}; border-radius:4px; height:22px; position:relative; overflow:hidden;">
-          <div style="width:${pct}%; height:100%; background:linear-gradient(90deg, ${barColor} 0%, ${isDark ? '#AA7C11' : '#D4AF37'} 100%); border-radius:4px; transition: width 0.4s ease; min-width:2px;"></div>
+          <div style="width:${pct}%; height:100%; background:linear-gradient(90deg, ${barColor} 0%, ${isDark ? 'var(--color-primary-deep)' : 'var(--color-primary-strong)'} 100%); border-radius:4px; transition: width 0.4s ease; min-width:2px;"></div>
         </div>
         <div style="width:48px; flex-shrink:0; font-size:12px; font-weight:600; color:${textColor}; text-align:left;">${val.toLocaleString()}</div>
       </div>
@@ -505,7 +394,7 @@ export function renderMarkdownLayout(text: string) {
       }
       if (!Array.isArray(obj) && Object.keys(obj).length === 1) {
         const key = Object.keys(obj)[0];
-        return `<div style="font-weight: 600; color: #ffd700; font-size: 16px;">${key}: ${obj[key]}</div>`;
+        return `<div style="font-weight: 600; color: var(--color-primary-strong); font-size: 16px;">${key}: ${obj[key]}</div>`;
       }
       
       if (Array.isArray(obj)) {
@@ -515,7 +404,7 @@ export function renderMarkdownLayout(text: string) {
       // For any other object, stringify it and render as markdown
       text = JSON.stringify(obj, null, 2);
     } else if (typeof obj === "number" || typeof obj === "string") {
-        return `<div style="font-weight: 600; color: #ffd700; font-size: 16px;">${obj}</div>`;
+        return `<div style="font-weight: 600; color: var(--color-primary-strong); font-size: 16px;">${obj}</div>`;
     }
   } catch (e) {}
 
@@ -547,10 +436,10 @@ function parseMarkdownBlocks(text: string) {
         }
 
         return `
-          <div style="background: rgba(0,0,0,0.2); padding: 10px 14px; border-radius: 6px; margin: 8px 0; font-family: var(--font-mono); font-size: 12px; border-left: 3px solid #D4AF37; overflow-x: auto; color: #cbd5e1;">
+          <div style="background: rgba(0,0,0,0.2); padding: 10px 14px; border-radius: 6px; margin: 8px 0; font-family: var(--font-mono); font-size: 12px; border-left: 3px solid var(--color-primary-strong); overflow-x: auto; color: #cbd5e1;">
             ${
               lang
-                ? `<div style="font-size: 10px; color: #ffd700; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">${lang}</div>`
+                ? `<div style="font-size: 10px; color: var(--color-primary-strong); font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">${lang}</div>`
                 : ""
             }
             <pre style="margin: 0; white-space: pre-wrap;">${escapeHtml(
@@ -605,7 +494,7 @@ function parseMarkdownBlocks(text: string) {
                     ${headerCells
                       .map(
                         (cell) => `
-                          <th style="text-align: left; padding: 8px 10px; border-bottom: 2px solid #D4AF37; color: #D4AF37; font-weight: 700; white-space: nowrap;">
+                          <th style="text-align: left; padding: 8px 10px; border-bottom: 2px solid var(--color-primary-strong); color: var(--color-primary-strong); font-weight: 700; white-space: nowrap;">
                             ${parseMarkdownTokens(cell)}
                           </th>
                         `
@@ -642,7 +531,7 @@ function parseMarkdownBlocks(text: string) {
         // ── Headings ────────────────────────────────────────────────
         if (trimmed.startsWith("### ")) {
           output.push(
-            `<h5 style="margin: 12px 0 6px 0; font-weight: 600; font-size: 14px; border-left: 3.5px solid #D4AF37; padding-left: 8px; color: #D4AF37;">${parseMarkdownTokens(
+            `<h5 style="margin: 12px 0 6px 0; font-weight: 600; font-size: 14px; border-left: 3.5px solid var(--color-primary-strong); padding-left: 8px; color: var(--color-primary-strong);">${parseMarkdownTokens(
               trimmed.slice(4)
             )}</h5>`
           );
@@ -652,7 +541,7 @@ function parseMarkdownBlocks(text: string) {
 
         if (trimmed.startsWith("## ")) {
           output.push(
-            `<h4 style="margin: 16px 0 8px 0; font-weight: 700; font-size: 15px; border-left: 4px solid #D4AF37; padding-left: 8px; color: #D4AF37;">${parseMarkdownTokens(
+            `<h4 style="margin: 16px 0 8px 0; font-weight: 700; font-size: 15px; border-left: 4px solid var(--color-primary-strong); padding-left: 8px; color: var(--color-primary-strong);">${parseMarkdownTokens(
               trimmed.slice(3)
             )}</h4>`
           );
@@ -662,7 +551,7 @@ function parseMarkdownBlocks(text: string) {
 
         if (trimmed.startsWith("# ")) {
           output.push(
-            `<h3 style="margin: 20px 0 10px 0; font-weight: 700; font-size: 16px; border-left: 5px solid #D4AF37; padding-left: 8px; color: #D4AF37;">${parseMarkdownTokens(
+            `<h3 style="margin: 20px 0 10px 0; font-weight: 700; font-size: 16px; border-left: 5px solid var(--color-primary-strong); padding-left: 8px; color: var(--color-primary-strong);">${parseMarkdownTokens(
               trimmed.slice(2)
             )}</h3>`
           );
@@ -674,7 +563,7 @@ function parseMarkdownBlocks(text: string) {
         if (/^[-*•]\s+/.test(trimmed)) {
           output.push(
             `<div style="display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 4px 12px;">
-              <span style="color: #D4AF37; font-size: 12px; margin-top: 2px;">•</span>
+              <span style="color: var(--color-primary-strong); font-size: 12px; margin-top: 2px;">•</span>
               <span style="flex: 1;">${parseMarkdownTokens(
                 trimmed.replace(/^[-*•]\s+/, "")
               )}</span>
@@ -691,7 +580,7 @@ function parseMarkdownBlocks(text: string) {
 
           output.push(
             `<div style="display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 4px 12px;">
-              <span style="color: #D4AF37; font-weight: 600; font-size: 12px; margin-top: 2px;">${num}.</span>
+              <span style="color: var(--color-primary-strong); font-weight: 600; font-size: 12px; margin-top: 2px;">${num}.</span>
               <span style="flex: 1;">${parseMarkdownTokens(
                 trimmed.replace(/^\d+[.)]\s+/, "")
               )}</span>
@@ -745,7 +634,7 @@ function parseMarkdownTokens(text: string) {
 
       // Inline code: `text`
       if (part.startsWith("`") && part.endsWith("`")) {
-        return `<code style="font-family: var(--font-mono); background: rgba(212, 175, 55, 0.12); color: #ffd700; padding: 2px 5px; border-radius: 4px; font-size: 90%; margin: 0 2px; border: 1px solid rgba(212, 175, 55, 0.2);">${part.slice(
+        return `<code style="font-family: var(--font-mono); background: rgba(212, 175, 55, 0.12); color: var(--color-primary-strong); padding: 2px 5px; border-radius: 4px; font-size: 90%; margin: 0 2px; border: 1px solid rgba(212, 175, 55, 0.2);">${part.slice(
           1,
           -1
         )}</code>`;
@@ -851,7 +740,7 @@ function renderChatResponseHtml(responseObj: any) {
         font-size: 13px;
         color: ${isDark ? "rgba(255,255,255,0.7)" : "rgba(15,23,42,0.8)"};
         margin-bottom: 8px;
-        font-family: var(--font-sans, 'Inter', sans-serif);
+        font-family: var(--font-sans, 'Manrope', sans-serif);
         line-height: 1.5;
       ">
         ${escapeHtml(explanationText)}
@@ -860,7 +749,7 @@ function renderChatResponseHtml(responseObj: any) {
   }
 
   return `
-    <div style="width: 100%; display: flex; flex-direction: column; gap: 8px; font-family: var(--font-sans, 'Inter', sans-serif);">
+    <div style="width: 100%; display: flex; flex-direction: column; gap: 8px; font-family: var(--font-sans, 'Manrope', sans-serif);">
       ${explanationHtml}
       <div style="overflow-x: auto; width: 100%;">
         ${renderedContentHtml}
@@ -1061,7 +950,7 @@ export function renderCharToDom(ch: string, stageName?: string) {
   if (!line) {
     line = document.createElement("span");
     line.className = "active-stream-line";
-    line.style.cssText = "font-family:var(--font-mono, 'Fira Code', monospace);font-size:12px;color:#94a3b8;line-height:1.6;white-space:pre-wrap;display:block;";
+    line.style.cssText = "font-family:var(--font-sans, 'Manrope', sans-serif);font-size:13px;color:var(--stream-text, var(--color-text));line-height:1.65;white-space:pre-wrap;display:block;";
     sc.appendChild(line);
   }
 
@@ -1069,7 +958,7 @@ export function renderCharToDom(ch: string, stageName?: string) {
   if (ch === ' ' && line.textContent && line.textContent.length >= 80) {
     const newLine = document.createElement("span");
     newLine.className = "active-stream-line";
-    newLine.style.cssText = "font-family:var(--font-mono, 'Fira Code', monospace);font-size:12px;color:#94a3b8;line-height:1.6;white-space:pre-wrap;transition:opacity 0.4s ease;display:block;";
+    newLine.style.cssText = "font-family:var(--font-sans, 'Manrope', sans-serif);font-size:13px;color:var(--stream-text, var(--color-text));line-height:1.65;white-space:pre-wrap;transition:opacity 0.4s ease;display:block;";
     sc.appendChild(newLine);
 
     const lines = sc.querySelectorAll(".active-stream-line");
@@ -1112,10 +1001,10 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
           {/* Initial Thinking Button (Only before any stream content starts) */}
           {!msg.streamContent ? (
             <button 
-              style={{ 
-                display: "flex", alignItems: "center", gap: "8px", background: "rgba(212,175,55,0.1)", 
-                border: "1px solid rgba(212,175,55,0.2)", borderRadius: "8px", padding: "8px 12px", 
-                color: "#D4AF37", fontFamily: "inherit", fontSize: "13px", 
+              style={{
+                display: "flex", alignItems: "center", gap: "8px", background: "var(--color-primary-soft)",
+                border: "1px solid var(--color-border)", borderRadius: "8px", padding: "8px 12px",
+                color: "var(--color-primary-strong)", fontFamily: "inherit", fontSize: "13px",
                 textAlign: "left", outline: "none", width: "fit-content"
               }}
             >
@@ -1125,9 +1014,9 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
           ) : (
             <>
               {/* Single Terminal For All Stages */}
-              <div style={{ display: "flex", flexDirection: "column", gap: "6px", paddingLeft: "12px", borderLeft: "2px solid rgba(212,175,55,0.2)", marginLeft: "4px" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px", paddingLeft: "12px", borderLeft: "2px solid var(--stream-border)", marginLeft: "4px" }}>
                 {/* Stage Header */}
-                <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", fontWeight: 600, letterSpacing: "0.05em", textTransform: "uppercase", color: "#D4AF37", padding: "2px 0" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "7px", fontSize: "12px", fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: "var(--stream-stage)", padding: "2px 0" }}>
                   <Loader variant="classic" size={14} />
                   <span>{currentStageName}</span>
                 </div>
@@ -1136,12 +1025,12 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
                 <div 
                   id="active-stream-container"
                   style={{
-                    background: "rgba(0,0,0,0.2)",
-                    border: "1px solid rgba(212,175,55,0.15)",
-                    borderRadius: "6px",
-                    padding: "10px 12px",
-                    minHeight: "36px",
-                    maxHeight: "140px",
+                    background: "var(--stream-panel)",
+                    border: "1px solid var(--stream-border)",
+                    borderRadius: "8px",
+                    padding: "12px 14px",
+                    minHeight: "40px",
+                    maxHeight: "180px",
                     overflowY: "auto",
                     display: "flex",
                     flexDirection: "column"
@@ -1150,10 +1039,10 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
                   <span 
                     className="active-stream-line"
                     style={{
-                      fontFamily: "var(--font-mono, 'Fira Code', monospace)",
-                      fontSize: "12px",
-                      color: "#94a3b8",
-                      lineHeight: "1.6",
+                      fontFamily: "var(--font-sans, 'Manrope', sans-serif)",
+                      fontSize: "13px",
+                      color: "var(--stream-text)",
+                      lineHeight: "1.65",
                       whiteSpace: "pre-wrap",
                       display: "block"
                     }}
@@ -1203,7 +1092,7 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
 
                   if (layout === "TABLE" && Array.isArray(finalAnswer) && finalAnswer.length > 0) {
                     const cols     = Object.keys(finalAnswer[0]);
-                    const thHtml   = cols.map(c => `<th style="padding:6px 10px;text-align:left;color:#D4AF37;border-bottom:1px solid rgba(212,175,55,0.3);white-space:nowrap;">${escapeHtml(c)}</th>`).join("");
+                    const thHtml   = cols.map(c => `<th style="padding:6px 10px;text-align:left;color:var(--color-primary-strong);border-bottom:1px solid var(--color-primary-border);white-space:nowrap;">${escapeHtml(c)}</th>`).join("");
                     const rowsHtml = finalAnswer.map((row: any) =>
                       `<tr>${cols.map(c => `<td style="padding:5px 10px;border-bottom:1px solid rgba(255,255,255,0.05);color:#f1f5f9;">${escapeHtml(String(row[c] ?? ""))}</td>`).join("")}</tr>`
                     ).join("");

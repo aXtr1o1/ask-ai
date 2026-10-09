@@ -2,24 +2,25 @@
 
 import React, { useState, useCallback, useRef } from "react";
 import { PieChart, Pie, Cell, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from "recharts";
+import { IconSearch } from "@tabler/icons-react";
 
 const CHART_COLORS = {
-  gold: "#d4af37",
-  green: "#22c55e",
-  blue: "#3b82f6",
-  purple: "#8b5cf6",
-  red: "#ef4444",
-  orange: "#f59e0b",
-  gray: "#9ca3af"
+  gold: "var(--chart-0)",
+  green: "var(--chart-positive)",
+  blue: "var(--chart-1)",
+  purple: "var(--chart-4)",
+  red: "var(--chart-negative)",
+  orange: "var(--chart-5)",
+  gray: "var(--chart-6)"
 };
 
 const CustomTooltip = ({ active, payload }: any) => {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
     return (
-      <div style={{ background: "rgba(10,10,10,0.9)", border: "1px solid rgba(212,175,55,0.4)", borderRadius: 8, padding: "8px 12px", boxShadow: "0 4px 12px rgba(0,0,0,0.5)" }}>
-        <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: "rgba(255,255,255,0.7)", marginBottom: 4 }}>{data.name}</p>
-        <p style={{ margin: 0, fontSize: 14, fontWeight: 800, color: data.color || "#d4af37" }}>
+      <div style={{ background: "var(--color-bg-alt)", border: "1px solid var(--color-border)", borderRadius: 9, padding: "8px 10px", maxWidth: 190, boxShadow: "0 6px 18px rgba(0,0,0,0.2)", pointerEvents: "none" }}>
+        <p style={{ margin: "0 0 4px", fontSize: 11, fontWeight: 600, color: "var(--color-text-muted)", lineHeight: 1.35, overflowWrap: "anywhere" }}>{data.name}</p>
+        <p style={{ margin: 0, fontSize: 13, fontWeight: 800, color: data.color || "var(--chart-0)", lineHeight: 1.35, overflowWrap: "anywhere" }}>
           {data.isCurrency ? `\u20B9 ${data.value.toLocaleString("en-IN")}` : data.value}
         </p>
       </div>
@@ -234,9 +235,9 @@ const StatCard = ({
     className="al-stat-card"
     style={{
       background: accent
-        ? "linear-gradient(135deg, rgba(212,175,55,0.12) 0%, rgba(247,239,138,0.06) 100%)"
-        : "rgba(255,255,255,0.04)",
-      border: accent ? "1px solid rgba(212,175,55,0.3)" : "1px solid rgba(255,255,255,0.07)",
+        ? "linear-gradient(135deg, var(--color-primary-soft) 0%, transparent 100%)"
+        : "var(--color-surface-raised)",
+      border: accent ? "1px solid var(--color-primary-border)" : "1px solid var(--color-border)",
       borderRadius: 10,
       padding: small ? "10px 12px" : "14px 16px",
       display: "flex",
@@ -246,10 +247,10 @@ const StatCard = ({
       transition: "transform 0.2s ease, box-shadow 0.2s ease",
     }}
   >
-    <span style={{ fontSize: 10, fontWeight: 700, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: "0.08em" }}>
+    <span style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>
       {label}
     </span>
-    <span style={{ fontSize: small ? 13 : 15, fontWeight: 700, color: color || (accent ? "#d4af37" : "var(--color-text, #fff)"), lineHeight: 1.2 }}>
+    <span style={{ fontSize: small ? 13 : 15, fontWeight: 700, color: color || (accent ? "var(--color-primary)" : "var(--color-text)"), lineHeight: 1.2 }}>
       {value}
     </span>
   </div>
@@ -261,23 +262,23 @@ const InfoRow = ({ label, value }: { label: string; value: string }) => (
     justifyContent: "space-between",
     alignItems: "center",
     padding: "8px 0",
-    borderBottom: "1px solid rgba(255,255,255,0.05)",
+    borderBottom: "1px solid var(--chart-surface)",
     gap: 12,
   }}>
-    <span style={{ fontSize: 12, color: "rgba(255,255,255,0.45)", fontWeight: 500, flexShrink: 0 }}>{label}</span>
-    <span style={{ fontSize: 13, color: "var(--color-text, #fff)", fontWeight: 600, textAlign: "right" }}>{value}</span>
+    <span style={{ fontSize: 12, color: "var(--color-text-muted)", fontWeight: 500, flexShrink: 0 }}>{label}</span>
+    <span style={{ fontSize: 13, color: "var(--color-text)", fontWeight: 600, textAlign: "right" }}>{value}</span>
   </div>
 );
 
 const SectionTitle = ({ title, subtitle }: { title: string; subtitle?: string }) => (
   <div style={{ marginBottom: 14 }}>
-    <h3 style={{ margin: 0, fontSize: 12, fontWeight: 800, color: "#d4af37", textTransform: "uppercase", letterSpacing: "0.1em" }}>{title}</h3>
-    {subtitle && <p style={{ margin: "3px 0 0", fontSize: 11, color: "rgba(255,255,255,0.35)" }}>{subtitle}</p>}
+    <h3 style={{ margin: 0, fontSize: 12, fontWeight: 800, color: "var(--color-primary)", textTransform: "uppercase", letterSpacing: "0.1em" }}>{title}</h3>
+    {subtitle && <p style={{ margin: "3px 0 0", fontSize: 11, color: "var(--color-text-muted)" }}>{subtitle}</p>}
   </div>
 );
 
 const Card = ({ children, style, delay = 0 }: { children: React.ReactNode; style?: React.CSSProperties; delay?: number }) => (
-  <div className="al-animate" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 12, padding: "16px 18px", animationDelay: `${delay}s`, ...style }}>
+  <div className="al-animate" style={{ background: "var(--color-surface-raised)", border: "1px solid var(--color-border)", borderRadius: 12, padding: "16px 18px", animationDelay: `${delay}s`, ...style }}>
     {children}
   </div>
 );
@@ -286,7 +287,7 @@ const Card = ({ children, style, delay = 0 }: { children: React.ReactNode; style
 
 const CostBreakdownChart = ({ data }: { data: any[] }) => {
   const filtered = data.filter(d => d.value > 0);
-  if (!filtered.length) return <div style={{ height: 200, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: "rgba(255,255,255,0.3)" }}>No cost data</div>;
+  if (!filtered.length) return <div style={{ height: 200, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: "var(--color-text-muted)" }}>No cost data</div>;
   return (
     <div style={{ width: "100%", height: 220 }}>
       <ResponsiveContainer width="100%" height="100%">
@@ -294,8 +295,8 @@ const CostBreakdownChart = ({ data }: { data: any[] }) => {
           <Pie data={filtered} innerRadius={60} outerRadius={80} paddingAngle={4} dataKey="value" stroke="none">
             {filtered.map((entry, index) => <Cell key={index} fill={entry.color} />)}
           </Pie>
-          <RechartsTooltip content={<CustomTooltip />} isAnimationActive={false} />
-          <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: 11, color: "rgba(255,255,255,0.6)" }} />
+          <RechartsTooltip content={<CustomTooltip />} isAnimationActive={false} wrapperStyle={{ pointerEvents: "none", zIndex: 10 }} />
+          <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: 11, color: "var(--color-text-muted)" }} />
         </PieChart>
       </ResponsiveContainer>
     </div>
@@ -307,7 +308,7 @@ const ProactiveReactiveChart = ({ ppm, bdm }: { ppm: number; bdm: number }) => {
     { name: "Proactive (PPM)", value: ppm, color: "#10b981", isCurrency: true },
     { name: "Reactive (BDM)", value: bdm, color: CHART_COLORS.red, isCurrency: true }
   ].filter(d => d.value > 0);
-  if (!data.length) return <div style={{ height: 200, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: "rgba(255,255,255,0.3)" }}>No cost data</div>;
+  if (!data.length) return <div style={{ height: 200, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: "var(--color-text-muted)" }}>No cost data</div>;
   return (
     <div style={{ width: "100%", height: 220 }}>
       <ResponsiveContainer width="100%" height="100%">
@@ -315,8 +316,8 @@ const ProactiveReactiveChart = ({ ppm, bdm }: { ppm: number; bdm: number }) => {
           <Pie data={data} innerRadius={60} outerRadius={80} paddingAngle={4} dataKey="value" stroke="none">
             {data.map((entry, index) => <Cell key={index} fill={entry.color} />)}
           </Pie>
-          <RechartsTooltip content={<CustomTooltip />} isAnimationActive={false} />
-          <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: 11, color: "rgba(255,255,255,0.6)" }} />
+          <RechartsTooltip content={<CustomTooltip />} isAnimationActive={false} wrapperStyle={{ pointerEvents: "none", zIndex: 10 }} />
+          <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: 11, color: "var(--color-text-muted)" }} />
         </PieChart>
       </ResponsiveContainer>
     </div>
@@ -328,7 +329,7 @@ const WorkOrderChart = ({ completed, pending }: { completed: number; pending: nu
     { name: "Completed", value: completed, color: CHART_COLORS.green },
     { name: "Pending", value: pending, color: CHART_COLORS.orange }
   ].filter(d => d.value > 0);
-  if (!data.length) return <div style={{ height: 180, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: "rgba(255,255,255,0.3)" }}>No work orders</div>;
+  if (!data.length) return <div style={{ height: 180, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: "var(--color-text-muted)" }}>No work orders</div>;
   return (
     <div style={{ width: "100%", height: 180, position: "relative" }}>
       <ResponsiveContainer width="100%" height="100%">
@@ -336,12 +337,12 @@ const WorkOrderChart = ({ completed, pending }: { completed: number; pending: nu
           <Pie data={data} innerRadius={55} outerRadius={70} paddingAngle={4} dataKey="value" stroke="none">
             {data.map((entry, index) => <Cell key={index} fill={entry.color} />)}
           </Pie>
-          <RechartsTooltip content={<CustomTooltip />} isAnimationActive={false} />
+          <RechartsTooltip content={<CustomTooltip />} isAnimationActive={false} position={{ x: 8, y: 8 }} wrapperStyle={{ pointerEvents: "none", zIndex: 10 }} />
         </PieChart>
       </ResponsiveContainer>
       <div style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
-        <span style={{ fontSize: 22, fontWeight: 800, color: "#fff", lineHeight: 1 }}>{completed + pending}</span>
-        <span style={{ fontSize: 10, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: "0.05em", marginTop: 2 }}>Total WOs</span>
+        <span style={{ fontSize: 22, fontWeight: 800, color: "var(--color-text)", lineHeight: 1 }}>{completed + pending}</span>
+        <span style={{ fontSize: 10, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginTop: 2 }}>Total WOs</span>
       </div>
     </div>
   );
@@ -351,7 +352,7 @@ const AssetLifeChart = ({ consumed, total }: { consumed: number; total: number }
   const remaining = Math.max(total - consumed, 0);
   const data = [
     { name: "Consumed", value: consumed, color: consumed / total > 0.8 ? CHART_COLORS.red : CHART_COLORS.gold },
-    { name: "Remaining", value: remaining, color: "rgba(255,255,255,0.05)" }
+    { name: "Remaining", value: remaining, color: "var(--chart-surface)" }
   ];
   return (
     <div style={{ width: "100%", height: 140, position: "relative", marginTop: 10 }}>
@@ -360,21 +361,21 @@ const AssetLifeChart = ({ consumed, total }: { consumed: number; total: number }
           <Pie data={data} cx="50%" cy="100%" startAngle={180} endAngle={0} innerRadius={70} outerRadius={90} dataKey="value" stroke="none">
             {data.map((entry, index) => <Cell key={index} fill={entry.color} />)}
           </Pie>
-          <RechartsTooltip content={<CustomTooltip />} isAnimationActive={false} />
+          <RechartsTooltip content={<CustomTooltip />} isAnimationActive={false} position={{ x: 8, y: 8 }} wrapperStyle={{ pointerEvents: "none", zIndex: 10 }} />
         </PieChart>
       </ResponsiveContainer>
       <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", pointerEvents: "none" }}>
-        <span style={{ fontSize: 24, fontWeight: 800, color: "#fff", lineHeight: 1 }}>{Math.round((consumed / total) * 100)}%</span>
-        <span style={{ fontSize: 10, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: "0.05em", marginTop: 4 }}>Life Consumed</span>
+        <span style={{ fontSize: 24, fontWeight: 800, color: "var(--color-text)", lineHeight: 1 }}>{Math.round((consumed / total) * 100)}%</span>
+        <span style={{ fontSize: 10, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginTop: 4 }}>Life Consumed</span>
       </div>
     </div>
   );
 };
 
-const ProgressBar = ({ value, max, color = "#d4af37" }: { value: number; max: number; color?: string }) => {
+const ProgressBar = ({ value, max, color = "var(--color-primary)" }: { value: number; max: number; color?: string }) => {
   const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0;
   return (
-    <div style={{ background: "rgba(255,255,255,0.08)", borderRadius: 4, height: 6, overflow: "hidden" }}>
+    <div style={{ background: "var(--color-border)", borderRadius: 4, height: 6, overflow: "hidden" }}>
       <div style={{ width: pct + "%", height: "100%", background: "linear-gradient(90deg, " + color + "99, " + color + ")", borderRadius: 4, transition: "width 1s ease" }} />
     </div>
   );
@@ -387,10 +388,10 @@ const DashHeader = ({
   leftBtn?: { label: string; onClick: () => void };
   rightBtn: { label: string; onClick: () => void };
 }) => (
-  <div style={{ padding: "16px 24px 14px", borderBottom: "1px solid rgba(212,175,55,0.15)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, flexShrink: 0 }}>
+  <div style={{ padding: "16px 24px 14px", borderBottom: "1px solid var(--color-primary-border)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, flexShrink: 0 }}>
     <div>
-      <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: "#d4af37" }}>{title}</h2>
-      {subtitle && <p style={{ margin: "2px 0 0", fontSize: 12, color: "rgba(255,255,255,0.4)" }}>{subtitle}</p>}
+      <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: "var(--color-primary)" }}>{title}</h2>
+      {subtitle && <p style={{ margin: "2px 0 0", fontSize: 12, color: "var(--color-text-muted)" }}>{subtitle}</p>}
     </div>
     <div style={{ display: "flex", gap: 8 }}>
       {leftBtn && (
@@ -454,20 +455,20 @@ function HistoryDashboard({ data, barcode, onViewLifecycle, onNewSearch }: {
         <Card delay={0.2}>
           <SectionTitle title="Maintenance Summary" />
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 10, marginBottom: 14 }}>
-            <StatCard label="Total Planned PPM" value={fmtNum(totalPlanned)} accent color="#3b82f6" />
-            <StatCard label="Planned As-Of Today" value={fmtNum(assetDetail?.PlannedAsonDate)} color="#8b5cf6" />
-            <StatCard label="Completed Work Orders" value={fmtNum(completedWo)} color="#22c55e" />
-            <StatCard label="Pending Work Orders" value={fmtNum(pendingWo)} color="#f59e0b" />
-            <StatCard label="Breakdown Count" value={fmtNum(assetDetail?.TotalNoofBreakdowns)} color="#ef4444" />
-            <StatCard label="Calibration Status" value={assetDetail?.AssetCalibrated ? "Calibrated" : "Not Calibrated"} color={assetDetail?.AssetCalibrated ? "#22c55e" : "#ef4444"} />
+            <StatCard label="Total Planned PPM" value={fmtNum(totalPlanned)} accent color="var(--color-primary)" />
+            <StatCard label="Planned As-Of Today" value={fmtNum(assetDetail?.PlannedAsonDate)} color="var(--color-primary-strong)" />
+            <StatCard label="Completed Work Orders" value={fmtNum(completedWo)} color="var(--color-primary)" />
+            <StatCard label="Pending Work Orders" value={fmtNum(pendingWo)} color="var(--color-primary-deep)" />
+            <StatCard label="Breakdown Count" value={fmtNum(assetDetail?.TotalNoofBreakdowns)} color="var(--color-primary-strong)" />
+            <StatCard label="Calibration Status" value={assetDetail?.AssetCalibrated ? "Calibrated" : "Not Calibrated"} color={assetDetail?.AssetCalibrated ? "var(--color-primary)" : "var(--color-primary-strong)"} />
           </div>
           {totalWo > 0 && (
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                <span style={{ fontSize: 11, color: "rgba(255,255,255,0.4)" }}>Work Order Completion</span>
-                <span style={{ fontSize: 11, color: "#22c55e", fontWeight: 700 }}>{Math.round((completedWo / totalWo) * 100)}%</span>
+                <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>Work Order Completion</span>
+                <span style={{ fontSize: 11, color: "var(--color-primary)", fontWeight: 700 }}>{Math.round((completedWo / totalWo) * 100)}%</span>
               </div>
-              <ProgressBar value={completedWo} max={totalWo} color="#22c55e" />
+              <ProgressBar value={completedWo} max={totalWo} color="var(--color-primary)" />
             </div>
           )}
         </Card>
@@ -476,9 +477,9 @@ function HistoryDashboard({ data, barcode, onViewLifecycle, onNewSearch }: {
           <SectionTitle title="Cost Analysis" />
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10 }}>
-              <StatCard label="Total Cost" value={fmtCurrency(assetDetail?.TotalCost)} accent color="#d4af37" />
-              <StatCard label="PPM Cost" value={fmtCurrency(assetDetail?.PPMCost)} color="#3b82f6" />
-              <StatCard label="BDM Cost" value={fmtCurrency(assetDetail?.BDMCost)} color="#8b5cf6" />
+              <StatCard label="Total Cost" value={fmtCurrency(assetDetail?.TotalCost)} accent color="var(--color-primary)" />
+              <StatCard label="PPM Cost" value={fmtCurrency(assetDetail?.PPMCost)} color="var(--color-primary)" />
+              <StatCard label="BDM Cost" value={fmtCurrency(assetDetail?.BDMCost)} color="var(--color-primary-strong)" />
               <StatCard label="Vendor Cost" value={fmtCurrency((assetDetail?.PPMVendorCost ?? 0) + (assetDetail?.BDMVendorCost ?? 0))} />
               <StatCard label="Labour Cost" value={fmtCurrency((assetDetail?.PPMLabourCost ?? 0) + (assetDetail?.BDMLabourCost ?? 0))} />
               <StatCard label="Material Cost" value={fmtCurrency((assetDetail?.PPMMaterialCost ?? 0) + (assetDetail?.BDMMaterialCost ?? 0))} />
@@ -486,8 +487,8 @@ function HistoryDashboard({ data, barcode, onViewLifecycle, onNewSearch }: {
               <StatCard label="Calibration Cost" value={fmtCurrency(assetDetail?.CalibrationCost)} />
             </div>
             <div className="al-grid-2">
-              <div style={{ background: "rgba(255,255,255,0.02)", borderRadius: 12, padding: "12px", display: "flex", flexDirection: "column", justifyContent: "center" }}>
-                <p style={{ margin: "0 0 10px", fontSize: 10, fontWeight: 700, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: "0.08em", textAlign: "center" }}>Cost Breakdown</p>
+              <div style={{ background: "var(--color-surface-raised)", borderRadius: 12, padding: "12px", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+                <p style={{ margin: "0 0 10px", fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.08em", textAlign: "center" }}>Cost Breakdown</p>
                 <CostBreakdownChart data={[
                   { name: "Vendor Cost", value: (assetDetail?.PPMVendorCost ?? 0) + (assetDetail?.BDMVendorCost ?? 0), color: CHART_COLORS.purple, isCurrency: true },
                   { name: "Labour Cost", value: (assetDetail?.PPMLabourCost ?? 0) + (assetDetail?.BDMLabourCost ?? 0), color: CHART_COLORS.blue, isCurrency: true },
@@ -496,8 +497,8 @@ function HistoryDashboard({ data, barcode, onViewLifecycle, onNewSearch }: {
                   { name: "Calibration Cost", value: assetDetail?.CalibrationCost || 0, color: CHART_COLORS.orange, isCurrency: true }
                 ]} />
               </div>
-              <div style={{ background: "rgba(255,255,255,0.02)", borderRadius: 12, padding: "12px", display: "flex", flexDirection: "column", justifyContent: "center" }}>
-                <p style={{ margin: "0 0 10px", fontSize: 10, fontWeight: 700, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: "0.08em", textAlign: "center" }}>Proactive vs Reactive</p>
+              <div style={{ background: "var(--color-surface-raised)", borderRadius: 12, padding: "12px", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+                <p style={{ margin: "0 0 10px", fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.08em", textAlign: "center" }}>Proactive vs Reactive</p>
                 <ProactiveReactiveChart ppm={assetDetail?.PPMCost || 0} bdm={assetDetail?.BDMCost || 0} />
               </div>
             </div>
@@ -507,28 +508,28 @@ function HistoryDashboard({ data, barcode, onViewLifecycle, onNewSearch }: {
         <Card delay={0.4}>
           <SectionTitle title="Maintenance Status" />
           <div className="al-grid-2">
-            <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 10, padding: "14px" }}>
-              <p style={{ margin: "0 0 10px", fontSize: 10, fontWeight: 700, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: "0.08em" }}>Planned vs Completed</p>
+            <div style={{ background: "var(--color-surface-raised)", borderRadius: 10, padding: "14px" }}>
+              <p style={{ margin: "0 0 10px", fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>Planned vs Completed</p>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <WorkOrderChart completed={completedWo} pending={totalPlanned - completedWo} />
               </div>
             </div>
-            <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 10, padding: "14px" }}>
-              <p style={{ margin: "0 0 10px", fontSize: 10, fontWeight: 700, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: "0.08em" }}>Generated vs Carried Out</p>
+            <div style={{ background: "var(--color-surface-raised)", borderRadius: 10, padding: "14px" }}>
+              <p style={{ margin: "0 0 10px", fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>Generated vs Carried Out</p>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <div>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                    <span style={{ fontSize: 12, color: "rgba(255,255,255,0.6)" }}>Generated</span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: "#3b82f6" }}>{fmtNum(generated)}</span>
+                    <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>Generated</span>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-primary)" }}>{fmtNum(generated)}</span>
                   </div>
-                  <ProgressBar value={generated} max={generated || 1} color="#3b82f6" />
+                  <ProgressBar value={generated} max={generated || 1} color="var(--color-primary)" />
                 </div>
                 <div>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                    <span style={{ fontSize: 12, color: "rgba(255,255,255,0.6)" }}>Carried Out</span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: "#22c55e" }}>{fmtNum(carriedOut)}</span>
+                    <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>Carried Out</span>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-primary)" }}>{fmtNum(carriedOut)}</span>
                   </div>
-                  <ProgressBar value={carriedOut} max={generated || 1} color="#22c55e" />
+                  <ProgressBar value={carriedOut} max={generated || 1} color="var(--color-primary)" />
                 </div>
               </div>
             </div>
@@ -536,15 +537,15 @@ function HistoryDashboard({ data, barcode, onViewLifecycle, onNewSearch }: {
 
           {genRow && (
             <div style={{ marginTop: 14 }}>
-              <p style={{ margin: "0 0 10px", fontSize: 10, fontWeight: 700, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: "0.08em" }}>Maintenance Frequency Distribution</p>
+              <p style={{ margin: "0 0 10px", fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>Maintenance Frequency Distribution</p>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))", gap: 8 }}>
                 {freqKeys.map(({ label, key }) => {
                   const val = (genRow as unknown as Record<string, number>)[key] ?? 0;
                   if (!val) return null;
                   return (
-                    <div key={key} style={{ background: "rgba(212,175,55,0.06)", border: "1px solid rgba(212,175,55,0.15)", borderRadius: 8, padding: "8px 10px", textAlign: "center" }}>
-                      <div style={{ fontSize: 16, fontWeight: 800, color: "#d4af37" }}>{val}</div>
-                      <div style={{ fontSize: 10, color: "rgba(255,255,255,0.4)", marginTop: 2 }}>{label}</div>
+                    <div key={key} style={{ background: "color-mix(in srgb, var(--color-primary) 7%, transparent)", border: "1px solid var(--color-primary-border)", borderRadius: 8, padding: "8px 10px", textAlign: "center" }}>
+                      <div style={{ fontSize: 16, fontWeight: 800, color: "var(--color-primary)" }}>{val}</div>
+                      <div style={{ fontSize: 10, color: "var(--color-text-muted)", marginTop: 2 }}>{label}</div>
                     </div>
                   );
                 }).filter(Boolean)}
@@ -559,20 +560,20 @@ function HistoryDashboard({ data, barcode, onViewLifecycle, onNewSearch }: {
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                 <thead>
-                  <tr style={{ borderBottom: "1px solid rgba(212,175,55,0.2)" }}>
+                  <tr style={{ borderBottom: "1px solid var(--color-primary-border)" }}>
                     {["Work Order No", "Frequency", "Last PPM Date", "Next PPM Date", "Technician Remarks"].map(h => (
-                      <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: 10, fontWeight: 700, color: "#d4af37", textTransform: "uppercase", letterSpacing: "0.06em", whiteSpace: "nowrap" }}>{h}</th>
+                      <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: 10, fontWeight: 700, color: "var(--color-primary)", textTransform: "uppercase", letterSpacing: "0.06em", whiteSpace: "nowrap" }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {ppmSchedule.map((row, i) => (
-                    <tr key={i} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                      <td style={{ padding: "9px 10px", color: "var(--color-text, #fff)", fontWeight: 600 }}>{fmt(row.WorkOrderNo)}</td>
-                      <td style={{ padding: "9px 10px", color: "rgba(255,255,255,0.7)" }}>{fmt(row.FrequencyName)}</td>
-                      <td style={{ padding: "9px 10px", color: "rgba(255,255,255,0.7)" }}>{fmt(row.LastPPMDate)}</td>
-                      <td style={{ padding: "9px 10px", color: "#22c55e", fontWeight: 600 }}>{fmt(row.NextPPMDate)}</td>
-                      <td style={{ padding: "9px 10px", color: "rgba(255,255,255,0.5)", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fmt(row.PMTechRemarks)}</td>
+                    <tr key={i} style={{ borderBottom: "1px solid var(--color-surface-raised)" }}>
+                      <td style={{ padding: "9px 10px", color: "var(--color-text)", fontWeight: 600 }}>{fmt(row.WorkOrderNo)}</td>
+                      <td style={{ padding: "9px 10px", color: "var(--color-text-muted)" }}>{fmt(row.FrequencyName)}</td>
+                      <td style={{ padding: "9px 10px", color: "var(--color-text-muted)" }}>{fmt(row.LastPPMDate)}</td>
+                      <td style={{ padding: "9px 10px", color: "var(--color-primary)", fontWeight: 600 }}>{fmt(row.NextPPMDate)}</td>
+                      <td style={{ padding: "9px 10px", color: "var(--color-text-muted)", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fmt(row.PMTechRemarks)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -595,15 +596,15 @@ function HistoryDashboard({ data, barcode, onViewLifecycle, onNewSearch }: {
             <StatCard label="Last Calibration" value={fmt(assetDetail?.LastCalibtrationOn)} />
             <StatCard label="Next Calibration" value={fmt(assetDetail?.Nextcalibrationon)} />
             <StatCard label="Calib. Downtime" value={fmt(assetDetail?.CalibTotalDowntime)} />
-            <StatCard label="CCM Complete %" value={assetDetail?.CCMCompletedPerc != null ? assetDetail.CCMCompletedPerc + "%" : "N/A"} color="#3b82f6" />
-            <StatCard label="Remaining Days" value={assetDetail?.RemainingDays !== null && assetDetail?.RemainingDays !== undefined ? assetDetail.RemainingDays + " days" : "N/A"} color="#f59e0b" />
+            <StatCard label="CCM Complete %" value={assetDetail?.CCMCompletedPerc != null ? assetDetail.CCMCompletedPerc + "%" : "N/A"} color="var(--color-primary)" />
+            <StatCard label="Remaining Days" value={assetDetail?.RemainingDays !== null && assetDetail?.RemainingDays !== undefined ? assetDetail.RemainingDays + " days" : "N/A"} color="var(--color-primary-deep)" />
             <StatCard label="PPM Complete %" value={fmtPerc(assetDetail?.PPMCompletedPerc)} accent />
           </div>
           {ppmFreq.length > 0 && (ppmFreq[0]?.LastPPMTechRemarks || ppmFreq[0]?.LastBDMTechRemarks) && (
-            <div style={{ marginTop: 14, background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "12px 14px" }}>
-              <p style={{ margin: "0 0 6px", fontSize: 10, fontWeight: 700, color: "#d4af37", textTransform: "uppercase", letterSpacing: "0.08em" }}>Last Technician Remarks</p>
-              {ppmFreq[0]?.LastPPMTechRemarks && <div style={{ fontSize: 12, color: "rgba(255,255,255,0.65)", marginBottom: 4 }}><span style={{ color: "rgba(255,255,255,0.35)", fontSize: 10 }}>PPM: </span>{ppmFreq[0].LastPPMTechRemarks}</div>}
-              {ppmFreq[0]?.LastBDMTechRemarks && <div style={{ fontSize: 12, color: "rgba(255,255,255,0.65)" }}><span style={{ color: "rgba(255,255,255,0.35)", fontSize: 10 }}>BDM: </span>{ppmFreq[0].LastBDMTechRemarks}</div>}
+            <div style={{ marginTop: 14, background: "var(--color-surface-raised)", borderRadius: 8, padding: "12px 14px" }}>
+              <p style={{ margin: "0 0 6px", fontSize: 10, fontWeight: 700, color: "var(--color-primary)", textTransform: "uppercase", letterSpacing: "0.08em" }}>Last Technician Remarks</p>
+              {ppmFreq[0]?.LastPPMTechRemarks && <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 4 }}><span style={{ color: "var(--color-text-muted)", fontSize: 10 }}>PPM: </span>{ppmFreq[0].LastPPMTechRemarks}</div>}
+              {ppmFreq[0]?.LastBDMTechRemarks && <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}><span style={{ color: "var(--color-text-muted)", fontSize: 10 }}>BDM: </span>{ppmFreq[0].LastBDMTechRemarks}</div>}
             </div>
           )}
         </Card>
@@ -654,10 +655,10 @@ function LifecycleDashboard({ data, barcode, onBackToHistory, onNewSearch }: {
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10, marginBottom: 14 }}>
                 <StatCard label="Asset Age" value={lc?.AgedInMonths !== null && lc?.AgedInMonths !== undefined ? lc.AgedInMonths + " months" : "N/A"} accent />
                 <StatCard label="Expected Life" value={lc?.LifeInYear !== null && lc?.LifeInYear !== undefined ? lc.LifeInYear + " years" : "N/A"} accent />
-                <StatCard label="Remaining Life" value={remainingLife !== null ? remainingLife + " months" : "N/A"} color="#22c55e" />
+                <StatCard label="Remaining Life" value={remainingLife !== null ? remainingLife + " months" : "N/A"} color="var(--color-primary)" />
                 <StatCard label="Purchase Date" value={fmt(lc?.AssetPurchaseDate)} />
                 <StatCard label="Installation Date" value={fmt(lc?.AssetInstalledDate)} />
-                <StatCard label="Book Value" value={fmtCurrency(lc?.AssetBookValue)} color="#d4af37" />
+                <StatCard label="Book Value" value={fmtCurrency(lc?.AssetBookValue)} color="var(--color-primary)" />
                 <StatCard label="Purchase Cost" value={fmtCurrency(lc?.PurchaseCost)} />
                 <StatCard label="Installation Cost" value={fmtCurrency(lc?.InstallationCost)} />
                 <StatCard label="Training Cost" value={fmtCurrency(lc?.TrainingCost)} />
@@ -666,7 +667,7 @@ function LifecycleDashboard({ data, barcode, onBackToHistory, onNewSearch }: {
             </div>
             {showLifeChart && (
               <div>
-                <div style={{ background: "rgba(255,255,255,0.02)", borderRadius: 12, padding: "12px", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <div style={{ background: "var(--color-surface-raised)", borderRadius: 12, padding: "12px", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <AssetLifeChart consumed={lc!.AgedInMonths!} total={lc!.LifeInMonths!} />
                 </div>
               </div>
@@ -686,8 +687,8 @@ function LifecycleDashboard({ data, barcode, onBackToHistory, onNewSearch }: {
             <div className="al-grid-2" style={{ gap: 8, alignContent: "start" }}>
               <StatCard label="Total Depreciation" value={fmtCurrency(lc?.DepTotalAmount)} accent small />
               <StatCard label="Salvage Value" value={fmtCurrency(lc?.SalvageCost)} small />
-              <StatCard label="After Depreciation" value={fmtCurrency(lc?.AfterDepricationValue)} color="#22c55e" small />
-              <StatCard label="Asset EOL (Yr)" value={lc?.AssetEOL !== null && lc?.AssetEOL !== undefined ? String(lc.AssetEOL) : "N/A"} color="#f59e0b" small />
+              <StatCard label="After Depreciation" value={fmtCurrency(lc?.AfterDepricationValue)} color="var(--color-primary)" small />
+              <StatCard label="Asset EOL (Yr)" value={lc?.AssetEOL !== null && lc?.AssetEOL !== undefined ? String(lc.AssetEOL) : "N/A"} color="var(--color-primary-deep)" small />
             </div>
           </div>
         </Card>
@@ -696,13 +697,13 @@ function LifecycleDashboard({ data, barcode, onBackToHistory, onNewSearch }: {
           <SectionTitle title="Warranty & Insurance" />
           <div className="al-grid-2">
             <div>
-              <p style={{ margin: "0 0 6px", fontSize: 10, fontWeight: 700, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: "0.08em" }}>Warranty</p>
+              <p style={{ margin: "0 0 6px", fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>Warranty</p>
               <InfoRow label="Status" value={fmt(lc?.WarrActive)} />
               <InfoRow label="Expiry Date" value={fmt(lc?.ExpiryDate)} />
               <InfoRow label="Remaining Period" value={fmt(lc?.RemainingPeriod)} />
             </div>
             <div>
-              <p style={{ margin: "0 0 6px", fontSize: 10, fontWeight: 700, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: "0.08em" }}>Insurance</p>
+              <p style={{ margin: "0 0 6px", fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>Insurance</p>
               <InfoRow label="Total Coverage" value={fmtCurrency(lc?.InsuranceTotalValue)} />
               <InfoRow label="From Date" value={fmt(lc?.InsuranceFrmDate)} />
               <InfoRow label="To Date" value={fmt(lc?.InsuranceToDate)} />
@@ -715,8 +716,8 @@ function LifecycleDashboard({ data, barcode, onBackToHistory, onNewSearch }: {
           <div className="al-grid-2">
             <div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10 }}>
-                <StatCard label="Total Maintenance" value={fmtCurrency(lc?.TotalMaintenanceCost)} accent color="#d4af37" />
-                <StatCard label="Upcoming Maintenance" value={fmtCurrency(lc?.UpcomingMaintenanceCost)} color="#f59e0b" />
+                <StatCard label="Total Maintenance" value={fmtCurrency(lc?.TotalMaintenanceCost)} accent color="var(--color-primary)" />
+                <StatCard label="Upcoming Maintenance" value={fmtCurrency(lc?.UpcomingMaintenanceCost)} color="var(--color-primary-deep)" />
                 <StatCard label="General Cost" value={fmtCurrency(lc?.GeneralCost)} />
                 <StatCard label="Vendor Cost" value={fmtCurrency(lc?.VendorCost)} />
                 <StatCard label="Material Cost" value={fmtCurrency(lc?.MaterialCost)} />
@@ -724,8 +725,8 @@ function LifecycleDashboard({ data, barcode, onBackToHistory, onNewSearch }: {
               </div>
             </div>
             <div>
-              <div style={{ background: "rgba(255,255,255,0.02)", borderRadius: 12, padding: "12px", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center" }}>
-                <p style={{ margin: "0 0 10px", fontSize: 10, fontWeight: 700, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: "0.08em", textAlign: "center" }}>Maintenance Cost Breakdown</p>
+              <div style={{ background: "var(--color-surface-raised)", borderRadius: 12, padding: "12px", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+                <p style={{ margin: "0 0 10px", fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.08em", textAlign: "center" }}>Maintenance Cost Breakdown</p>
                 <CostBreakdownChart data={[
                   { name: "Vendor Cost", value: lc?.VendorCost || 0, color: CHART_COLORS.purple, isCurrency: true },
                   { name: "Labour Cost", value: lc?.ManPowerCost || 0, color: CHART_COLORS.blue, isCurrency: true },
@@ -740,9 +741,9 @@ function LifecycleDashboard({ data, barcode, onBackToHistory, onNewSearch }: {
         <Card delay={0.5}>
           <SectionTitle title="Reliability Metrics" />
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 10 }}>
-            <StatCard label="MTTR" value={lc?.MTTR !== null && lc?.MTTR !== undefined ? lc.MTTR + " hrs" : "N/A"} accent color="#3b82f6" />
-            <StatCard label="MTBF" value={lc?.MTBF !== null && lc?.MTBF !== undefined ? lc.MTBF + " hrs" : "N/A"} accent color="#22c55e" />
-            <StatCard label="Breakdown %" value={fmtPerc(lc?.BDMYearPerc)} color="#ef4444" />
+            <StatCard label="MTTR" value={lc?.MTTR !== null && lc?.MTTR !== undefined ? lc.MTTR + " hrs" : "N/A"} accent color="var(--color-primary)" />
+            <StatCard label="MTBF" value={lc?.MTBF !== null && lc?.MTBF !== undefined ? lc.MTBF + " hrs" : "N/A"} accent color="var(--color-primary)" />
+            <StatCard label="Breakdown %" value={fmtPerc(lc?.BDMYearPerc)} color="var(--color-primary-strong)" />
             <StatCard label="Total Breakdowns" value={fmtNum(lc?.TotalBreakdown)} />
           </div>
         </Card>
@@ -753,19 +754,19 @@ function LifecycleDashboard({ data, barcode, onBackToHistory, onNewSearch }: {
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                 <thead>
-                  <tr style={{ borderBottom: "1px solid rgba(212,175,55,0.2)" }}>
+                  <tr style={{ borderBottom: "1px solid var(--color-primary-border)" }}>
                     {["Frequency", "Upcoming Work Orders", "Expected Cost", "Average Cost"].map(h => (
-                      <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: 10, fontWeight: 700, color: "#d4af37", textTransform: "uppercase", letterSpacing: "0.06em", whiteSpace: "nowrap" }}>{h}</th>
+                      <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: 10, fontWeight: 700, color: "var(--color-primary)", textTransform: "uppercase", letterSpacing: "0.06em", whiteSpace: "nowrap" }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {upcoming.map((row, i) => (
-                    <tr key={i} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                      <td style={{ padding: "9px 10px", color: "var(--color-text, #fff)", fontWeight: 600 }}>{fmt(row.Frequency)}</td>
-                      <td style={{ padding: "9px 10px", color: "rgba(255,255,255,0.7)" }}>{fmtNum(row.UpcomingWorkorders)}</td>
-                      <td style={{ padding: "9px 10px", color: "#f59e0b", fontWeight: 600 }}>{fmtCurrency(row.ExpectedCost)}</td>
-                      <td style={{ padding: "9px 10px", color: "rgba(255,255,255,0.7)" }}>{fmtCurrency(row.AverageCost)}</td>
+                    <tr key={i} style={{ borderBottom: "1px solid var(--color-surface-raised)" }}>
+                      <td style={{ padding: "9px 10px", color: "var(--color-text)", fontWeight: 600 }}>{fmt(row.Frequency)}</td>
+                      <td style={{ padding: "9px 10px", color: "var(--color-text-muted)" }}>{fmtNum(row.UpcomingWorkorders)}</td>
+                      <td style={{ padding: "9px 10px", color: "var(--color-primary-deep)", fontWeight: 600 }}>{fmtCurrency(row.ExpectedCost)}</td>
+                      <td style={{ padding: "9px 10px", color: "var(--color-text-muted)" }}>{fmtCurrency(row.AverageCost)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -780,18 +781,18 @@ function LifecycleDashboard({ data, barcode, onBackToHistory, onNewSearch }: {
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                 <thead>
-                  <tr style={{ borderBottom: "1px solid rgba(212,175,55,0.2)" }}>
+                  <tr style={{ borderBottom: "1px solid var(--color-primary-border)" }}>
                     {["Year", "Total Expenses", "Analysis (Variance)"].map(h => (
-                      <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: 10, fontWeight: 700, color: "#d4af37", textTransform: "uppercase", letterSpacing: "0.06em", whiteSpace: "nowrap" }}>{h}</th>
+                      <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: 10, fontWeight: 700, color: "var(--color-primary)", textTransform: "uppercase", letterSpacing: "0.06em", whiteSpace: "nowrap" }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {yearlyExpense.map((yr, idx) => (
-                    <tr key={idx} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                      <td style={{ padding: "9px 10px", color: "var(--color-text, #fff)", fontWeight: 600 }}>{yr.WoYear}</td>
-                      <td style={{ padding: "9px 10px", color: "rgba(255,255,255,0.9)", fontWeight: 500 }}>{fmtCurrency(yr.TotalExpenses)}</td>
-                      <td style={{ padding: "9px 10px", color: yr.Analysis < 0 ? "#ef4444" : "#22c55e", fontWeight: 600 }}>{fmtCurrency(yr.Analysis)}</td>
+                    <tr key={idx} style={{ borderBottom: "1px solid var(--color-surface-raised)" }}>
+                      <td style={{ padding: "9px 10px", color: "var(--color-text)", fontWeight: 600 }}>{yr.WoYear}</td>
+                      <td style={{ padding: "9px 10px", color: "var(--color-text-muted)", fontWeight: 500 }}>{fmtCurrency(yr.TotalExpenses)}</td>
+                      <td style={{ padding: "9px 10px", color: yr.Analysis < 0 ? "var(--color-primary-strong)" : "var(--color-primary)", fontWeight: 600 }}>{fmtCurrency(yr.Analysis)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -806,11 +807,11 @@ function LifecycleDashboard({ data, barcode, onBackToHistory, onNewSearch }: {
             <div className="al-grid-2">
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <StatCard label="Total Work Orders" value={fmtNum(totalWo)} accent />
-                <StatCard label="Open" value={fmtNum(openWo)} color="#f59e0b" />
-                <StatCard label="Closed" value={fmtNum(closedWo)} color="#22c55e" />
+                <StatCard label="Open" value={fmtNum(openWo)} color="var(--color-primary-deep)" />
+                <StatCard label="Closed" value={fmtNum(closedWo)} color="var(--color-primary)" />
               </div>
               {totalWo > 0 && (
-                <div style={{ background: "rgba(255,255,255,0.02)", borderRadius: 12, padding: "12px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <div style={{ background: "var(--color-surface-raised)", borderRadius: 12, padding: "12px", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <WorkOrderChart completed={closedWo} pending={openWo} />
                 </div>
               )}
@@ -878,12 +879,12 @@ export default function AssetAnalyticsDashboard({ loggedInUser, baseUrl, onExit 
         <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18 }}>
           <div style={{ display: "flex", gap: 8 }}>
             {[0, 1, 2].map(i => (
-              <span key={i} style={{ width: 10, height: 10, borderRadius: "50%", background: "#d4af37", animation: "al-bounce 1.2s ease-in-out " + (i * 0.2) + "s infinite", display: "inline-block" }} />
+              <span key={i} style={{ width: 10, height: 10, borderRadius: "50%", background: "var(--color-primary)", animation: "al-bounce 1.2s ease-in-out " + (i * 0.2) + "s infinite", display: "inline-block" }} />
             ))}
           </div>
-          <p style={{ margin: 0, fontSize: 13, color: "rgba(255,255,255,0.4)", fontWeight: 500 }}>Fetching asset data...</p>
+          <p style={{ margin: 0, fontSize: 13, color: "var(--color-text-muted)", fontWeight: 500 }}>Fetching asset data...</p>
           {onExit && (
-            <button onClick={onExit} style={{ marginTop: 20, background: "transparent", border: "1px solid rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.6)", padding: "8px 16px", borderRadius: 8, cursor: "pointer", fontSize: 13 }}>
+            <button onClick={onExit} style={{ marginTop: 20, background: "transparent", border: "1px solid var(--color-border)", color: "var(--color-text-muted)", padding: "8px 16px", borderRadius: 8, cursor: "pointer", fontSize: 13 }}>
               Cancel
             </button>
           )}
@@ -914,23 +915,19 @@ export default function AssetAnalyticsDashboard({ loggedInUser, baseUrl, onExit 
     <div style={rootStyle}>
       <style>{STYLES}</style>
       <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "32px 24px" }}>
-        <div style={{ width: 54, height: 54, borderRadius: 16, background: "rgba(212,175,55,0.1)", border: "1px solid rgba(212,175,55,0.3)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 20, boxShadow: "0 0 32px rgba(212,175,55,0.12)" }}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#d4af37" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
+        <div style={{ width: 54, height: 54, borderRadius: 14, background: "color-mix(in srgb, var(--color-primary) 9%, transparent)", border: "1px solid var(--color-primary-border)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 20 }}>
+          <IconSearch size={24} stroke={1.8} color="var(--color-primary)" aria-hidden="true" />
         </div>
-        <h1 style={{ margin: "0 0 8px", fontSize: 22, fontWeight: 800, background: "linear-gradient(135deg, #AE8625 0%, #F7EF8A 50%, #D2AC47 100%)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent", textAlign: "center" }}>
+        <h1 style={{ margin: "0 0 8px", fontSize: 22, fontWeight: 800, color: "var(--color-primary)", textAlign: "center" }}>
           Asset Lens
         </h1>
-        <p style={{ margin: "0 0 30px", fontSize: 13, color: "rgba(255,255,255,0.45)", textAlign: "center", lineHeight: 1.65, maxWidth: 380 }}>
+        <p style={{ margin: "0 0 30px", fontSize: 13, color: "var(--color-text-muted)", textAlign: "center", lineHeight: 1.65, maxWidth: 380 }}>
           I am Asset Lens, designed to retrieve asset history and lifecycle information. Enter a barcode to begin.
         </p>
 
         <div style={{ width: "100%", maxWidth: 400 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, background: "rgba(255,255,255,0.05)", border: inputError ? "1px solid rgba(239,68,68,0.55)" : "1px solid rgba(255,255,255,0.12)", borderRadius: 12, padding: "4px 14px", transition: "border-color 0.2s" }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
+          <div className="asset-barcode-field" style={{ display: "flex", alignItems: "center", gap: 10, background: "var(--color-surface)", border: inputError ? "1px solid var(--color-error)" : "1px solid var(--color-border)", borderRadius: 12, padding: "4px 14px", transition: "border-color 0.2s" }}>
+            <IconSearch size={16} stroke={1.8} color="var(--color-text-muted)" aria-hidden="true" />
             <input
               ref={inputRef}
               type="text"
@@ -942,29 +939,29 @@ export default function AssetAnalyticsDashboard({ loggedInUser, baseUrl, onExit 
               autoFocus
               autoComplete="off"
               spellCheck={false}
-              style={{ flex: 1, background: "transparent", border: "none", outline: "none", color: "var(--color-text, #fff)", fontSize: 14, padding: "12px 0", fontFamily: "inherit", fontWeight: 500 }}
+              style={{ flex: 1, background: "transparent", border: "none", outline: "none", color: "var(--color-text)", fontSize: 14, padding: "12px 0", fontFamily: "inherit", fontWeight: 500 }}
             />
             {barcode && (
-              <button onClick={() => { setBarcode(""); setInputError(""); inputRef.current?.focus(); }} style={{ background: "transparent", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.4)", fontSize: 16, padding: "2px 4px", lineHeight: "1" }}>&#10005;</button>
+              <button onClick={() => { setBarcode(""); setInputError(""); inputRef.current?.focus(); }} style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--color-text-muted)", fontSize: 16, padding: "2px 4px", lineHeight: "1" }}>&#10005;</button>
             )}
           </div>
-          {inputError && <p style={{ margin: "7px 0 0 2px", fontSize: 12, color: "#ef4444" }}>{inputError}</p>}
+          {inputError && <p style={{ margin: "7px 0 0 2px", fontSize: 12, color: "var(--color-error)" }}>{inputError}</p>}
           {fetchError && (
-            <div style={{ margin: "10px 0 0", padding: "10px 14px", background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: 8, fontSize: 12, color: "#ef4444" }}>{fetchError}</div>
+            <div style={{ margin: "10px 0 0", padding: "10px 14px", background: "color-mix(in srgb, var(--color-error) 8%, transparent)", border: "1px solid color-mix(in srgb, var(--color-error) 24%, transparent)", borderRadius: 8, fontSize: 12, color: "var(--color-error)" }}>{fetchError}</div>
           )}
           <button
             onClick={handleAnalyze}
             disabled={!barcode.trim()}
-            style={{ marginTop: 12, width: "100%", padding: "13px 20px", background: barcode.trim() ? "linear-gradient(135deg, rgba(212,175,55,0.22) 0%, rgba(247,239,138,0.1) 100%)" : "rgba(255,255,255,0.04)", border: barcode.trim() ? "1px solid rgba(212,175,55,0.45)" : "1px solid rgba(255,255,255,0.08)", borderRadius: 10, color: barcode.trim() ? "#d4af37" : "rgba(255,255,255,0.25)", fontSize: 14, fontWeight: 700, cursor: barcode.trim() ? "pointer" : "default", letterSpacing: "0.03em", transition: "all 0.2s ease", fontFamily: "inherit" }}
+            style={{ marginTop: 12, width: "100%", padding: "13px 20px", background: barcode.trim() ? "linear-gradient(135deg, var(--color-primary-soft) 0%, transparent 100%)" : "var(--color-surface-raised)", border: barcode.trim() ? "1px solid var(--color-primary-border)" : "1px solid var(--color-border)", borderRadius: 10, color: barcode.trim() ? "var(--color-primary)" : "var(--color-text-muted)", fontSize: 14, fontWeight: 700, cursor: barcode.trim() ? "pointer" : "default", letterSpacing: "0.03em", transition: "all 0.2s ease", fontFamily: "inherit" }}
           >
             Analyze Asset
           </button>
           {onExit && (
             <button
               onClick={onExit}
-              style={{ marginTop: 12, width: "100%", padding: "12px 20px", background: "transparent", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 10, color: "rgba(255,255,255,0.6)", fontSize: 14, fontWeight: 600, cursor: "pointer", transition: "all 0.2s ease", fontFamily: "inherit" }}
-              onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.4)"; e.currentTarget.style.color = "#fff"; }}
-              onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.15)"; e.currentTarget.style.color = "rgba(255,255,255,0.6)"; }}
+              style={{ marginTop: 12, width: "100%", padding: "12px 20px", background: "transparent", border: "1px solid var(--color-border)", borderRadius: 10, color: "var(--color-text-muted)", fontSize: 14, fontWeight: 600, cursor: "pointer", transition: "all 0.2s ease", fontFamily: "inherit" }}
+              onMouseEnter={e => { e.currentTarget.style.borderColor = "var(--color-text-muted)"; e.currentTarget.style.color = "var(--color-text)"; }}
+              onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--color-border)"; e.currentTarget.style.color = "var(--color-text-muted)"; }}
             >
               Exit Asset Lens
             </button>
@@ -981,8 +978,8 @@ const rootStyle: React.CSSProperties = {
   width: "100%",
   height: "100%",
   overflow: "hidden",
-  color: "var(--color-text, #fff)",
-  fontFamily: "var(--font-sometype-mono), system-ui, sans-serif",
+  color: "var(--color-text)",
+  fontFamily: "var(--font-sans)",
   background: "transparent",
 };
 
@@ -1005,8 +1002,8 @@ const STYLES = `
   }
   .al-btn-gold {
     background: transparent;
-    border: 1px solid rgba(212,175,55,0.4);
-    color: #d4af37;
+    border: 1px solid var(--color-primary-border);
+    color: var(--color-primary);
     border-radius: 8px;
     padding: 6px 14px;
     font-size: 12px;
@@ -1015,11 +1012,11 @@ const STYLES = `
     transition: all 0.2s;
     font-family: inherit;
   }
-  .al-btn-gold:hover { background: rgba(212,175,55,0.1); }
+  .al-btn-gold:hover { background: var(--color-primary-soft); }
   .al-btn-muted {
     background: transparent;
-    border: 1px solid rgba(255,255,255,0.15);
-    color: rgba(255,255,255,0.55);
+    border: 1px solid var(--color-border);
+    color: var(--color-text-muted);
     border-radius: 8px;
     padding: 6px 14px;
     font-size: 12px;
@@ -1028,14 +1025,14 @@ const STYLES = `
     transition: all 0.2s;
     font-family: inherit;
   }
-  .al-btn-muted:hover { border-color: #d4af37; color: #d4af37; }
+  .al-btn-muted:hover { border-color: var(--color-primary); color: var(--color-primary); }
   .al-cta-btn {
     width: 100%;
     padding: 15px 24px;
-    background: linear-gradient(135deg, rgba(212,175,55,0.2) 0%, rgba(247,239,138,0.1) 100%);
-    border: 1px solid rgba(212,175,55,0.5);
+    background: linear-gradient(135deg, var(--color-primary-border) 0%, transparent 100%);
+    border: 1px solid var(--color-primary-border);
     border-radius: 12px;
-    color: #d4af37;
+    color: var(--color-primary);
     font-size: 15px;
     font-weight: 800;
     cursor: pointer;
@@ -1048,8 +1045,8 @@ const STYLES = `
     gap: 10px;
   }
   .al-cta-btn:hover {
-    background: linear-gradient(135deg, rgba(212,175,55,0.32) 0%, rgba(247,239,138,0.16) 100%);
-    box-shadow: 0 0 24px rgba(212,175,55,0.22);
+    background: linear-gradient(135deg, var(--color-bg-active) 0%, transparent 100%);
+    box-shadow: none;
     transform: translateY(-1px);
   }
   .al-grid-2 {

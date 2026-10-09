@@ -19,6 +19,8 @@ import { IconChartBar, IconChartArea, IconChartPie, IconChartLine, IconChevronDo
 import { useTheme } from "./useTheme";
 import { useResponsive, getResponsivePieChartSize } from "@/app/hooks/useResponsive";
 
+const CHART_SERIES = Array.from({ length: 8 }, (_, index) => `var(--chart-${index})`);
+
 // ─── Graph Response Interface ────────────────────────────────────────────────
 export interface GraphData {
   type: "graph";              // ← backend sets this to "graph"
@@ -169,9 +171,9 @@ function showFileSavedToast(filename: string, isFallback: boolean = false) {
 
   // Theme-aware colours
   const bg = isDark ? "rgba(28, 28, 30, 0.97)" : "rgba(255, 255, 255, 0.97)";
-  const border = isDark ? "rgba(212, 175, 55, 0.5)" : "rgba(180, 140, 30, 0.4)";
+  const border = "var(--color-primary-border)";
   const textColor = isDark ? "#ffffff" : "#1a1a1a";
-  const accent = isDark ? "#D4AF37" : "#9A7B20";
+  const accent = "var(--color-primary-strong)";
   const shadow = isDark ? "0 8px 32px rgba(0,0,0,0.5)" : "0 8px 32px rgba(0,0,0,0.15)";
 
   const toast = document.createElement("div");
@@ -407,9 +409,9 @@ export function BarChartRenderer({ graphData, currentChartType, onChartTypeChang
             justifyContent: 'center',
             padding: '4px 8px',
             borderRadius: '6px',
-            background: 'rgba(174, 134, 37, 0.3)',
-            color: '#1f2937',
-            border: '1px solid #d4af37',
+            background: 'var(--color-primary-soft)',
+            color: 'var(--color-primary)',
+            border: '1px solid var(--color-primary)',
             cursor: 'pointer',
             fontSize: '11px',
             fontWeight: 600,
@@ -420,11 +422,11 @@ export function BarChartRenderer({ graphData, currentChartType, onChartTypeChang
           }}
           onMouseEnter={e => {
             (e.currentTarget as HTMLElement).style.opacity = '1';
-            (e.currentTarget as HTMLElement).style.boxShadow = '0 0 12px rgba(212, 175, 55, 0.6)';
+            (e.currentTarget as HTMLElement).style.background = 'var(--color-bg-active)';
           }}
           onMouseLeave={e => {
             (e.currentTarget as HTMLElement).style.opacity = '0.8';
-            (e.currentTarget as HTMLElement).style.boxShadow = 'none';
+            (e.currentTarget as HTMLElement).style.background = 'var(--color-primary-soft)';
           }}
         >
           <span style={{ display: 'flex', alignItems: 'center' }}>
@@ -448,7 +450,7 @@ export function BarChartRenderer({ graphData, currentChartType, onChartTypeChang
               barCategoryGap={barCategoryGap}
             >
               {/* Subtle grid lines matching dark theme */}
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(212,175,55,0.12)" vertical={true} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={true} />
 
               {/* X Axis — labels hidden (shown in tooltip on hover) */}
               <XAxis
@@ -473,7 +475,7 @@ export function BarChartRenderer({ graphData, currentChartType, onChartTypeChang
                   fontSize: 13,
                   padding: "8px 12px"
                 }}
-                cursor={{ fill: "rgba(212,175,55,0.08)" }}
+                cursor={{ fill: "var(--chart-hover-fill)", stroke: "var(--chart-hover-stroke)" }}
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 formatter={(value: any) => {
                   if (typeof value === 'number') return [value.toLocaleString(), graphData.value_key];
@@ -484,11 +486,11 @@ export function BarChartRenderer({ graphData, currentChartType, onChartTypeChang
               />
 
               {/* Bars — alternating gold colors matching your theme */}
-              <Bar dataKey={graphData.value_key} radius={[4, 4, 0, 0]} barSize="75%" maxBarSize={maxBarSize} strokeWidth={2} stroke="#8b6914">
+              <Bar dataKey={graphData.value_key} radius={[4, 4, 0, 0]} barSize="75%" maxBarSize={maxBarSize} strokeWidth={1}>
                 {graphData.records.map((_, index) => (
                   <Cell
                     key={`cell-${index}`}
-                    fill={index % 2 === 0 ? "#d4af37" : "#f5c249"}
+                    fill={CHART_SERIES[index % CHART_SERIES.length]}
                   />
                 ))}
               </Bar>
@@ -537,9 +539,9 @@ export function HorizontalBarChartRenderer({ graphData, currentChartType, onChar
             justifyContent: 'center',
             padding: '4px 8px',
             borderRadius: '6px',
-            background: 'rgba(174, 134, 37, 0.3)',
-            color: '#1f2937',
-            border: '1px solid #d4af37',
+            background: 'var(--color-primary-soft)',
+            color: 'var(--color-primary)',
+            border: '1px solid var(--color-primary-border)',
             cursor: 'pointer',
             fontSize: '11px',
             fontWeight: 600,
@@ -550,11 +552,11 @@ export function HorizontalBarChartRenderer({ graphData, currentChartType, onChar
           }}
           onMouseEnter={e => {
             (e.currentTarget as HTMLElement).style.opacity = '1';
-            (e.currentTarget as HTMLElement).style.boxShadow = '0 0 12px rgba(212, 175, 55, 0.6)';
+            (e.currentTarget as HTMLElement).style.background = 'var(--color-bg-active)';
           }}
           onMouseLeave={e => {
             (e.currentTarget as HTMLElement).style.opacity = '0.8';
-            (e.currentTarget as HTMLElement).style.boxShadow = 'none';
+            (e.currentTarget as HTMLElement).style.background = 'var(--color-primary-soft)';
           }}
         >
           <span style={{ display: 'flex', alignItems: 'center' }}>
@@ -583,7 +585,7 @@ export function HorizontalBarChartRenderer({ graphData, currentChartType, onChar
               layout="vertical"
             >
               {/* Subtle grid lines matching dark theme */}
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(212,175,55,0.12)" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
 
               {/* Y Axis — labels hidden to move chart left */}
               <YAxis
@@ -609,7 +611,7 @@ export function HorizontalBarChartRenderer({ graphData, currentChartType, onChar
                   fontSize: 13,
                   padding: "8px 12px"
                 }}
-                cursor={{ fill: "rgba(212,175,55,0.08)" }}
+                cursor={{ fill: "var(--chart-hover-fill)", stroke: "var(--chart-hover-stroke)" }}
                 formatter={(value: any) => {
                   if (typeof value === 'number') return [value.toLocaleString(), graphData.value_key];
                   if (typeof value === 'string') return [value, graphData.value_key];
@@ -619,11 +621,11 @@ export function HorizontalBarChartRenderer({ graphData, currentChartType, onChar
               />
 
               {/* Bars — alternating gold colors with uniform height */}
-              <Bar dataKey={graphData.value_key} radius={[0, 4, 4, 0]} barSize={14} strokeWidth={2} stroke="#8b6914">
+              <Bar dataKey={graphData.value_key} radius={[0, 4, 4, 0]} barSize={14} strokeWidth={1}>
                 {graphData.records.map((_, index) => (
                   <Cell
                     key={`cell-${index}`}
-                    fill={index % 2 === 0 ? "#d4af37" : "#f5c249"}
+                    fill={CHART_SERIES[index % CHART_SERIES.length]}
                   />
                 ))}
               </Bar>
@@ -668,9 +670,9 @@ export function LineChartRenderer({ graphData, currentChartType, onChartTypeChan
             justifyContent: 'center',
             padding: '4px 8px',
             borderRadius: '6px',
-            background: 'rgba(174, 134, 37, 0.3)',
-            color: '#1f2937',
-            border: '1px solid #d4af37',
+            background: 'var(--color-primary-soft)',
+            color: 'var(--color-primary)',
+            border: '1px solid var(--color-primary-border)',
             cursor: 'pointer',
             fontSize: '11px',
             fontWeight: 600,
@@ -681,11 +683,11 @@ export function LineChartRenderer({ graphData, currentChartType, onChartTypeChan
           }}
           onMouseEnter={e => {
             (e.currentTarget as HTMLElement).style.opacity = '1';
-            (e.currentTarget as HTMLElement).style.boxShadow = '0 0 12px rgba(212, 175, 55, 0.6)';
+            (e.currentTarget as HTMLElement).style.background = 'var(--color-bg-active)';
           }}
           onMouseLeave={e => {
             (e.currentTarget as HTMLElement).style.opacity = '0.8';
-            (e.currentTarget as HTMLElement).style.boxShadow = 'none';
+            (e.currentTarget as HTMLElement).style.background = 'var(--color-primary-soft)';
           }}
         >
           <span style={{ display: 'flex', alignItems: 'center' }}>
@@ -708,7 +710,7 @@ export function LineChartRenderer({ graphData, currentChartType, onChartTypeChan
               margin={{ top: 12, right: 8, left: 8, bottom: 8 }}
             >
               {/* Subtle grid lines matching dark theme */}
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(212,175,55,0.12)" />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
 
               {/* X Axis — labels hidden (shown in tooltip on hover) */}
               <XAxis
@@ -733,7 +735,7 @@ export function LineChartRenderer({ graphData, currentChartType, onChartTypeChan
                   fontSize: 13,
                   padding: "8px 12px"
                 }}
-                cursor={{ fill: "rgba(212,175,55,0.08)" }}
+                cursor={{ fill: "var(--chart-hover-fill)", stroke: "var(--chart-hover-stroke)" }}
                 formatter={(value: any) => {
                   if (typeof value === 'number') return [value.toLocaleString(), graphData.value_key];
                   if (typeof value === 'string') return [value, graphData.value_key];
@@ -746,8 +748,8 @@ export function LineChartRenderer({ graphData, currentChartType, onChartTypeChan
               <Line
                 type="monotone"
                 dataKey={graphData.value_key}
-                stroke="#d4af37"
-                dot={{ fill: "#f5c249", r: 4, strokeWidth: 2, stroke: "#8b6914" }}
+                stroke="var(--chart-0)"
+                dot={{ fill: "var(--chart-1)", r: 4, strokeWidth: 2, stroke: "var(--color-bg)" }}
                 activeDot={{ r: 6 }}
                 strokeWidth={3}
               />
@@ -793,10 +795,7 @@ export function PieChartRenderer({ graphData, currentChartType, onChartTypeChang
     value: record[graphData.value_key] || 0,
   }));
 
-  const COLORS = [
-    "#d4af37", "#f5c249", "#c9a227", "#ffd700",
-    "#daa520", "#b8961a", "#e6c200", "#cc9900"
-  ];
+  const COLORS = CHART_SERIES;
 
   return (
     <div className="ai-bubble" style={{ overflow: 'visible', position: 'relative' }}>
@@ -811,9 +810,9 @@ export function PieChartRenderer({ graphData, currentChartType, onChartTypeChang
             justifyContent: 'center',
             padding: '4px 8px',
             borderRadius: '6px',
-            background: 'rgba(174, 134, 37, 0.3)',
-            color: '#1f2937',
-            border: '1px solid #d4af37',
+            background: 'var(--color-primary-soft)',
+            color: 'var(--color-primary)',
+            border: '1px solid var(--color-primary-border)',
             cursor: 'pointer',
             fontSize: '11px',
             fontWeight: 600,
@@ -824,11 +823,11 @@ export function PieChartRenderer({ graphData, currentChartType, onChartTypeChang
           }}
           onMouseEnter={e => {
             (e.currentTarget as HTMLElement).style.opacity = '1';
-            (e.currentTarget as HTMLElement).style.boxShadow = '0 0 12px rgba(212, 175, 55, 0.6)';
+            (e.currentTarget as HTMLElement).style.background = 'var(--color-bg-active)';
           }}
           onMouseLeave={e => {
             (e.currentTarget as HTMLElement).style.opacity = '0.8';
-            (e.currentTarget as HTMLElement).style.boxShadow = 'none';
+            (e.currentTarget as HTMLElement).style.background = 'var(--color-primary-soft)';
           }}
         >
           <span style={{ display: 'flex', alignItems: 'center' }}>
@@ -858,7 +857,7 @@ export function PieChartRenderer({ graphData, currentChartType, onChartTypeChang
                 labelLine={false}
                 label={false}
                 outerRadius={responsive.width <= 360 ? 60 : responsive.isMobile ? 75 : responsive.isTablet ? 95 : 110}
-                fill="#8884d8"
+                fill="var(--chart-0)"
                 dataKey="value"
                 onMouseEnter={(_, index) => setActiveIndex(index)}
                 onMouseLeave={() => setActiveIndex(null)}
@@ -872,6 +871,7 @@ export function PieChartRenderer({ graphData, currentChartType, onChartTypeChang
                 ))}
               </Pie>
               <Tooltip
+                cursor={{ fill: "var(--chart-hover-fill)", stroke: "var(--chart-hover-stroke)" }}
                 contentStyle={{
                   ...tooltipStyle,
                   borderRadius: 8,
