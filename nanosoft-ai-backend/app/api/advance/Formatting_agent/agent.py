@@ -110,7 +110,8 @@ def format_response(
             f"Format: {response_format}\n\n"
             f"User question:\n{query_summary or '(not provided)'}\n\n"
             f"Computation steps:\n{json.dumps(planned_steps, indent=2)}"
-            f"{comp_list}\n"
+            f"{comp_list}\n\n"
+            f"{search_context_block}"
         )
 
     else:

@@ -111,7 +111,7 @@ function humanKey(k: string): string {
 }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-interface KpiC   { type:"kpi"; title:string; value:string; raw:unknown; subtitle:string|null; sparkline?:number[]|null; delta?:number|null; delta_label?:string; }
+interface KpiC   { type:"kpi"; title:string; value:string; raw:unknown; subtitle:string|null; sparkline?:number[]|null; delta?:number|null; delta_label?:string; definition?:string; calculation?:string; interpretation?:string; }
 interface SumC   { type:"dashboard_summary"; title:string; category_key:string; metric_key:string; total_value:number; data:Record<string,unknown>[]; }
 interface RecC   { type:"record_cards"; title:string; data:Record<string,unknown>[]; }
 interface BarC   { type:"bar_chart"; title:string; x_key:string; y_key:string; data:Record<string,unknown>[]; }
@@ -323,6 +323,22 @@ function KpiGrid({items, activeFilter, allComponents}:{items:KpiC[]; activeFilte
                 <span style={{fontSize:10,color:G.textFaint,fontStyle:"italic"}}>—</span>
               )}
             </div>
+            {kpi.definition && (
+              <div style={{marginTop:10,paddingTop:9,borderTop:"1px solid var(--chart-surface-border)"}}>
+                <p style={{margin:0,fontSize:11,lineHeight:1.5,color:G.textMuted}}>{kpi.definition}</p>
+                {(kpi.calculation || kpi.interpretation) && (
+                  <details style={{marginTop:6,fontSize:11,color:G.textPrimary}}>
+                    <summary style={{cursor:"pointer",width:"fit-content",color:"var(--color-primary)",fontWeight:650,outlineColor:"var(--color-primary)"}}>
+                      How to read this KPI
+                    </summary>
+                    <div style={{display:"grid",gap:5,marginTop:7,lineHeight:1.5,color:G.textMuted}}>
+                      {kpi.calculation && <p style={{margin:0}}><strong style={{color:G.textPrimary}}>Calculation:</strong> {kpi.calculation}</p>}
+                      {kpi.interpretation && <p style={{margin:0}}><strong style={{color:G.textPrimary}}>Meaning:</strong> {kpi.interpretation}</p>}
+                    </div>
+                  </details>
+                )}
+              </div>
+            )}
             {/* Bottom accent line */}
             <div style={{position:"absolute",bottom:0,left:0,right:0,height:2,background:`linear-gradient(90deg,transparent,${accentC},transparent)`,opacity:.35}}/>
           </div>
