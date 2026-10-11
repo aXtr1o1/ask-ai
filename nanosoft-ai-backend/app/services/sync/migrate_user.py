@@ -26,7 +26,12 @@ from .upsert_location import upsert_location
 from .upsert_building import upsert_building
 from .upsert_floor import upsert_floor
 from .upsert_spot import upsert_spot
-
+from .upsert_contract_hierarchy import upsert_contract_hierarchy
+from .upsert_emp_deployment import upsert_emp_deployment
+from .upsert_sub_components import upsert_sub_components
+from .upsert_asset_warranty import upsert_asset_warranty
+from .upsert_asset_spare_parts import upsert_asset_spare_parts
+from .upsert_asset_frequency import upsert_asset_frequency
 
 log = logging.getLogger("migrate_user")
 log.setLevel(logging.INFO)
@@ -90,8 +95,31 @@ ENDPOINT_CONFIG = {
         "dedup_key": "SpotIDPK",
         "upsert_fn": upsert_spot,
     },
+    "/getHierarchy": {
+        "dedup_key": "HierarchyIDPK",
+        "upsert_fn": upsert_contract_hierarchy,
+    },
+    "/EmpDeployment": {
+        "dedup_key": "EmpDeploymentDetailsIDPK",
+        "upsert_fn": upsert_emp_deployment,
+    },
+    "/getAssetSubComponent": {
+        "dedup_key": "SubComponentIDPK",
+        "upsert_fn": upsert_sub_components,
+    },
+    "/AssetWarranty": {
+        "dedup_key": "AssetWarrantyIDPK",
+        "upsert_fn": upsert_asset_warranty,
+    },
+    "/AssetSpareParts": {
+        "dedup_key": "AssSparePartsIDPK",
+        "upsert_fn": upsert_asset_spare_parts,
+    },
+    "/AssetFrequency": {
+        "dedup_key": "AssetFreqIDPK",
+        "upsert_fn": upsert_asset_frequency,
+    },
 }
-
 
 # ─────────────────────────────────────────────────────────────
 # Deduplicates a list of records by a given key field
