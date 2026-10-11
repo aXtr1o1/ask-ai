@@ -6,7 +6,7 @@ import logging
 import json
 
 from app.api.models.schemas import AssetRequest
-from app.api.database.postgres_client import get_pool
+from app.api.database.postgres_client import get_db_cursor
 from .query_search_fallback import (
     ASSET_TEXT_FILTER_FIELDS,
     apply_limit_offset,
@@ -19,10 +19,6 @@ router = APIRouter()
 
 logger = logging.getLogger("assets_route")
 logger.setLevel(logging.INFO)
-ch = logging.StreamHandler()
-ch.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
-if not logger.handlers:
-    logger.addHandler(ch)
 
 
 def format_response(data):
@@ -37,48 +33,46 @@ def format_response(data):
 
 
 def _call_sp_asset_query(req: AssetRequest) -> dict:
-    conn = get_pool()
-    cursor = conn.cursor()
-    cursor.callproc("sp_asset_query", [
-        req.user_name,
-        req.user_id,
-        req.asset_tag_no,
-        req.asset_barcode,
-        req.equipment_name,
-        req.equipment_ref_no,
-        req.serial_no,
-        req.status,
-        req.condition,
-        req.priority,
-        req.asset_type,
-        req.division,
-        req.discipline,
-        req.locality,
-        req.building,
-        req.floor,
-        req.spot_name,
-        req.owner,
-        req.make,
-        req.model,
-        req.service_area,
-        req.trade_group,
-        req.drawing_no,
-        req.remarks,
-        req.on_hold,
-        req.is_snagged,
-        req.is_scraped,
-        req.enable_ppm,
-        req.enable_bdm,
-        req.enable_bms,
-        req.enable_dsm,
-        req.keyword,
-        req.date_from,
-        req.date_to,
-        req.limit,
-        req.offset,
-    ])
-    row = cursor.fetchone()
-    cursor.close()
+    with get_db_cursor() as cursor:
+        cursor.callproc("sp_asset_query", [
+            req.user_name,
+            req.user_id,
+            req.asset_tag_no,
+            req.asset_barcode,
+            req.equipment_name,
+            req.equipment_ref_no,
+            req.serial_no,
+            req.status,
+            req.condition,
+            req.priority,
+            req.asset_type,
+            req.division,
+            req.discipline,
+            req.locality,
+            req.building,
+            req.floor,
+            req.spot_name,
+            req.owner,
+            req.make,
+            req.model,
+            req.service_area,
+            req.trade_group,
+            req.drawing_no,
+            req.remarks,
+            req.on_hold,
+            req.is_snagged,
+            req.is_scraped,
+            req.enable_ppm,
+            req.enable_bdm,
+            req.enable_bms,
+            req.enable_dsm,
+            req.keyword,
+            req.date_from,
+            req.date_to,
+            req.limit,
+            req.offset,
+        ])
+        row = cursor.fetchone()
     raw = row[0] if row else {}
     if isinstance(raw, str):
         raw = json.loads(raw)
@@ -100,28 +94,26 @@ def get_assets(req: AssetRequest):
             raise HTTPException(status_code=400, detail=str(e))
         logger.info("📊 [GET-ASSETS] AGGREGATE MODE detected → calling sp_asset_aggregate")
         try:
-            conn = get_pool()
-            cursor = conn.cursor()
-            group_by_str = ",".join(req.group_by_columns) if req.group_by_columns else None
-            agg_function = req.aggregate_function or "COUNT"
-            logger.info("📊 [GET-ASSETS] group_by=%s | function=%s", group_by_str, agg_function)
-            cursor.callproc("sp_asset_aggregate", [
-                req.user_name,
-                req.user_id,
-                req.division,
-                req.discipline,
-                req.building,
-                req.floor,
-                req.locality,
-                req.status,
-                req.condition,
-                req.date_from,
-                req.date_to,
-                group_by_str,
-                agg_function,
-            ])
-            row = cursor.fetchone()
-            cursor.close()
+            with get_db_cursor() as cursor:
+                group_by_str = ",".join(req.group_by_columns) if req.group_by_columns else None
+                agg_function = req.aggregate_function or "COUNT"
+                logger.info("📊 [GET-ASSETS] group_by=%s | function=%s", group_by_str, agg_function)
+                cursor.callproc("sp_asset_aggregate", [
+                    req.user_name,
+                    req.user_id,
+                    req.division,
+                    req.discipline,
+                    req.building,
+                    req.floor,
+                    req.locality,
+                    req.status,
+                    req.condition,
+                    req.date_from,
+                    req.date_to,
+                    group_by_str,
+                    agg_function,
+                ])
+                row = cursor.fetchone()
             raw = row[0] if row else {}
             if isinstance(raw, str):
                 raw = json.loads(raw)

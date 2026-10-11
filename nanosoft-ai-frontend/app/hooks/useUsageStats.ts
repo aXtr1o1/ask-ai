@@ -38,6 +38,7 @@ interface UseUsageStatsReturn {
 // ── Hook ──────────────────────────────────────────────────────
 export function useUsageStats(
   externalUserId: string | null,   // ← loggedInUser (client_name)
+  userId:         string | number | null | undefined,
   subUserName:    string | null    // ← userIdFromUrl (sub user)
 ): UseUsageStatsReturn {
 
@@ -54,7 +55,7 @@ export function useUsageStats(
       setStats(null);
       return;
     }
-    if (!subUserName || !subUserName.trim()) {
+    if (!userId) {
       setStats(null);
       return;
     }
@@ -70,7 +71,7 @@ export function useUsageStats(
     try {
       // ✅ Both values in URL
       const res = await fetch(
-        `${baseUrl}/api/usage/${encodeURIComponent(externalUserId.trim())}/${encodeURIComponent(subUserName.trim())}`
+        `${baseUrl}/api/usage/${encodeURIComponent(externalUserId.trim())}/${userId}`
       );
 
       if (!res.ok) {
@@ -94,7 +95,7 @@ export function useUsageStats(
       setLoading(false);
     }
 
-  }, [externalUserId, subUserName, baseUrl]); // ✅ both in deps
+  }, [externalUserId, userId, baseUrl]); // ✅ both in deps
 
   // Fetch on mount and whenever either value changes
   useEffect(() => {

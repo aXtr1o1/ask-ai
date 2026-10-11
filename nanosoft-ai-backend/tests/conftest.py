@@ -7,6 +7,7 @@ import os
 import sys
 from unittest.mock import MagicMock, patch
 from pathlib import Path
+from contextlib import contextmanager
 
 # Add project root to Python path
 project_root = Path(__file__).parent.parent
@@ -61,28 +62,43 @@ def mock_database():
     mock_cursor.fetchone.return_value = ['{"p_list": [], "p_count": 0}']
     mock_cursor.fetchall.return_value = []
     mock_cursor.description = []
-    
+
     mock_conn = MagicMock()
-    mock_conn.cursor.return_value.__enter__ = MagicMock(return_value=mock_cursor)
-    mock_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
-    mock_conn.cursor.return_value = mock_cursor
-    
-    # ✅ Patch all places where get_pool is imported
+    mock_cursor.connection = mock_conn
+
+    @contextmanager
+    def _fake_get_db_cursor(commit: bool = False):
+        yield mock_cursor
+        if commit:
+            mock_conn.commit()
+
+    # ✅ Patch get_db_cursor everywhere it's imported
     patches = [
-        patch("app.api.database.postgres_client.get_pool", return_value=mock_conn),
-        patch("app.services.postgres_service.get_pool", return_value=mock_conn),
-        patch("app.services.session_service.get_pool", return_value=mock_conn),
-        patch("app.api.routes.assets.get_pool", return_value=mock_conn),
-        patch("app.api.routes.ppm.get_pool", return_value=mock_conn),
-        patch("app.api.routes.bdm.get_pool", return_value=mock_conn),
-        patch("app.main.get_pool", return_value=mock_conn),
+        patch("app.api.database.postgres_client.get_db_cursor", _fake_get_db_cursor),
+        patch("app.services.postgres_service.get_db_cursor", _fake_get_db_cursor),
+        patch("app.services.session_service.get_db_cursor", _fake_get_db_cursor),
+        patch("app.services.common_service.get_db_cursor", _fake_get_db_cursor),
+        patch("app.services.user_profile_service.get_db_cursor", _fake_get_db_cursor),
+        patch("app.tools.space_booking_tool.get_db_cursor", _fake_get_db_cursor),
+        patch("app.api.routes.assets.get_db_cursor", _fake_get_db_cursor),
+        patch("app.api.routes.ppm.get_db_cursor", _fake_get_db_cursor),
+        patch("app.api.routes.bdm.get_db_cursor", _fake_get_db_cursor),
+        patch("app.api.routes.employee.get_db_cursor", _fake_get_db_cursor),
+        patch("app.api.routes.location.get_db_cursor", _fake_get_db_cursor),
+        patch("app.api.routes.contract.get_db_cursor", _fake_get_db_cursor),
+        patch("app.api.routes.floor.get_db_cursor", _fake_get_db_cursor),
+        patch("app.api.routes.spot.get_db_cursor", _fake_get_db_cursor),
+        patch("app.api.routes.building.get_db_cursor", _fake_get_db_cursor),
+        patch("app.api.routes.fa.get_db_cursor", _fake_get_db_cursor),
+        patch("app.api.routes.sb.get_db_cursor", _fake_get_db_cursor),
+        patch("app.api.routes.app_endpoints.get_db_cursor", _fake_get_db_cursor),
     ]
-    
+
     for p in patches:
         p.start()
-    
+
     yield mock_conn
-    
+
     for p in patches:
         p.stop()
 

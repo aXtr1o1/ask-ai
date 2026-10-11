@@ -6,8 +6,24 @@ All DB calls are mocked.
 import pytest
 import json
 from unittest.mock import MagicMock, patch
+from contextlib import contextmanager
 from app.services.session_service import get_sessions_for_user, get_chat_history_for_session
 from datetime import datetime
+
+
+# session_service now uses asyncio.to_thread() for its DB calls, which requires
+# a running asyncio loop — pin this module to asyncio (the app's real runtime,
+# via FastAPI/uvicorn) instead of letting anyio also parametrize over trio.
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+def _fake_get_db_cursor_for(mock_cursor):
+    @contextmanager
+    def _fake(commit: bool = False):
+        yield mock_cursor
+    return _fake
 
 
 # Test 1: Check get_sessions_for_user returns list of sessions for a user
@@ -17,17 +33,15 @@ async def test_get_sessions_for_user():
     now = datetime.now()
     mock_cursor = MagicMock()
     mock_cursor.fetchall.return_value = [
-        ("sess-001", "Asset Query", now, now, False, False, None),
-        ("sess-002", "PPM Check",   now, now, True,  False, "Work"),
+        ("sess-001", "Asset Query", now, now, False, False, None, False,False),
+        ("sess-002", "PPM Check",   now, now, True,  False, "Work", False, False),
     ]
     mock_cursor.description = [
         ("session_id",), ("title",), ("created_at",), ("updated_at",),
-        ("is_pinned",), ("is_archived",), ("group_name",),
+        ("is_pinned",), ("is_archived",), ("group_name",), ("is_space_booking",), ("is_advance",)
     ]
-    mock_conn = MagicMock()
-    mock_conn.cursor.return_value = mock_cursor
 
-    with patch("app.services.session_service.get_pool", return_value=mock_conn):
+    with patch("app.services.session_service.get_db_cursor", _fake_get_db_cursor_for(mock_cursor)):
         result = await get_sessions_for_user("testuser")
 
     # Should return 2 sessions with correct fields
@@ -50,10 +64,8 @@ async def test_get_chat_history_for_session():
     ]
     mock_cursor = MagicMock()
     mock_cursor.fetchone.return_value = (json.dumps(history),)
-    mock_conn = MagicMock()
-    mock_conn.cursor.return_value = mock_cursor
 
-    with patch("app.services.session_service.get_pool", return_value=mock_conn):
+    with patch("app.services.session_service.get_db_cursor", _fake_get_db_cursor_for(mock_cursor)):
         result = await get_chat_history_for_session("testuser", "sess-001")
 
     # Should return history without the "context" field (stripped for frontend)
@@ -61,7 +73,7 @@ async def test_get_chat_history_for_session():
     assert result[0]["query"] == "show me assets"
     assert result[0]["assistant"] == "Found 1 asset."
     assert result[0]["context"] == "summary"
-    
+
 
 
 # Test 3: Check empty result is returned when session is not found in DB
@@ -70,10 +82,8 @@ async def test_get_chat_history_session_not_found():
     # Fake DB returns no row for this session
     mock_cursor = MagicMock()
     mock_cursor.fetchone.return_value = None
-    mock_conn = MagicMock()
-    mock_conn.cursor.return_value = mock_cursor
 
-    with patch("app.services.session_service.get_pool", return_value=mock_conn):
+    with patch("app.services.session_service.get_db_cursor", _fake_get_db_cursor_for(mock_cursor)):
         result = await get_chat_history_for_session("testuser", "nonexistent-session")
 
     # Should return empty list when session not found

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone, timedelta
 
-from app.api.database.postgres_client import get_pool
+from app.api.database.postgres_client import get_dedicated_connection, release_connection
 from app.config import settings
 
 from .config import log, ENDPOINTS
@@ -11,6 +11,12 @@ from .upsert_ppm import upsert_ppm
 from .upsert_bdm import upsert_bdm
 from .upsert_fa import upsert_fa
 from .upsert_sb import upsert_sb
+from .upsert_contract import upsert_contract
+from .upsert_employee import upsert_employee
+from .upsert_location import upsert_location
+from .upsert_building import upsert_building
+from .upsert_floor import upsert_floor
+from .upsert_spot import upsert_spot
 
 
 # ─────────────────────────────────────────────────────────────
@@ -40,12 +46,20 @@ def run_sync() -> dict:
     summary = {"started_at": sync_start.isoformat(), "clients": []}
 
     try:
-        conn   = get_pool()
+        conn   = get_dedicated_connection()
         cursor = conn.cursor()
     except Exception as e:
         log.critical(f"❌ DB connection failed: {e}")
         return {"error": str(e)}
 
+    try:
+        return _run_sync_body(conn, cursor, summary, sync_start)
+    finally:
+        cursor.close()
+        release_connection(conn)
+
+
+def _run_sync_body(conn, cursor, summary: dict, sync_start: datetime) -> dict:
     clients = get_clients(cursor)
     log.info(f"📋 Found {len(clients)} client(s) in client_sync_config")
 
@@ -132,6 +146,10 @@ def run_sync() -> dict:
                 all_records = _dedup(all_records, "RMComplaintNo")
             elif endpoint == "/getSB":
                 all_records = _dedup(all_records, "SBCreWorkOrder")
+            elif endpoint == "/getContract":
+                all_records = _dedup(all_records, "ContractIDPK")
+            elif endpoint == "/getEmployee":
+                all_records = _dedup(all_records, "EmployeeIDPK")
 
             dedup_count   = len(all_records)
             dupes_removed = raw_count - dedup_count
@@ -143,15 +161,27 @@ def run_sync() -> dict:
             ins = upd = err = 0
             try:
                 if endpoint == "/getAssets":
-                    ins, upd, err = upsert_assets(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_assets(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getPPM":
-                    ins, upd, err = upsert_ppm(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_ppm(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getBDM":
-                    ins, upd, err = upsert_bdm(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_bdm(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getFA":
-                    ins, upd, err = upsert_fa(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_fa(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getSB":
-                    ins, upd, err = upsert_sb(cursor, all_records, user_id, user_name)
+                    ins, upd, err = upsert_sb(cursor, all_records, user_id, client_name)
+                elif endpoint == "/getContract":
+                    ins, upd, err = upsert_contract(cursor, all_records, user_id, client_name)
+                elif endpoint == "/getEmployee":
+                    ins, upd, err = upsert_employee(cursor, all_records, user_id, client_name)
+                elif endpoint == "/getLocation":
+                    ins, upd, err = upsert_location(cursor, all_records, user_id, client_name)
+                elif endpoint == "/getBuilding":
+                    ins, upd, err = upsert_building(cursor, all_records, user_id, client_name)
+                elif endpoint == "/getFloor":
+                    ins, upd, err = upsert_floor(cursor, all_records, user_id, client_name)
+                elif endpoint == "/getSpot":
+                    ins, upd, err = upsert_spot(cursor, all_records, user_id, client_name)
                 else:
                     log.warning(f"  Unknown endpoint {endpoint} — skipping.")
                     del all_records
@@ -199,9 +229,6 @@ def run_sync() -> dict:
             client_summary["status"] = "no_new_data"
 
         summary["clients"].append(client_summary)
-
-    cursor.close()
-    conn.close()
 
     elapsed        = (datetime.now(timezone.utc) - sync_start).total_seconds()
     next_sync_time = (datetime.now(timezone.utc) + timedelta(minutes=settings.SYNC_INTERVAL_MINUTES)).strftime("%Y-%m-%d %H:%M:%S UTC")

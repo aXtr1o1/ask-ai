@@ -12,10 +12,13 @@ PG_PORT = int(os.getenv("PG_PORT", "5432"))
 PG_DATABASE = os.getenv("PG_DATABASE", "postgres")
 PG_USER = os.getenv("PG_USER", "postgres")
 PG_PASSWORD = os.getenv("PG_PASSWORD", "testpass") 
+PG_POOL_MIN = int(os.getenv("PG_POOL_MIN", "5"))
+PG_POOL_MAX = int(os.getenv("PG_POOL_MAX", "30"))
 
 # Google AI
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "fake-api-key-for-testing")  
-GOOGLE_AI_MODEL = os.getenv("GOOGLE_AI_MODEL", "gemini-2.5-flash").strip()  
+GOOGLE_AI_MODEL = os.getenv("GOOGLE_AI_MODEL", "gemini-2.5-flash").strip()
+GOOGLE_SPACE_BOOKING_MODEL = os.getenv("GOOGLE_SPACE_BOOKING_MODEL", "gemini-2.5-flash").strip()
 
 # App Config
 MAX_HISTORY = int(os.getenv("MAX_HISTORY", "5"))
@@ -31,3 +34,6 @@ SYNC_INTERVAL_MINUTES = int(os.getenv("SYNC_INTERVAL_MINUTES", "20"))
 SYNC_PAGE_SIZE = int(os.getenv("SYNC_PAGE_SIZE", "1000"))
 LOGIN_USERNAME = os.getenv("SYNC_LOGIN_USERNAME", "test_user")  
 LOGIN_PASSWORD = os.getenv("SYNC_LOGIN_PASSWORD", "test_pass")
+
+# Admin API key — used to authenticate /user/* endpoints
+APP_API_KEY = os.getenv("APP_API_KEY", "")

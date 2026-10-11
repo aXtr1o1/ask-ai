@@ -3,7 +3,7 @@ import logging
 import json
 
 from app.api.models.schemas import SBRequest
-from app.api.database.postgres_client import get_pool
+from app.api.database.postgres_client import get_db_cursor
 from .query_search_fallback import (
     SB_TEXT_FILTER_FIELDS,
     apply_limit_offset,
@@ -16,10 +16,6 @@ router_sb = APIRouter()
 
 logger_sb = logging.getLogger("sb_route")
 logger_sb.setLevel(logging.INFO)
-ch2 = logging.StreamHandler()
-ch2.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
-if not logger_sb.handlers:
-    logger_sb.addHandler(ch2)
 
 
 def format_response_sb(data):
@@ -33,41 +29,39 @@ def format_response_sb(data):
 
 
 def _call_sp_sb_query(req: SBRequest) -> dict:
-    conn = get_pool()
-    cursor = conn.cursor()
-    cursor.callproc("sp_sb_query", [
-        req.user_name,
-        req.user_id,
-        req.work_order,
-        req.stage,
-        req.frequency,
-        req.service_type,
-        req.division,
-        req.discipline,
-        req.locality,
-        req.locality_code,
-        req.building,
-        req.floor,
-        req.spot_name,
-        req.contract,
-        req.tech,
-        req.is_withdraw,
-        req.is_reschedule,
-        req.is_rework,
-        req.is_active,
-        req.is_draft,
-        req.keyword,
-        req.date_from,
-        req.date_to,
-        req.comp_from,
-        req.comp_to,
-        req.sla_min,
-        req.sla_max,
-        req.limit,
-        req.offset,
-    ])
-    row = cursor.fetchone()
-    cursor.close()
+    with get_db_cursor() as cursor:
+        cursor.callproc("sp_sb_query", [
+            req.user_name,
+            req.user_id,
+            req.work_order,
+            req.stage,
+            req.frequency,
+            req.service_type,
+            req.division,
+            req.discipline,
+            req.locality,
+            req.locality_code,
+            req.building,
+            req.floor,
+            req.spot_name,
+            req.contract,
+            req.tech,
+            req.is_withdraw,
+            req.is_reschedule,
+            req.is_rework,
+            req.is_active,
+            req.is_draft,
+            req.keyword,
+            req.date_from,
+            req.date_to,
+            req.comp_from,
+            req.comp_to,
+            req.sla_min,
+            req.sla_max,
+            req.limit,
+            req.offset,
+        ])
+        row = cursor.fetchone()
     raw = row[0] if row else {}
     if isinstance(raw, str):
         raw = json.loads(raw)
@@ -88,30 +82,28 @@ def get_sb(req: SBRequest):
             raise HTTPException(status_code=400, detail=str(e))
         logger_sb.info("📊 [GET-SB] AGGREGATE MODE → calling sp_sb_aggregate")
         try:
-            conn = get_pool()
-            cursor = conn.cursor()
-            group_by_str = ",".join(req.group_by_columns) if req.group_by_columns else None
-            agg_function = req.aggregate_function or "COUNT"
-            logger_sb.info("📊 [GET-SB] group_by=%s | function=%s", group_by_str, agg_function)
-            cursor.callproc("sp_sb_aggregate", [
-                req.user_name,
-                req.user_id,
-                req.division,
-                req.discipline,
-                req.building,
-                req.floor,
-                req.locality,
-                req.locality_code,
-                req.stage,
-                req.frequency,
-                req.service_type,
-                req.date_from,
-                req.date_to,
-                group_by_str,
-                agg_function,
-            ])
-            row = cursor.fetchone()
-            cursor.close()
+            with get_db_cursor() as cursor:
+                group_by_str = ",".join(req.group_by_columns) if req.group_by_columns else None
+                agg_function = req.aggregate_function or "COUNT"
+                logger_sb.info("📊 [GET-SB] group_by=%s | function=%s", group_by_str, agg_function)
+                cursor.callproc("sp_sb_aggregate", [
+                    req.user_name,
+                    req.user_id,
+                    req.division,
+                    req.discipline,
+                    req.building,
+                    req.floor,
+                    req.locality,
+                    req.locality_code,
+                    req.stage,
+                    req.frequency,
+                    req.service_type,
+                    req.date_from,
+                    req.date_to,
+                    group_by_str,
+                    agg_function,
+                ])
+                row = cursor.fetchone()
             raw = row[0] if row else {}
             if isinstance(raw, str):
                 raw = json.loads(raw)

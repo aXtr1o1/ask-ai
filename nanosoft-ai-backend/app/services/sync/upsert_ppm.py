@@ -1,5 +1,6 @@
 import psycopg2.extras
 from .config import log
+from .date_utils import normalize_date
 
 
 # ─────────────────────────────────────────────────────────────
@@ -18,8 +19,8 @@ def upsert_ppm(cursor, records: list, user_id: int, user_name: str):
 
         # ── COUNT before upsert ───────────────────────────────
         cursor.execute(
-            'SELECT COUNT(*) FROM public.ppm WHERE user_name = %s',
-            (user_name,)
+            'SELECT COUNT(*) FROM public.ppm WHERE user_name = %s AND user_id = %s',
+            (user_name, user_id)
         )
         before_count = cursor.fetchone()[0]
         log.info(f"    [PPM] Records in DB before upsert: {before_count}")
@@ -30,13 +31,13 @@ def upsert_ppm(cursor, records: list, user_id: int, user_name: str):
                 r.get("WorkOrder") or "",         r.get("AssetTagNo") or "",
                 r.get("EquipmentRefNo") or "",    r.get("PPMStatus") or "",
                 r.get("PPMStageName") or "",      r.get("FrequencyName") or "",
-                r.get("WoDateTime") or "",        r.get("WoCompletedDate"),
+                normalize_date(r.get("WoDateTime")), normalize_date(r.get("WoCompletedDate")),
                 r.get("LocalityName") or "",      r.get("LocalityCode") or "",
                 r.get("BuildingName") or "",      r.get("FloorName"),
                 r.get("SpotName"),                r.get("EquipmentName") or "",
                 r.get("DivisionName") or "",      r.get("DisciplineName"),
                 r.get("ContractName") or "",      r.get("PMTechName"),
-                r.get("PMTechStartDateTime"),     r.get("PMTechEndDateTime"),
+                normalize_date(r.get("PMTechStartDateTime")), normalize_date(r.get("PMTechEndDateTime")),
                 r.get("PMTechRemarks"),           r.get("LastStandByRemarks"),
                 r.get("PPMPendingPeriod"),        r.get("SLADuration") or 0,
             )
@@ -54,25 +55,37 @@ def upsert_ppm(cursor, records: list, user_id: int, user_name: str):
                 "PMTechName", "PMTechStartDateTime", "PMTechEndDateTime", "PMTechRemarks",
                 "LastStandByRemarks", "PPMPendingPeriod", "SLADuration"
             ) VALUES %s
-            ON CONFLICT ("WorkOrder") DO UPDATE SET
-                user_id               = EXCLUDED.user_id,
-                user_name             = EXCLUDED.user_name,
-                "PPMStatus"           = EXCLUDED."PPMStatus",
-                "PPMStageName"        = EXCLUDED."PPMStageName",
-                "WoCompletedDate"     = EXCLUDED."WoCompletedDate",
-                "PMTechName"          = EXCLUDED."PMTechName",
-                "PMTechStartDateTime" = EXCLUDED."PMTechStartDateTime",
-                "PMTechEndDateTime"   = EXCLUDED."PMTechEndDateTime",
-                "PMTechRemarks"       = EXCLUDED."PMTechRemarks",
-                "PPMPendingPeriod"    = EXCLUDED."PPMPendingPeriod",
-                "LastStandByRemarks"  = EXCLUDED."LastStandByRemarks",
-                updated_at            = NOW()
+            ON CONFLICT (user_id, user_name, "WorkOrder") DO UPDATE SET
+                "AssetTagNo"           = EXCLUDED."AssetTagNo",
+                "EquipmentRefNo"       = EXCLUDED."EquipmentRefNo",
+                "PPMStatus"            = EXCLUDED."PPMStatus",
+                "PPMStageName"         = EXCLUDED."PPMStageName",
+                "FrequencyName"        = EXCLUDED."FrequencyName",
+                "WoDateTime"           = EXCLUDED."WoDateTime",
+                "WoCompletedDate"      = EXCLUDED."WoCompletedDate",
+                "LocalityName"         = EXCLUDED."LocalityName",
+                "LocalityCode"         = EXCLUDED."LocalityCode",
+                "BuildingName"         = EXCLUDED."BuildingName",
+                "FloorName"            = EXCLUDED."FloorName",
+                "SpotName"             = EXCLUDED."SpotName",
+                "EquipmentName"        = EXCLUDED."EquipmentName",
+                "DivisionName"         = EXCLUDED."DivisionName",
+                "DisciplineName"       = EXCLUDED."DisciplineName",
+                "ContractName"         = EXCLUDED."ContractName",
+                "PMTechName"           = EXCLUDED."PMTechName",
+                "PMTechStartDateTime"  = EXCLUDED."PMTechStartDateTime",
+                "PMTechEndDateTime"    = EXCLUDED."PMTechEndDateTime",
+                "PMTechRemarks"        = EXCLUDED."PMTechRemarks",
+                "LastStandByRemarks"   = EXCLUDED."LastStandByRemarks",
+                "PPMPendingPeriod"     = EXCLUDED."PPMPendingPeriod",
+                "SLADuration"          = EXCLUDED."SLADuration",
+                updated_at             = NOW()
         """, rows, page_size=1000)
 
         # ── COUNT after upsert ────────────────────────────────
         cursor.execute(
-            'SELECT COUNT(*) FROM public.ppm WHERE user_name = %s',
-            (user_name,)
+            'SELECT COUNT(*) FROM public.ppm WHERE user_name = %s AND user_id = %s',
+            (user_name, user_id)
         )
         after_count = cursor.fetchone()[0]
         log.info(f"    [PPM] Records in DB after upsert: {after_count}")

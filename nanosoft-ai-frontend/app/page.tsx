@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useLayoutEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 /* changes done by megnathan: Cleaned up unused imports */
 import { useRouter } from "next/navigation";
@@ -13,20 +13,33 @@ import { useTheme } from "./components/useTheme";
 import { useVoiceRecorder, RecordingInterface, VoicePreviewBar, VoiceMicButton } from "./components/VoiceRecorder";
 import { parseGraphData, BarChartRenderer, HorizontalBarChartRenderer, LineChartRenderer, PieChartRenderer, ChartType } from "./components/GraphRenderer";
 import TableWithTile, { TableWithTileRow } from "./components/TableWithTile";
-import UpgradePlan from "./components/UpgradePlan";
 import ManageAccount from "./components/ManageAccount/ManageAccount";
-import WalkthroughPopup from "./components/WalkthroughPopup";
+// import WalkthroughPopup from "./components/WalkthroughPopup";
 import LandingSuggestedQueries from "./components/LandingSuggestedQueries";
 import GroupsChat, { FolderListItem, ChatListItem } from "./components/GroupsChat";
 /* changes done by megnathan: Added imports for the new Ghost Completion feature */
 import { useGhostInputCompletion } from "./hooks/useGhostInputCompletion";
 import { recordPromptForGhostHistory, ghostPromptHistoryStorageKey } from "./lib/ghostInputCompletion";
+import SpaceBooking from "./components/Bookings/spacebooking";
+import SpaceBookingModal from "./components/Bookings/SpaceBookingModal";
+import ComplaintsModal from "./components/Bookings/ComplaintsModal";
+import AssetAnalyticsDashboard from "./components/AssetAnalytics/AssetAnalyticsDashboard";
+import AdvanceChatUI, { sendAdvanceQuery, sendAdvanceAudioQuery, AdvanceStreamMessage, renderCharToDom } from "./components/Advance/AdvanceChatUI";
+import MigrationLoadingOverlay from "./components/MigrationLoadingOverlay";
+
 /* changes done by megnathan: Cleaned up icon imports to avoid conflicts with local definitions */
 import {
   IconUser, IconMicrophone, IconPlayerPlay, IconPlayerPause,
   IconTrash, IconArrowUp, IconChartBar, IconList,
-  IconLayoutGrid, IconMenu2, IconX, IconCrown,
-  IconDotsVertical, IconCopy, IconCheck, IconBulb, IconFolder
+  IconLayoutGrid, IconMenu2, IconX,
+  IconDotsVertical, IconCopy, IconCheck, IconBulb, IconFolder, IconDeviceAnalytics,
+  IconPlus as TablerPlus, IconSearch as TablerSearch, IconLogout as TablerLogout,
+  IconUserCircle as TablerUserCircle, IconMessageCircle as TablerMessage,
+  IconCalendarEvent as TablerCalendar, IconArchive as TablerArchive,
+  IconBooks as TablerBooks, IconShare3 as TablerShare, IconPin as TablerPin,
+  IconFileImport as TablerFileImport,
+  IconSquare as TablerSquare, IconAlertTriangle as TablerAlert,
+  IconSun as TablerSun, IconSparkles as TablerSparkles
 } from "@tabler/icons-react";
 // ─── Types ───────────────────────────────────────────────────────────────────
 type MultiDatasetView = {
@@ -54,9 +67,20 @@ interface Message {
   // ← Multiple datasets (type="multiple_datasets" from backend)
   multipleDatasets?: MultiDatasetView[];
   multiSummary?: string;  // ← context_summary from the backend
+  isSpaceBooking?: boolean;   // ← Track if message belongs to Space Booking session
+  // ── Advance AI fields ──────────────────────────────────────────────────────
+  isAdvanceStream?: boolean;
+  advanceResult?: any;
+  agentStatus?: "thinking" | "done";
+  stage?: string;
+  stages?: any[];
+  streamContent?: string;
+  isRetrieving?: boolean;
 }
 
-interface ChatSession { id: string; title: string; createdAt: number; updatedAt?: number; isPinned?: boolean; isArchived?: boolean; group_name?: string; }
+interface ChatSession { id: string; title: string; createdAt: number; updatedAt?: number; isPinned?: boolean; isArchived?: boolean; group_name?: string; isSpaceBooking?: boolean; isAdvanceAskAI?: boolean; }
+
+const ACTIVE_SESSION_STORAGE_KEY = "ask-ai-active-session";
 interface Group {
   id: string;
   name: string;
@@ -136,6 +160,31 @@ function md(text: string): string {
   text = text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
   text = text.replace(/\*(.+?)\*/g, "<em>$1</em>");
   return text;
+}
+// ── Format Multi-line Context Summary (safely render markdown & newlines) ──
+function formatContextSummary(text: string): string {
+  if (!text) return "";
+  return text
+    .split("\n")
+    .map(line => {
+      const trimmed = line.trim();
+      if (!trimmed) return '<div style="height:6px"></div>';
+
+      // Check for bullet list
+      const bulletMatch = line.match(/^[\s]*([-*•])\s+(.*)/);
+      if (bulletMatch) {
+        return `<div style="display:flex;align-items:baseline;gap:8px;margin-left:12px;margin-top:2px;margin-bottom:2px"><span style="color:#D2AC47;font-size:10px;flex-shrink:0">•</span><span style="color:#F3F4F6">${md(bulletMatch[2])}</span></div>`;
+      }
+
+      // Check for numbered list
+      const numberMatch = line.match(/^[\s]*(\d+[.)])\s+(.*)/);
+      if (numberMatch) {
+        return `<div style="display:flex;align-items:baseline;gap:8px;margin-left:12px;margin-top:2px;margin-bottom:2px"><span style="color:#D2AC47;font-size:12px;font-weight:600;flex-shrink:0">${numberMatch[1]}</span><span style="color:#F3F4F6">${md(numberMatch[2])}</span></div>`;
+      }
+
+      return `<div style="line-height:1.6;margin:2px 0;color:#F3F4F6">${md(line)}</div>`;
+    })
+    .join("");
 }
 
 // ── Strip bullet/number prefix + strip **bold** and *italic* from a line ──────
@@ -303,12 +352,12 @@ function extractResponseContent(text: string): string {
     const parsed = JSON.parse(text);
 
     // If wrapper has session_id + response, extract just the response
-    if (parsed.session_id && parsed.response) {
+    if (parsed.session_id !== undefined && parsed.response !== undefined) {
       return String(parsed.response);
     }
 
     // If it has a response field, use it
-    if (parsed.response) {
+    if (parsed.response !== undefined) {
       return String(parsed.response);
     }
 
@@ -444,7 +493,7 @@ function renderLargeDataset(text: string): string | null {
   }
 
   if (!records.length) {
-    const contextDiv = context.trim() ? `<div class="large-dataset-context">${escapeHTML(context)}</div>` : "";
+    const contextDiv = context.trim() ? `<div class="large-dataset-context">${formatContextSummary(context)}</div>` : "";
     return `${searchBanner}${contextDiv}`;
   }
 
@@ -524,7 +573,7 @@ function renderLargeDataset(text: string): string | null {
   // ─────────────────────────────────────────
   // Final HTML
   // ─────────────────────────────────────────
-  const contextDiv = context.trim() ? `<div class="large-dataset-context">${escapeHTML(context)}</div>` : "";
+  const contextDiv = context.trim() ? `<div class="large-dataset-context">${formatContextSummary(context)}</div>` : "";
   const table = `
   ${searchBanner}
   ${contextDiv}
@@ -553,7 +602,7 @@ function formatLargeDatasetTable(largeDataData: any): string {
 
 
   if (records.length === 0) {
-    return `<div class="large-dataset-context"><strong>Summary:</strong> ${esc(context)}</div>`;
+    return `<div class="large-dataset-context"><strong>Summary:</strong> ${formatContextSummary(context)}</div>`;
   }
 
 
@@ -661,7 +710,7 @@ function formatLargeDatasetTable(largeDataData: any): string {
   // const contextHTML = context 
   //   ? `<div class="large-dataset-context">${esc(context)}</div>` 
   const contextHTML = context
-    ? `<div class="large-dataset-context">${esc(context)}</div>`
+    ? `<div class="large-dataset-context">${formatContextSummary(context)}</div>`
     : "";
 
 
@@ -790,6 +839,120 @@ function removeEmoji(text: string): string {
     lines[0] = firstLine;
   }
   return lines.join("\n");
+}
+
+// Inject calendar icon at the end of space booking time examples (disabled now)
+function injectCalendarIcon(text: string, msgIdx: number = -1): string {
+  if (!text) return text;
+  // Remove calendar emoji if present in the text to avoid double icons / unwanted icons
+  return text.replace(/📅/g, "");
+}
+
+// Telemetry-logged date/time extraction from message text
+function parseDateTimeFromMessage(text: string): { date: string; fromTime: string; toTime: string } {
+  console.log("🔍 [Telemetry] Running parseDateTimeFromMessage on text:", text);
+
+  const getLocalYYYYMMDD = (d: Date = new Date()): string => {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
+  const now = new Date();
+  let date = getLocalYYYYMMDD(now);
+
+  // Future defaults: next hour
+  let fromHour = now.getHours() + 1;
+  let toHour = fromHour + 1;
+
+  if (fromHour >= 24) {
+    fromHour = fromHour % 24;
+    toHour = fromHour + 1;
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    date = getLocalYYYYMMDD(tomorrow);
+  } else if (toHour >= 24) {
+    toHour = toHour % 24;
+  }
+
+  let fromTime = `${String(fromHour).padStart(2, "0")}:00`;
+  let toTime = `${String(toHour).padStart(2, "0")}:00`;
+
+  try {
+    // 1. Try to find a date like YYYY-MM-DD
+    const dateMatch = text.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+    if (dateMatch) {
+      date = dateMatch[1];
+      console.log("📅 [Telemetry] Parsed date YYYY-MM-DD:", date);
+    } else {
+      // Check for tomorrow
+      if (/tomorrow/i.test(text)) {
+        const tomorrow = new Date(now);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        date = getLocalYYYYMMDD(tomorrow);
+        console.log("📅 [Telemetry] Parsed date (tomorrow):", date);
+      } else if (/today/i.test(text)) {
+        date = getLocalYYYYMMDD(now);
+        console.log("📅 [Telemetry] Parsed date (today):", date);
+      }
+    }
+
+    // 2. Try to find times like "10am", "2pm", "10:00", "15:00"
+    const timeRegex = /\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i;
+    const timeMatches = [...text.matchAll(new RegExp(timeRegex, "gi"))];
+
+    if (timeMatches.length >= 1) {
+      const parseMatch = (m: RegExpMatchArray) => {
+        let hour = parseInt(m[1], 10);
+        const min = m[2] ? m[2] : "00";
+        const ampm = m[3].toLowerCase();
+        if (ampm === "pm" && hour < 12) hour += 12;
+        if (ampm === "am" && hour === 12) hour = 0;
+        return `${String(hour).padStart(2, "0")}:${min}`;
+      };
+
+      fromTime = parseMatch(timeMatches[0]);
+      console.log("📅 [Telemetry] Parsed start time:", fromTime);
+
+      if (timeMatches.length >= 2) {
+        toTime = parseMatch(timeMatches[1]);
+        console.log("📅 [Telemetry] Parsed end time:", toTime);
+      } else {
+        // Default end time to start time + 1 hour
+        const [h, m] = fromTime.split(":").map(Number);
+        const endHour = (h + 1) % 24;
+        toTime = `${String(endHour).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+        console.log("📅 [Telemetry] Defaulted end time to start + 1h:", toTime);
+      }
+    } else {
+      // Look for 24h formats like 14:00 or 9:30 or 09:30 (handles 1-digit hours too)
+      const time24Match = text.match(/\b(\d{1,2}):(\d{2})\b/g);
+      if (time24Match && time24Match.length >= 1) {
+        const format24 = (tStr: string) => {
+          const parts = tStr.split(":");
+          const hr = String(parseInt(parts[0], 10)).padStart(2, "0");
+          const mn = parts[1];
+          return `${hr}:${mn}`;
+        };
+        fromTime = format24(time24Match[0]);
+        console.log("📅 [Telemetry] Parsed 24h start time:", fromTime);
+        if (time24Match.length >= 2) {
+          toTime = format24(time24Match[1]);
+          console.log("📅 [Telemetry] Parsed 24h end time:", toTime);
+        } else {
+          const [h, m] = fromTime.split(":").map(Number);
+          const endHour = (h + 1) % 24;
+          toTime = `${String(endHour).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+          console.log("📅 [Telemetry] Defaulted 24h end time to start + 1h:", toTime);
+        }
+      }
+    }
+  } catch (err) {
+    console.error("⚠️ [Telemetry] Failed to parse date/time from message:", err);
+  }
+
+  return { date, fromTime, toTime };
 }
 
 function formatOutput(text: string): string {
@@ -983,118 +1146,22 @@ function generateSessionId(): string {
 // ─── Static Data ─────────────────────────────────────────────────────────────
 // Chat history will be implemented later
 
-// ─── Icons ────────────────────────────────────────────────────────────────────
-
-const IconPlus = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-    <path d="M12 5v14M5 12h14" />
-  </svg>
-);
-const IconSearch = ({ style }: { style?: React.CSSProperties }) => (
-  <svg
-    width="14"
-    height="14"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="#9CA3AF"
-    strokeWidth="1.7"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    style={style}
-  >
-    <circle cx="11" cy="11" r="5.5" />
-    <line x1="15" y1="15" x2="20" y2="20" />
-  </svg>
-);
-const IconHamburger = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-    <line x1="3" y1="6" x2="21" y2="6" />
-    <line x1="3" y1="12" x2="21" y2="12" />
-    <line x1="3" y1="18" x2="21" y2="18" />
-  </svg>
-);
-const IconLogout = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-    <polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" />
-  </svg>
-);
-const IconUser1 = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
-  </svg>
-);
-const IconChat = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => (
-  <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width, height, flexShrink: 0 }}>
-    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-  </svg>
-);
-const IconArchive = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => (
-  <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width, height, flexShrink: 0 }}>
-    <rect x="3" y="4" width="18" height="4" rx="1" /><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" /><line x1="10" y1="12" x2="14" y2="12" />
-  </svg>
-);
-const IconLibrary = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => (
-  <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width, height, flexShrink: 0 }}>
-    <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
-  </svg>
-);
-const IconShare = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => (
-  <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width, height, flexShrink: 0 }}>
-    <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><line x1="8.59" y1="13.51" x2="15.41" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-  </svg>
-);
-
-const IconPin = ({ size = 16, style }: { size?: number; style?: React.CSSProperties }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width: size, height: size, flexShrink: 0 }}>
-    <path d="M12 17v5M9 17h6M15 13V4H9v9l-2 4h10l-2-4z" />
-  </svg>
-);
-
-const IconCheckbox = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => (
-  <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width, height, flexShrink: 0 }}>
-    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-  </svg>
-);
-const IconWarning = ({ width = 14, height = 14, style }: { width?: number; height?: number; style?: React.CSSProperties }) => (
-  <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ ...style, width, height, flexShrink: 0 }}>
-    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
-  </svg>
-);
-const IconTheme = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 3v2M12 19v2M5.64 5.64l1.41 1.41M16.95 16.95l1.41 1.41M3 12h2M19 12h2M5.64 18.36l1.41-1.41M16.95 7.05l1.41-1.41" />
-    <circle cx="12" cy="12" r="4" />
-  </svg>
-);
-const IconAI = () => (
-  <svg width="22" height="22" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <linearGradient id="aiGrad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#f5c249" />
-        <stop offset="50%" stopColor="#d4af37" />
-        <stop offset="100%" stopColor="#b8941f" />
-      </linearGradient>
-      <radialGradient id="goldGlow" cx="50%" cy="50%">
-        <stop offset="0%" stopColor="#f5c249" stopOpacity="0.8" />
-        <stop offset="100%" stopColor="#d4af37" stopOpacity="0.3" />
-      </radialGradient>
-      <filter id="glow">
-        <feGaussianBlur stdDeviation="2.5" result="coloredBlur" />
-        <feMerge>
-          <feMergeNode in="coloredBlur" />
-          <feMergeNode in="SourceGraphic" />
-        </feMerge>
-      </filter>
-    </defs>
-    {/* Premium golden circle with glow */}
-    <circle cx="16" cy="16" r="15" fill="url(#goldGlow)" opacity="0.4" />
-    <circle cx="16" cy="16" r="14" fill="url(#aiGrad)" filter="url(#glow)" />
-    {/* Plus icon filling the circle */}
-    <line x1="16" y1="6" x2="16" y2="26" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" />
-    <line x1="6" y1="16" x2="26" y2="16" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" />
-  </svg>
-);
+// Keep all shared workspace icons on the same Tabler stroke system.
+const IconPlus = () => <TablerPlus size={16} stroke={1.8} aria-hidden="true" />;
+const IconSearch = ({ style }: { style?: React.CSSProperties }) => <TablerSearch size={14} stroke={1.7} style={style} aria-hidden="true" />;
+const IconHamburger = () => <IconMenu2 size={20} stroke={1.8} aria-hidden="true" />;
+const IconLogout = () => <TablerLogout size={15} stroke={1.8} aria-hidden="true" />;
+const IconUser1 = () => <TablerUserCircle size={15} stroke={1.8} aria-hidden="true" />;
+const IconChat = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => <TablerMessage width={width} height={height} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconCalendar = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => <TablerCalendar width={width} height={height} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconArchive = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => <TablerArchive width={width} height={height} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconLibrary = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => <TablerBooks width={width} height={height} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconShare = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => <TablerShare width={width} height={height} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconPin = ({ size = 16, style }: { size?: number; style?: React.CSSProperties }) => <TablerPin size={size} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconCheckbox = ({ width = 16, height = 16, style }: { width?: number; height?: number; style?: React.CSSProperties }) => <TablerSquare width={width} height={height} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconWarning = ({ width = 14, height = 14, style }: { width?: number; height?: number; style?: React.CSSProperties }) => <TablerAlert width={width} height={height} stroke={1.8} style={{ ...style, flexShrink: 0 }} aria-hidden="true" />;
+const IconTheme = () => <TablerSun size={15} stroke={1.8} aria-hidden="true" />;
+const IconAI = () => <TablerSparkles size={22} stroke={1.6} aria-hidden="true" />;
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export const dynamic = "force-dynamic";
@@ -1107,6 +1174,7 @@ export default function Home() {
   const [createGroupTrigger, setCreateGroupTrigger] = useState(0);
   const [userIdInt, setUserIdInt] = useState<number | null>(null); // integer user_id for filtering
   const [clientNameFromUrl, setClientNameFromUrl] = useState<string | null>(null); // backend username
+  const [isMigrating, setIsMigrating] = useState<boolean>(false); // initial data sync status
   // `input` is the debounced value (used for heavier work).
   const [input, setInput] = useState<string>("");
   // Use a ref for immediate typing to avoid re-renders on each keystroke
@@ -1116,7 +1184,16 @@ export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [activeMessageIdx, setActiveMessageIdx] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [sessionId, setSessionId] = useState<string>(() => generateSessionId());
+  const [sessionId, setSessionId] = useState<string>(() => {
+  if (typeof window !== "undefined") {
+    return (
+      localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY) ??
+      generateSessionId()
+    );
+  }
+
+  return generateSessionId();
+});
   const [searchVal, setSearchVal] = useState("");
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [recordingTime, setRecordingTime] = useState(0);
@@ -1129,18 +1206,65 @@ export default function Home() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState<boolean>(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [showUpgradePlan, setShowUpgradePlan] = useState(false);
   const [showManageAccount, setShowManageAccount] = useState(false);
   const [isManageAccountMenuOpen, setIsManageAccountMenuOpen] = useState(false);
-  const [currentPlan, setCurrentPlan] = useState<string>("Free"); // Track active plan
+  const currentPlan = "Free";
   const [sidebarOpen, setSidebarOpen] = useState(true);  // Will be auto-closed by useEffect if mobile is detected
   const [wsConnectionState, setWsConnectionState] = useState<'connecting' | 'connected' | 'failed'>('connecting');
   const [isGraphMode, setIsGraphMode] = useState<boolean>(false);
   const [chartType, setChartType] = useState<ChartType>('vertical-bar');
+
+  // SpaceBooking active feature states
+  const [isSpaceBooking, setIsSpaceBooking] = useState<boolean>(false);
+  const [isComplaints, setIsComplaints] = useState<boolean>(false);
+  const [isAssetAnalytics, setIsAssetAnalytics] = useState<boolean>(false);
+  const [isAdvanceAskAI, setIsAdvanceAskAI] = useState<boolean>(false);
+  const [isComplaintsModalOpen, setIsComplaintsModalOpen] = useState<boolean>(false);
+  const [activeBookingBubbleIndex, setActiveBookingBubbleIndex] = useState<number | null>(null);
+  const [bookingStartDate, setBookingStartDate] = useState<string>("");
+  const [bookingEndDate, setBookingEndDate] = useState<string>("");
+  const [bookingStartTime, setBookingStartTime] = useState<string>("");
+  const [bookingEndTime, setBookingEndTime] = useState<string>("");
+
+  const isSpaceBookingRef = useRef(isSpaceBooking);
+  useEffect(() => {
+    isSpaceBookingRef.current = isSpaceBooking;
+  }, [isSpaceBooking]);
+
+  useEffect(() => {
+    if (isComplaints) {
+      setIsComplaintsModalOpen(true);
+    }
+  }, [isComplaints]);
   const [activeFeature, setActiveFeature] = useState<'chat' | 'archived' | 'groups'>('chat');
   const [showFeaturePlaceholder, setShowFeaturePlaceholder] = useState<boolean>(false);
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
+  const normalizedSessionSearch = searchTerm.trim().toLocaleLowerCase();
+  const visibleChatSessions = useMemo(
+    () => chatSessions.filter((session) =>
+      !session.isArchived && !session.group_name &&
+      (!normalizedSessionSearch || session.title.toLocaleLowerCase().includes(normalizedSessionSearch))
+    ),
+    [chatSessions, normalizedSessionSearch]
+  );
+  const visibleArchivedSessions = useMemo(
+    () => chatSessions.filter((session) =>
+      session.isArchived &&
+      (!normalizedSessionSearch || session.title.toLocaleLowerCase().includes(normalizedSessionSearch))
+    ),
+    [chatSessions, normalizedSessionSearch]
+  );
+  const sessionsByGroup = useMemo(() => {
+    const groupedSessions = new Map<string, ChatSession[]>();
+    chatSessions.forEach((session) => {
+      if (!session.group_name) return;
+      const groupSessions = groupedSessions.get(session.group_name) ?? [];
+      groupSessions.push(session);
+      groupedSessions.set(session.group_name, groupSessions);
+    });
+    return groupedSessions;
+  }, [chatSessions]);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareLinkCopied, setShareLinkCopied] = useState(false);
   /* changes done by megnathan: Added share code states */
@@ -1160,6 +1284,10 @@ export default function Home() {
   const sessionMenuRef = useRef<HTMLDivElement | null>(null);
   const [sessionMenuVisible, setSessionMenuVisible] = useState<boolean>(false);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [sessionsLoaded, setSessionsLoaded] = useState(false);
+  const [isInitialSessionRestorePending, setIsInitialSessionRestorePending] = useState(() =>
+    typeof window !== "undefined" && !!localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)
+  );
   const [audioPlayingIndex, setAudioPlayingIndex] = useState<number | null>(null);
 
   // Inline edit state for renaming sessions
@@ -1187,6 +1315,11 @@ export default function Home() {
     setSelectedGroupName(name);
     setMessages([]); // Clear messages for new group chat
     setSessionId(generateSessionId()); // New session for the group
+    setIsSpaceBooking(false);
+    setIsComplaints(false);
+    setIsAssetAnalytics(false);
+    setIsComplaintsModalOpen(false);
+    setActiveBookingBubbleIndex(null);
 
     try {
       await fetch(`${baseUrl}/api/folder/create`, {
@@ -1290,6 +1423,7 @@ export default function Home() {
   const menuRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const sessionIdRef = useRef<string>(sessionId);
+  const activeSessionRestoreAttemptedRef = useRef(false);
   const wsConnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectDelayRef = useRef(2000);
   const sessionMessagesRef = useRef<Map<string, Message[]>>(new Map());
@@ -1385,6 +1519,15 @@ export default function Home() {
             };
 
             console.log("[auth] token verified");
+
+            // --- Clear old cache on fresh login ---
+            localStorage.removeItem("userEmail");
+            localStorage.removeItem("userName");
+            localStorage.removeItem("clientName");
+            localStorage.removeItem("loggedInUser");
+            localStorage.removeItem("userId");
+            localStorage.removeItem("loginPageClientLogoPath");
+            localStorage.removeItem("loginFooterLogoPath");
 
             if (email) {
               setUserEmail(email);
@@ -1503,16 +1646,121 @@ export default function Home() {
     }
   }, [setLoggedInUser, setAuthChecked]);
 
-  // Mobile viewport height fix (handles dynamic browser chrome on iOS/Android)
+  // ── Initial Migration Status Check & Polling ──────────────────────────────
+  useEffect(() => {
+    const activeClient = clientNameFromUrl || loggedInUser;
+    if (!activeClient || userIdInt == null) return;
+
+    setIsMigrating(false); // Reset immediately on client switch
+
+    let isMounted = true;
+    let pollTimer: NodeJS.Timeout | null = null;
+    const backendBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+
+    const checkMigration = async () => {
+      try {
+        const res = await fetch(
+          `${backendBaseUrl}/api/migration_status/${encodeURIComponent(activeClient)}/${userIdInt}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!isMounted) return;
+
+        if (data.is_migrating) {
+          setIsMigrating(true);
+          // Poll every 3 seconds while initial migration is active
+          pollTimer = setTimeout(checkMigration, 3000);
+        } else {
+          setIsMigrating(false);
+        }
+      } catch (err) {
+        console.warn("[migration] status check error:", err);
+      }
+    };
+
+    checkMigration();
+
+    return () => {
+      isMounted = false;
+      if (pollTimer) clearTimeout(pollTimer);
+    };
+  }, [clientNameFromUrl, loggedInUser, userIdInt]);
+
+  // Viewport & container height fix (handles dynamic browser chrome and iframe flexing)
   useEffect(() => {
     const setVh = () => {
-      document.documentElement.style.setProperty("--vh", `${window.innerHeight * 0.01}px`);
+      const height = window.innerHeight || document.documentElement?.clientHeight || 768;
+      document.documentElement.style.setProperty("--vh", `${height * 0.01}px`);
     };
     if (typeof window !== "undefined") {
       setVh();
-      window.addEventListener("resize", setVh);
+      window.addEventListener("resize", setVh, { passive: true });
+      window.addEventListener("orientationchange", setVh, { passive: true });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", setVh, { passive: true });
+      }
     }
-    return () => window.removeEventListener("resize", setVh);
+    return () => {
+      window.removeEventListener("resize", setVh);
+      window.removeEventListener("orientationchange", setVh);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener("resize", setVh);
+      }
+    };
+  }, []);
+
+  // Iframe postMessage communication listener and ready notifier
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleIframeMessage = (event: MessageEvent) => {
+      try {
+        const data = event.data;
+        if (!data || typeof data !== "object") return;
+
+        // Host requests theme sync
+        if (data.type === "SET_THEME" && (data.theme === "dark" || data.theme === "light")) {
+          document.documentElement.setAttribute("data-theme", data.theme);
+          localStorage.setItem("theme", data.theme);
+        }
+
+        // Host requests input focus
+        if (data.type === "FOCUS_INPUT") {
+          inputRef.current?.focus();
+        }
+
+        // Host requests query execution
+        if (data.type === "SEND_PROMPT" && typeof data.prompt === "string" && data.prompt.trim()) {
+          if (inputRef.current) inputRef.current.value = data.prompt;
+          rawInputRef.current = data.prompt;
+          setInput(data.prompt);
+          setTimeout(() => sendMessage(), 50);
+        }
+      } catch {
+        // ignore cross-origin errors
+      }
+    };
+
+    window.addEventListener("message", handleIframeMessage);
+
+    // Notify parent window that Ask AI is mounted
+    if (window.self !== window.top) {
+      try {
+        window.parent.postMessage(
+          {
+            type: "ASK_AI_MOUNTED",
+            width: window.innerWidth,
+            height: window.innerHeight,
+          },
+          "*"
+        );
+      } catch {
+        // ignore
+      }
+    }
+
+    return () => window.removeEventListener("message", handleIframeMessage);
   }, []);
 
   useEffect(() => {
@@ -1526,7 +1774,7 @@ export default function Home() {
   // Update sidebar visibility based on screen size
   useEffect(() => {
     // Don't change sidebar if a modal is open
-    if (showManageAccount || showUpgradePlan) {
+    if (showManageAccount) {
       return;
     }
 
@@ -1537,7 +1785,7 @@ export default function Home() {
       // Close sidebar on mobile (user can open with menu button)
       setSidebarOpen(false);
     }
-  }, [responsive.isDesktop, responsive.isMobile, showManageAccount, showUpgradePlan]);
+  }, [responsive.isDesktop, responsive.isMobile, showManageAccount]);
 
   // Add this state at top of component with other states:
   const [tokenVerified, setTokenVerified] = useState(false);
@@ -1559,26 +1807,51 @@ export default function Home() {
     if (sharedSid) {
       const fetchShared = async () => {
         try {
-          const url = `${baseUrl}/api/share/history?sessionId=${sharedSid}${owner ? `&owner=${owner}` : ""}`;
+          const query = new URLSearchParams({ sessionId: sharedSid });
+          if (owner) query.set("owner", owner);
+          const url = `${baseUrl}/api/share/history?${query}`;
           const res = await fetch(url);
           const data = await res.json();
-          if (data.status === "ok") {
-            // Map DB fields (query/assistant) to UI fields (role/text)
-            const mappedHistory = (data.history || []).flatMap((m: any) => [
+          if (!res.ok || data.status !== "ok") {
+            throw new Error(data.detail || "Shared session not found or private");
+          }
+
+          // Map DB fields (query/assistant) to UI fields (role/text).
+          const mappedHistory: Message[] = (data.history || []).flatMap((m: any): Message[] => {
+            let assistantText = m.assistant || "";
+            if (typeof assistantText === "string" && assistantText.startsWith("{")) {
+              try {
+                assistantText = JSON.parse(assistantText).response || assistantText;
+              } catch {
+                // Keep malformed historical JSON as text rather than failing the shared chat.
+              }
+            }
+
+            return [
               { role: "user", text: m.query || "" },
               {
-                role: "ai", text: typeof m.assistant === "string" && m.assistant.startsWith("{")
-                  ? JSON.parse(m.assistant).response || m.assistant
-                  : m.assistant || ""
-              }
-            ]);
-            setSessionId(sharedSid);
-            setMessages(processLoadedMessages(mappedHistory));
-            console.log("[share] shared chat loaded and mapped");
-            setAuthChecked(true);
-          }
+                role: "ai",
+                text: assistantText,
+                originalText: m.assistant || "",
+                isAdvanceStream: m.is_advance ?? false,
+                advanceResult: m.advance_result ?? undefined,
+                agentStatus: m.is_advance ? "done" : undefined,
+              },
+            ];
+          });
+          setSessionId(sharedSid);
+          setIsAdvanceAskAI(data.is_advance ?? false);
+          const isBooking = (data.is_space_booking ?? false) || mappedHistory.some(m => m.isSpaceBooking);
+          const finalProcessed = processLoadedMessages(mappedHistory, isBooking);
+          setMessages(finalProcessed);
+          setIsSpaceBooking(isBooking);
+          console.log("[share] shared chat loaded and mapped");
+          setAuthChecked(true);
         } catch (e) {
           console.error("Failed to load shared session:", e);
+          setSessionId(sharedSid);
+          setMessages([{ role: "error", text: "Unable to load this shared chat. It may be private or no longer available." }]);
+          setAuthChecked(true);
         }
       };
       fetchShared();
@@ -1609,28 +1882,18 @@ export default function Home() {
   // Keep sessionIdRef in sync with state
   useEffect(() => {
     sessionIdRef.current = sessionId;
-  }, [sessionId]);
 
+    if (typeof window !== "undefined" && sessionId) {
+      localStorage.setItem(
+        ACTIVE_SESSION_STORAGE_KEY,
+        sessionId
+      );
+    }
+  }, [sessionId]);
   // Auto-scroll
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length, isLoading]);
-
-  // Handle body overflow when upgrade plan modal opens/closes
-  useEffect(() => {
-    if (showUpgradePlan) {
-      document.body.classList.add('upgrade-plan-open');
-      // Close sidebar on mobile/tablet when modal opens
-      if (responsive.isMobile || responsive.isTablet) {
-        setSidebarOpen(false);
-      }
-    } else {
-      document.body.classList.remove('upgrade-plan-open');
-    }
-    return () => {
-      document.body.classList.remove('upgrade-plan-open');
-    };
-  }, [showUpgradePlan, responsive.isMobile, responsive.isTablet]);
 
   // Handle sidebar close when manage account modal opens
   useEffect(() => {
@@ -1737,6 +2000,45 @@ export default function Home() {
     }
   };
 
+const getAdvanceHistoryText = (m: Message): string => {
+  const result = m.advanceResult;
+
+  if (!result) {
+    return m.text || "";
+  }
+
+  if (typeof result === "string") {
+    return result;
+  }
+
+  // Actual Advanced formatter response
+  if (typeof result.explanation === "string" && result.explanation.trim()) {
+    return result.explanation;
+  }
+
+  // Other possible response shapes
+  if (typeof result.general_response === "string") {
+    return result.general_response;
+  }
+
+  if (typeof result.response === "string") {
+    return result.response;
+  }
+
+  if (typeof result.content === "string") {
+    return result.content;
+  }
+
+  if (typeof result.text === "string") {
+    return result.text;
+  }
+
+  if (typeof result.reply === "string") {
+    return result.reply;
+  }
+
+  return m.text || "";
+};
   // ── Save chat history to backend (PostgreSQL) ───────────────────────────────
   const saveChatHistory = async (sid: string, msgs: Message[]) => {
     const valid = msgs.filter(m => m.role !== "error");
@@ -1746,25 +2048,53 @@ export default function Home() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userName: userIdFromUrl ?? loggedInUser,
-          sessionId: sid,
-          group_name: selectedGroupName,
-          chatHistory: valid.map(m => ({
-            role: m.role,
-            text: m.isAudio
-              ? (m.audioUrl || m.text)
-              : m.role === "ai"
-                ? (m.originalText || stripHtml(m.text))  // ← Use original raw response if available, fallback to stripHtml
-                : m.text,
-            isAudio: m.isAudio ?? false,
-          })),
-        }),
+  userName: userIdFromUrl ?? loggedInUser,
+
+  sessionId: sid,
+
+  group_name: selectedGroupName,
+
+  isSpaceBooking:
+    (sid === sessionId
+      ? isSpaceBooking
+      : (chatSessions.find((s) => s.id === sid)?.isSpaceBooking || false)) ||
+    valid.some((m) => m.isSpaceBooking),
+
+  // Store whether this session uses Advanced Ask-AI
+  isAdvanceAskAI:
+    sid === sessionId
+      ? isAdvanceAskAI
+      : (chatSessions.find((s) => s.id === sid)?.isAdvanceAskAI ?? false),
+
+  chatHistory: valid.map((m) => ({
+    role: m.role,
+
+    text: m.isAudio
+      ? (m.audioUrl || m.text)
+      : m.role === "ai"
+        ? (
+            m.isAdvanceStream
+              ? getAdvanceHistoryText(m)
+              : (m.originalText || stripHtml(m.text))
+          )
+        : m.text,
+    isAudio: m.isAudio ?? false,
+
+    // Preserve the complete Advanced response
+    ...(m.isAdvanceStream && m.advanceResult
+      ? {
+          isAdvance: true,
+          advance_result: m.advanceResult,
+        }
+      : {}),
+  })),
+}),
       });
     } catch (err) {
       console.warn("Failed to save chat history:", err);
     }
   };
-
+  
   const saveChatHistoryRef = useRef(saveChatHistory);
   useEffect(() => { saveChatHistoryRef.current = saveChatHistory; });
 
@@ -2038,10 +2368,9 @@ export default function Home() {
     setShareLink("");
     setShareModalOpen(true); // Open modal immediately
     setIsSharing(true);      // Show loading inside modal
-
     try {
       // 1. Force save the current history to DB first
-      const currentMsgs = sessionMessagesRef.current.get(sid) || messages;
+      const currentMsgs = sessionMessagesRef.current.get(sid) ?? (sid === sessionId ? messages : []);
       if (currentMsgs.length > 0) {
         await saveChatHistory(sid, currentMsgs);
       }
@@ -2057,7 +2386,11 @@ export default function Home() {
         }),
       });
       if (res.ok) {
-        const link = `${window.location.origin}${window.location.pathname}?sharedSessionId=${sid}&owner=${userIdFromUrl ?? loggedInUser}`;
+        const query = new URLSearchParams({
+          sharedSessionId: sid,
+          owner: userIdFromUrl ?? loggedInUser ?? "",
+        });
+        const link = `${window.location.origin}${window.location.pathname}?${query}`;
         setShareLink(link);
       }
     } catch (e) {
@@ -2074,7 +2407,7 @@ export default function Home() {
     if (!sid) return;
     setIsGeneratingCode(true);
 
-    const actualUserName = userIdFromUrl ?? localStorage.getItem("userName") ?? loggedInUser;
+    const actualUserName = userIdFromUrl ?? loggedInUser ?? localStorage.getItem("userName");
 
     try {
       const res = await fetch(`${baseUrl}/api/sessions/generate-share-code`, {
@@ -2107,7 +2440,7 @@ export default function Home() {
     }
     setIsImporting(true);
     setImportError(null);
-    const actualUserName = userIdFromUrl ?? localStorage.getItem("userName") ?? loggedInUser;
+    const actualUserName = userIdFromUrl ?? loggedInUser ?? localStorage.getItem("userName");
 
     console.log(`[Import] Starting import for code: ${inputShareCode} | User: ${actualUserName}`);
 
@@ -2123,21 +2456,18 @@ export default function Home() {
       const data = await res.json();
 
       if (data.status === "ok") {
-        console.log(`[Import] Success! New Session ID: ${data.newSessionId}`);
-        setImportModalOpen(false);
-        setInputShareCode("");
+          const importedSessionId = data.sessionId ?? data.newSessionId;
+          if (!importedSessionId) {
+            throw new Error("Share code response did not include a session ID");
+          }
+          console.log(`[Import] Success! Original Session ID: ${importedSessionId}`);
+          setImportModalOpen(false);
+          setInputShareCode("");
 
-        try {
-          console.log("[Import] Refreshing session list...");
-          await fetchSessions();
-
-          console.log(`[Import] Selecting new session: ${data.newSessionId}`);
-          switchSession(data.newSessionId);
-          console.log("[Import] Session selection triggered.");
-        } catch (innerError: any) {
-          console.error("[Import] Error during list refresh/selection:", innerError);
-          setImportError("Import was successful, but failed to load the new chat automatically.");
-        }
+          // Reuse the public-session loader so code opens the original session,
+          // including its Advanced/Space Booking mode and complete history.
+          const sharedQuery = new URLSearchParams({ sharedSessionId: importedSessionId });
+          window.location.assign(`${window.location.origin}${window.location.pathname}?${sharedQuery}`);
       } else {
         console.warn("[Import] Server returned error:", data.detail);
         setImportError(data.detail || "Invalid code or import failed.");
@@ -2281,6 +2611,7 @@ export default function Home() {
                       text: multiSummary!,
                       streaming: false,
                       originalText: finalText,
+                      isSpaceBooking: isSpaceBookingRef.current,
                       ...(multipleDatasets.length > 0 ? { multipleDatasets, multiSummary } : {}),
                     };
                   }
@@ -2309,13 +2640,40 @@ export default function Home() {
               }
             } else {
               try {
-                processedText = formatOutput(cleanedText);
-                console.log("📝 [DONE] Formatted as text");
+                // ── Space booking plain-text: skip table-conversion formatting ──
+                // Booking confirmations and status messages have "Key: Value" lines
+                // that formatOutput() incorrectly converts into HTML tables.
+                // For space booking sessions, render as simple line-broken plain text.
+                if (isSpaceBookingRef.current) {
+                  processedText = formatContextSummary(cleanedText);
+                  console.log("📝 [DONE] Space booking — rendered as plain text (no table conversion)");
+                } else {
+                  processedText = formatOutput(cleanedText);
+                  console.log("📝 [DONE] Formatted as text");
+                }
               } catch (err) {
                 console.log("📝 [DONE] Using raw text", err);
                 processedText = finalText;
               }
             }
+          }
+
+          // ── Handle Empty LLM Responses without hardcoding text ──
+          if (!processedText || !processedText.trim()) {
+            setMessages(prev => {
+              const u = [...prev];
+              // Remove the loading AI bubble completely since there's no response
+              if (u[u.length - 1]?.role === "ai") {
+                u.pop();
+              }
+              const activeSid = sessionIdRef.current;
+              sessionMessagesRef.current.set(activeSid, u);
+              return u;
+            });
+            accRef.current = "";
+            setIsLoading(false);
+            setTimeout(() => inputRef.current?.focus(), 50);
+            return; // Abort further processing
           }
 
           setMessages(prev => {
@@ -2330,7 +2688,8 @@ export default function Home() {
                 chartType: chartType,              // ← Store chart type
                 originalText: finalText,           // ← Store original raw response before HTML processing
                 tableData: tableData,              // ← Store table rows
-                tableTitle: tableTitle              // ← Store table title
+                tableTitle: tableTitle,             // ← Store table title
+                isSpaceBooking: isSpaceBookingRef.current // ← Store space booking state
               };
             }
             // Persist to per-session store so switching sessions keeps history
@@ -2338,6 +2697,26 @@ export default function Home() {
             sessionMessagesRef.current.set(activeSid, u);
             return u;
           });
+
+          // ── Auto-open inline calendar picker on Phase 3 message ──────────
+          // Detect when AI asks user to pick a date/time via the calendar or matches example formats
+          // DO NOT auto-open if the message includes a search dataset (tableData) which requires a tile selection click first.
+          const isCalendarPrompt = (/use the calendar/i.test(finalText) || /(\(e\.g\.[^)]*(?:10am|2pm|morning|all day|afternoon|evening)[^)]*)\)/gi.test(finalText))
+            && !(tableData && tableData.length > 0);
+          if (isCalendarPrompt && isSpaceBookingRef.current) {
+            setMessages(prev => {
+              const idx = prev.length - 1;
+              const parsed = parseDateTimeFromMessage(finalText);
+              setBookingStartDate(parsed.date);
+              setBookingEndDate(parsed.date);
+              setBookingStartTime(parsed.fromTime);
+              setBookingEndTime(parsed.toTime);
+              setActiveBookingBubbleIndex(idx);
+              console.log("📅 [Auto] Phase 3 / validation detected — auto-opening inline booking picker on message index:", idx);
+              return prev;
+            });
+          }
+
           accRef.current = "";          // reset for next message
           setIsLoading(false);
           setTimeout(() => inputRef.current?.focus(), 50);
@@ -2365,10 +2744,10 @@ export default function Home() {
             const l = u.length - 1;
             // If last message is already our streaming AI bubble → update it
             if (u[l]?.role === "ai" && u[l]?.streaming === true) {
-              u[l] = { ...u[l], text: displayText, streaming: true };  // ← Preserve chartType
+              u[l] = { ...u[l], text: displayText, streaming: true, isSpaceBooking: isSpaceBookingRef.current };  // ← Preserve chartType
             } else {
               // First chunk → create the AI bubble now (only once) with current chartType
-              u.push({ role: "ai", text: displayText, streaming: true, chartType: chartType });
+              u.push({ role: "ai", text: displayText, streaming: true, chartType: chartType, isSpaceBooking: isSpaceBookingRef.current });
             }
             return u;
           });
@@ -2464,38 +2843,80 @@ export default function Home() {
 
   // Fetch chat sessions list for sidebar (new at top, old at bottom)
   /* changes done by megnathan: Moved fetchSessions outside to make it accessible */
-  const fetchSessions = async () => {
-    if (!authChecked || !loggedInUser) return;
-    try {
-      const res = await fetch(`${baseUrl}/api/session`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userName: userIdFromUrl ?? loggedInUser, historyOnClick: false }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      setChatSessions(prev => {
-        const fetched: ChatSession[] = (data?.sessions ?? []).map(
-          (s: { session_id: string; title?: string; created_at?: string; updated_at?: string; is_pinned?: boolean; is_archived?: boolean; group_name?: string }) => {
-            const existing = prev.find(p => p.id === s.session_id);
-            return {
-              id: s.session_id,
-              title: s.title || "Chat",
-              createdAt: parseDateSafe(s.created_at, existing?.createdAt || Date.now()),
-              updatedAt: parseDateSafe(s.updated_at, existing?.updatedAt || Date.now()),
-              isPinned: s.is_pinned || false,
-              isArchived: s.is_archived || false,
-              group_name: s.group_name,
-            };
-          }
-        );
-        const unsavedNewChats = prev.filter(s => s.title === "New Chat" && !fetched.some(f => f.id === s.id));
-        return sortSessionsStable([...unsavedNewChats, ...fetched]);
-      });
-    } catch (err) {
-      console.warn("Failed to fetch chat sessions:", err);
+  const fetchSessions = async (): Promise<ChatSession[]> => {
+  if (!authChecked || !loggedInUser) return [];
+
+  try {
+    const res = await fetch(`${baseUrl}/api/session`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userName: userIdFromUrl ?? loggedInUser,
+        historyOnClick: false,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
     }
-  };
+
+    const data = await res.json();
+
+    let fetched: ChatSession[] = [];
+
+    setChatSessions((prev) => {
+      fetched = (data?.sessions ?? []).map(
+        (s: {
+          session_id: string;
+          title?: string;
+          created_at?: string;
+          updated_at?: string;
+          is_pinned?: boolean;
+          is_archived?: boolean;
+          group_name?: string;
+          is_space_booking?: boolean;
+          is_advance?: boolean;
+        }) => {
+          const existing = prev.find((p) => p.id === s.session_id);
+
+          return {
+            id: s.session_id,
+            title: s.title || "Chat",
+            createdAt: parseDateSafe(
+              s.created_at,
+              existing?.createdAt || Date.now()
+            ),
+            updatedAt: parseDateSafe(
+              s.updated_at,
+              existing?.updatedAt || Date.now()
+            ),
+            isPinned: s.is_pinned || false,
+            isArchived: s.is_archived || false,
+            group_name: s.group_name,
+            isSpaceBooking: s.is_space_booking || false,
+            isAdvanceAskAI: s.is_advance || false,
+          };
+        }
+      );
+
+      const unsavedNewChats = prev.filter(
+        (s) =>
+          s.title === "New Chat" &&
+          !fetched.some((f) => f.id === s.id)
+      );
+
+      return sortSessionsStable([
+        ...unsavedNewChats,
+        ...fetched,
+      ]);
+    });
+
+    return fetched;
+  } catch (err) {
+    console.warn("Failed to fetch chat sessions:", err);
+    return [];
+  }
+};
 
   const fetchFolders = async () => {
     if (!authChecked || !loggedInUser) return;
@@ -2518,8 +2939,19 @@ export default function Home() {
   };
 
   useEffect(() => {
-    fetchSessions();
-    fetchFolders();
+    if (!authChecked || !loggedInUser) return;
+
+    let cancelled = false;
+    setSessionsLoaded(false);
+
+    void fetchSessions().finally(() => {
+      if (!cancelled) setSessionsLoaded(true);
+    });
+    void fetchFolders();
+
+    return () => {
+      cancelled = true;
+    };
   }, [authChecked, loggedInUser]);
 
   const handleFeatureClick = (featureName: 'chat' | 'archived' | 'groups') => {
@@ -2537,7 +2969,7 @@ export default function Home() {
     const bg = isDark ? "rgba(28, 28, 30, 0.97)" : "rgba(255, 255, 255, 0.97)";
     const border = isDark ? "rgba(212, 175, 55, 0.5)" : "rgba(180, 140, 30, 0.4)";
     const textColor = isDark ? "#ffffff" : "#1a1a1a";
-    const accent = isDark ? "#D4AF37" : "#9A7B20";
+    const accent = isDark ? "var(--color-primary-strong)" : "#9A7B20";
     const shadow = isDark ? "0 8px 32px rgba(0,0,0,0.5)" : "0 8px 32px rgba(0,0,0,0.15)";
 
     const toast = document.createElement("div");
@@ -2583,7 +3015,7 @@ export default function Home() {
     }, 3000);
   };
 
-  const handleNewChat = async () => {
+  const handleNewChat = async (initialMode?: 'space_booking' | 'complaints' | 'ask_ai' | 'asset_analytics' | 'advance_ask_ai') => {
     if (isLoading) {
       showWarningToast("Please wait, don't switch the chat!");
       console.log("⚠️ Chat creation blocked: Please wait, don't switch the chat!");
@@ -2597,6 +3029,12 @@ export default function Home() {
     setMessages([]);
     accRef.current = "";
     setIsLoading(false);
+    setIsSpaceBooking(initialMode === 'space_booking'); // Reset space booking state when starting a new chat
+    setIsComplaints(initialMode === 'complaints');
+    setIsAssetAnalytics(initialMode === 'asset_analytics');
+    setIsAdvanceAskAI(initialMode === 'advance_ask_ai');
+    setIsComplaintsModalOpen(false);
+    setActiveBookingBubbleIndex(null);
 
     const newSessionId = generateSessionId();
     setSessionId(newSessionId);
@@ -2636,7 +3074,7 @@ export default function Home() {
         const data = await res.json();
         const currentSessions = chatSessions;
         const fetched: ChatSession[] = (data?.sessions ?? []).map(
-          (s: any) => {
+          (s: { session_id: string; title?: string; created_at?: string; updated_at?: string; is_pinned?: boolean; is_archived?: boolean; group_name?: string; is_space_booking?: boolean; is_advance?: boolean }) => {
             const existing = currentSessions.find(p => p.id === s.session_id);
             return {
               id: s.session_id,
@@ -2646,6 +3084,8 @@ export default function Home() {
               isPinned: s.is_pinned || false,
               isArchived: s.is_archived || false,
               group_name: s.group_name,
+              isSpaceBooking: s.is_space_booking || false,
+              isAdvanceAskAI: s.is_advance || false,
             };
           }
         );
@@ -2680,10 +3120,31 @@ export default function Home() {
     setTimeout(() => refetchSessions(), 400);
   };
 
+  const handleSwitchMode = (newMode: 'space_booking' | 'complaints' | 'ask_ai' | 'asset_analytics' | 'advance_ask_ai') => {
+    const currentMode = isSpaceBooking ? 'space_booking' : isComplaints ? 'complaints' : isAssetAnalytics ? 'asset_analytics' : isAdvanceAskAI ? 'advance_ask_ai' : 'ask_ai';
+    if (newMode === currentMode) {
+      return;
+    }
+
+    if (messages.length > 0) {
+      // Save current chat history to database in background
+      saveChatHistory(sessionId, messages);
+
+      // Start a new chat instantly
+      handleNewChat(newMode);
+    } else {
+      // If current chat is empty, just switch the mode of the current chat!
+      setIsSpaceBooking(newMode === 'space_booking');
+      setIsComplaints(newMode === 'complaints');
+      setIsAssetAnalytics(newMode === 'asset_analytics');
+      setIsAdvanceAskAI(newMode === 'advance_ask_ai');
+    }
+  };
+
 
 
   // ── Process loaded messages: convert raw JSON to formatted tables ─────────
-  function processLoadedMessages(msgs: Message[]): Message[] {
+  function processLoadedMessages(msgs: Message[], isSpaceBookingSession?: boolean): Message[] {
     return msgs.map(m => {
       if (m.role !== "ai") return m;
 
@@ -2693,7 +3154,7 @@ export default function Home() {
       const graphData = parseGraphData(text);
       if (graphData) {
         console.log("📊 [HISTORY] Graph response detected — keeping as raw JSON for chart");
-        return { ...m, text, originalText: text, isGraphResponse: true };
+        return { ...m, text, originalText: text, isGraphResponse: true, isSpaceBooking: isSpaceBookingSession };
       }
 
       // 🔑 Check if this is a MULTIPLE_DATASETS response
@@ -2729,10 +3190,21 @@ export default function Home() {
               };
             });
             const multipleDatasets = parsedMulti.filter((ds) => ds.rows.length > 0);
+            const isSpaceBooking = isSpaceBookingSession || multipleDatasets.some(ds =>
+              ds.rows.some(row =>
+                Object.keys(row).some(col =>
+                  typeof col === 'string' && (
+                    col.toUpperCase() === "SPOTIDPK" ||
+                    col.toUpperCase() === "SPOTCODE"
+                  )
+                )
+              )
+            );
             return {
               ...m,
               text: multiSummary,
               originalText: text,
+              isSpaceBooking,
               ...(multipleDatasets.length > 0 ? { multipleDatasets, multiSummary } : {}),
             };
           }
@@ -2749,8 +3221,16 @@ export default function Home() {
             const tableHTML = renderLargeDataset(text);
             if (tableHTML) {
               const rows = extractTableRows(tableHTML);
+              const isSpaceBooking = isSpaceBookingSession || rows.some(row =>
+                Object.keys(row).some(col =>
+                  typeof col === 'string' && (
+                    col.toUpperCase() === "SPOTIDPK" ||
+                    col.toUpperCase() === "SPOTCODE"
+                  )
+                )
+              );
               // ✅ Set originalText = raw JSON so future saves preserve it
-              return { ...m, text: tableHTML, originalText: text, tableData: rows, tableTitle: "Results" };
+              return { ...m, text: tableHTML, originalText: text, tableData: rows, tableTitle: "Results", isSpaceBooking };
             }
           }
         }
@@ -2767,10 +3247,18 @@ export default function Home() {
         console.log("✅ [HISTORY] Message already HTML formatted - extracting table data");
         const rows = extractTableRows(text);
         if (rows.length > 0) {
+          const isSpaceBooking = isSpaceBookingSession || rows.some(row =>
+            Object.keys(row).some(col =>
+              typeof col === 'string' && (
+                col.toUpperCase() === "SPOTIDPK" ||
+                col.toUpperCase() === "SPOTCODE"
+              )
+            )
+          );
           // ✅ originalText stays as the HTML — no raw JSON available here
-          return { ...m, text, originalText: text, tableData: rows, tableTitle: "Results" };
+          return { ...m, text, originalText: text, tableData: rows, tableTitle: "Results", isSpaceBooking };
         }
-        return { ...m, originalText: text };
+        return { ...m, originalText: text, isSpaceBooking: isSpaceBookingSession };
       }
 
       // Extract response content (removes session_id wrapper)
@@ -2783,157 +3271,357 @@ export default function Home() {
         console.log("✅ [HISTORY] Successfully rendered as table structure");
         const rows = extractTableRows(tableHTML);
         if (rows.length > 0) {
+          const isSpaceBooking = isSpaceBookingSession || rows.some(row =>
+            Object.keys(row).some(col =>
+              typeof col === 'string' && (
+                col.toUpperCase() === "SPOTIDPK" ||
+                col.toUpperCase() === "SPOTCODE"
+              )
+            )
+          );
           // ✅ originalText = raw text from DB so future saves re-parse correctly
-          return { ...m, text: tableHTML, originalText: text, tableData: rows, tableTitle: "Results" };
+          return { ...m, text: tableHTML, originalText: text, tableData: rows, tableTitle: "Results", isSpaceBooking };
         }
-        return { ...m, text: tableHTML, originalText: text };
+        return { ...m, text: tableHTML, originalText: text, isSpaceBooking: isSpaceBookingSession };
       }
 
       // Not tabular data → try to format as text
       try {
-        const formattedText = formatOutput(cleanedText);
+        const formattedText = isSpaceBookingSession ? formatContextSummary(cleanedText) : formatOutput(cleanedText);
         // Check if formatOutput produced an HTML table
         const rows = extractTableRows(formattedText);
         if (rows.length > 0) {
-          return { ...m, text: formattedText, originalText: text, tableData: rows, tableTitle: "Results" };
+          const isSpaceBooking = isSpaceBookingSession || rows.some(row =>
+            Object.keys(row).some(col =>
+              typeof col === 'string' && (
+                col.toUpperCase() === "SPOTIDPK" ||
+                col.toUpperCase() === "SPOTCODE"
+              )
+            )
+          );
+          return { ...m, text: formattedText, originalText: text, tableData: rows, tableTitle: "Results", isSpaceBooking };
         }
         // If the formatted text has raw HTML tags, decode them
         if (formattedText.includes('<div') || formattedText.includes('&lt;')) {
-          return { ...m, text: decodeEntities(formattedText), originalText: text };
+          return { ...m, text: decodeEntities(formattedText), originalText: text, isSpaceBooking: isSpaceBookingSession };
         }
-        return { ...m, text: formattedText, originalText: text };
+        return { ...m, text: formattedText, originalText: text, isSpaceBooking: isSpaceBookingSession };
       } catch (err) {
         console.log("📝 [HISTORY] Fallback to raw text");
-        return { ...m, text: decodeEntities(text), originalText: text };
+        return { ...m, text: decodeEntities(text), originalText: text, isSpaceBooking: isSpaceBookingSession };
       }
     });
   };
 
+  // Auto-opens calendar if the last assistant message contains "use the calendar" or example formats
+  const autoOpenCalendarIfApplicable = (processed: Message[]) => {
+    let lastAiIdx = -1;
+    for (let i = processed.length - 1; i >= 0; i--) {
+      if (processed[i].role === "ai") {
+        lastAiIdx = i;
+        break;
+      }
+    }
+    const lastMsg = lastAiIdx !== -1 ? processed[lastAiIdx] : null;
+    const hasPrompt = lastMsg && (
+      /use the calendar/i.test(lastMsg.text || "") ||
+      /(\(e\.g\.[^)]*(?:10am|2pm|morning|all day|afternoon|evening)[^)]*)\)/gi.test(lastMsg.text || "")
+    ) && !(lastMsg.tableData && lastMsg.tableData.length > 0)
+      && !(lastMsg.multipleDatasets && lastMsg.multipleDatasets.length > 0);
+    if (hasPrompt) {
+      const parsed = parseDateTimeFromMessage(processed[lastAiIdx].text || "");
+      setBookingStartDate(parsed.date);
+      setBookingEndDate(parsed.date);
+      setBookingStartTime(parsed.fromTime);
+      setBookingEndTime(parsed.toTime);
+      setActiveBookingBubbleIndex(lastAiIdx);
+      console.log("📅 [Auto-Open] Found last AI message with calendar prompt at index:", lastAiIdx, parsed);
+    } else {
+      setActiveBookingBubbleIndex(null);
+    }
+  };
+
   // ── Switch to an existing session ─────────────────────────────────────────
-  const switchSession = async (targetSid: string) => {
-    if (targetSid === sessionId) return; // already active
-    if (isLoading) {
-      showWarningToast("Please wait, don't switch the chat!");
-      console.log("⚠️ Chat switch blocked: Please wait, don't switch the chat!");
+  
+const switchSession = async (targetSid: string, reloadActive = false) => {
+  if (targetSid === sessionId && !reloadActive) return; // already active
+
+  if (isLoading) {
+    showWarningToast("Please wait, don't switch the chat!");
+    console.log("⚠️ Chat switch blocked: Please wait, don't switch the chat!");
+    return;
+  }
+
+    setIsSpaceBooking(false); // Reset space booking state when switching session
+    setIsComplaints(false);
+    setIsAssetAnalytics(false);
+    setIsAdvanceAskAI(false);
+    setIsComplaintsModalOpen(false);
+    setActiveBookingBubbleIndex(null);
+  // Auto-close sidebar on mobile
+  if (responsive.isMobile) {
+    setSidebarOpen(false);
+  }
+
+  setIsSpaceBooking(false);
+  setIsComplaints(false);
+  setIsAssetAnalytics(false);
+  setIsComplaintsModalOpen(false);
+  setActiveBookingBubbleIndex(null);
+
+  // Capture the currently active session ID
+  const currentSid = sessionIdRef.current;
+
+  // Save current messages
+  sessionMessagesRef.current.set(currentSid, messages);
+
+  // Find target session
+  const targetSession = chatSessions.find((s) => s.id === targetSid);
+
+  // Restore Advanced Ask-AI mode for this session
+  setIsAdvanceAskAI(targetSession?.isAdvanceAskAI ?? false);
+
+  // Update selected group name based on the target session
+  if (targetSession && targetSession.group_name) {
+    setSelectedGroupName(targetSession.group_name);
+  } else {
+    setSelectedGroupName(null);
+  }
+
+  // Refresh from backend to get latest titles; do not move clicked chat to top
+  const refreshSessions = async () => {
+    if (!loggedInUser) return;
+
+    try {
+      const res = await fetch(`${baseUrl}/api/session`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userName: userIdFromUrl ?? loggedInUser,
+          historyOnClick: false,
+        }),
+      });
+
+      if (!res.ok) return;
+
+      const data = await res.json();
+
+      setChatSessions((prev) => {
+        const fetched: ChatSession[] = (data?.sessions ?? []).map(
+          (s: {
+            session_id: string;
+            title?: string;
+            created_at?: string;
+            updated_at?: string;
+            group_name?: string;
+            is_pinned?: boolean;
+            is_archived?: boolean;
+            is_space_booking?: boolean;
+            is_advance?: boolean;
+          }) => {
+            const existing = prev.find(
+              (p) => p.id === s.session_id
+            );
+
+            return {
+              id: s.session_id,
+              title: s.title || "Chat",
+              createdAt: parseDateSafe(
+                s.created_at,
+                existing?.createdAt || Date.now()
+              ),
+              updatedAt: parseDateSafe(
+                s.updated_at,
+                existing?.updatedAt || Date.now()
+              ),
+              isPinned: s.is_pinned || false,
+              isArchived: s.is_archived || false,
+              group_name: s.group_name,
+              isSpaceBooking: s.is_space_booking || false,
+              isAdvanceAskAI: s.is_advance || false,
+            };
+          }
+        );
+
+        const onlyInPrev = prev.filter(
+          (s) => !fetched.some((f) => f.id === s.id)
+        );
+
+        return sortSessionsStable([
+          ...onlyInPrev,
+          ...fetched,
+        ]);
+      });
+    } catch (err) {
+      console.warn("Failed to refresh sessions:", err);
+    }
+  };
+
+  refreshSessions();
+
+  // Switch session ID immediately
+  setSessionId(targetSid);
+  sessionIdRef.current = targetSid;
+  accRef.current = "";
+  setIsLoading(false);
+
+  // Check local cache first
+  const cached = sessionMessagesRef.current.get(targetSid);
+
+  if (cached && cached.length > 0) {
+    const isBookingSession =
+      targetSession?.isSpaceBooking || false;
+
+    const processed = processLoadedMessages(
+      cached,
+      isBookingSession
+    );
+
+    setMessages(processed);
+
+    const finalIsBooking =
+      isBookingSession ||
+      processed.some((m) => m.isSpaceBooking);
+
+    setIsSpaceBooking(finalIsBooking);
+
+    autoOpenCalendarIfApplicable(processed);
+  } else {
+    // Fetch from backend
+    setHistoryLoading(true);
+    setMessages([]);
+
+    try {
+      const res = await fetch(`${baseUrl}/api/session`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userName: userIdFromUrl ?? loggedInUser,
+          sessionId: targetSid,
+          historyOnClick: true,
+        }),
+      });
+
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+
+      const data = await res.json();
+
+      const history: Message[] = [];
+
+      // Reconstruct messages from backend history
+      for (const entry of data?.chat_history ?? []) {
+        // Restore user message
+        if (entry.query) {
+          if (entry.is_audio) {
+            history.push({
+              role: "user",
+              text: "Voice message",
+              isAudio: true,
+              audioUrl: entry.query,
+              audioDuration: 0,
+            });
+          } else {
+            history.push({
+              role: "user",
+              text: entry.query,
+            });
+          }
+        }
+
+        // Restore AI message
+        // Advanced messages may have advance_result even if assistant text is empty
+        if (entry.assistant || entry.advance_result) {
+          history.push({
+            role: "ai",
+            text: entry.assistant || "",
+            originalText: entry.assistant || "",
+
+            // Restore Advanced Ask-AI state
+            isAdvanceStream: entry.is_advance ?? false,
+            advanceResult: entry.advance_result ?? undefined,
+
+            streaming: false,
+            agentStatus: entry.is_advance
+              ? "done"
+              : undefined,
+          });
+        }
+      }
+
+      const isBookingSession =
+        targetSession?.isSpaceBooking || false;
+
+      const processed = processLoadedMessages(
+        history,
+        isBookingSession
+      );
+
+      sessionMessagesRef.current.set(
+        targetSid,
+        processed
+      );
+
+      setMessages(processed);
+
+      const finalIsBooking =
+        isBookingSession ||
+        processed.some((m) => m.isSpaceBooking);
+
+      setIsSpaceBooking(finalIsBooking);
+
+      autoOpenCalendarIfApplicable(processed);
+    } catch (err) {
+      console.warn(
+        "Failed to fetch session history:",
+        err
+      );
+      setMessages([]);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  // Ensure WebSocket connection is available for the target session
+  if (
+    !wsRef.current ||
+    wsRef.current.readyState !== WebSocket.OPEN
+  ) {
+    connectWS();
+  } else {
+    startPing();
+  }
+};
+
+  // Restore the active session after the authenticated session list is available.
+  // Shared-session URLs own their session selection and must not use local storage.
+  useEffect(() => {
+    if (!authChecked) return;
+
+    if (!loggedInUser || new URLSearchParams(window.location.search).has("sharedSessionId")) {
+      setIsInitialSessionRestorePending(false);
       return;
     }
 
-    // Auto-close sidebar on mobile
-    if (responsive.isMobile) {
-      setSidebarOpen(false);
+    if (
+      activeSessionRestoreAttemptedRef.current ||
+      !sessionsLoaded
+    ) {
+      return;
     }
 
-    // Capture the currently active session ID
-    const currentSid = sessionIdRef.current;
+    activeSessionRestoreAttemptedRef.current = true;
 
-    // Save current messages
-    sessionMessagesRef.current.set(currentSid, messages);
-
-    // Update selected group name based on the target session
-    const targetSession = chatSessions.find(s => s.id === targetSid);
-    if (targetSession && targetSession.group_name) {
-      setSelectedGroupName(targetSession.group_name);
+    const persistedSid = localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
+    if (persistedSid && chatSessions.some((session) => session.id === persistedSid)) {
+      void switchSession(persistedSid, true).finally(() => {
+        setIsInitialSessionRestorePending(false);
+      });
     } else {
-      setSelectedGroupName(null);
+      setIsInitialSessionRestorePending(false);
     }
-
-    // Refresh from backend to get latest titles; do not move clicked chat to top (just highlight)
-    const refreshSessions = async () => {
-      if (!loggedInUser) return;
-      try {
-        const res = await fetch(`${baseUrl}/api/session`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userName: userIdFromUrl ?? loggedInUser, historyOnClick: false }),
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        setChatSessions(prev => {
-          const fetched: ChatSession[] = (data?.sessions ?? []).map(
-            (s: { session_id: string; title?: string; created_at?: string; updated_at?: string; group_name?: string; is_pinned?: boolean; is_archived?: boolean }) => {
-              const existing = prev.find(p => p.id === s.session_id);
-              return {
-                id: s.session_id,
-                title: s.title || "Chat",
-                createdAt: parseDateSafe(s.created_at, existing?.createdAt || Date.now()),
-                updatedAt: parseDateSafe(s.updated_at, existing?.updatedAt || Date.now()),
-                isPinned: s.is_pinned || false,
-                isArchived: s.is_archived || false,
-                group_name: s.group_name,
-              };
-            }
-          );
-          const onlyInPrev = prev.filter(s => !fetched.some(f => f.id === s.id));
-          return sortSessionsStable([...onlyInPrev, ...fetched]);
-        });
-      } catch (err) {
-        console.warn("Failed to refresh sessions:", err);
-      }
-    };
-    refreshSessions();
-
-    // Switch session ID immediately
-    setSessionId(targetSid);
-    sessionIdRef.current = targetSid;
-    accRef.current = "";
-    setIsLoading(false);
-
-    // Check local cache first
-    const cached = sessionMessagesRef.current.get(targetSid);
-    if (cached && cached.length > 0) {
-      const processed = processLoadedMessages(cached);
-      setMessages(processed);
-    } else {
-      // Fetch from backend
-      setHistoryLoading(true);
-      setMessages([]);
-      try {
-        const res = await fetch(`${baseUrl}/api/session`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userName: userIdFromUrl ?? loggedInUser, sessionId: targetSid, historyOnClick: true }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        const history: Message[] = [];
-        //handles is_audio from backend
-        for (const entry of (data?.chat_history ?? [])) {
-          if (entry.query) {
-            if (entry.is_audio) {
-              // query is base64 audio string from DB
-              history.push({
-                role: "user",
-                text: "Voice message",
-                isAudio: true,
-                audioUrl: entry.query,   // base64 → audio player
-                audioDuration: 0         // duration not stored in DB
-              });
-            } else {
-              history.push({ role: "user", text: entry.query });
-            }
-          }
-          if (entry.assistant) {
-            history.push({ role: "ai", text: entry.assistant });
-          }
-        }
-        const processed = processLoadedMessages(history);
-        sessionMessagesRef.current.set(targetSid, processed);
-        setMessages(processed);
-      } catch (err) {
-        console.warn("Failed to fetch session history:", err);
-        setMessages([]);
-      } finally {
-        setHistoryLoading(false);
-      }
-    }
-
-    // Ensure WebSocket connection is available for the target session
-    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
-      connectWS();
-    } else {
-      startPing();
-    }
-  };
+  }, [authChecked, loggedInUser, sessionsLoaded, chatSessions, switchSession]);
 
   // Pre-fetch history for expanded groups to make loading instant
   useEffect(() => {
@@ -2965,7 +3653,8 @@ export default function Home() {
                     history.push({ role: "ai", text: entry.assistant });
                   }
                 }
-                const processed = processLoadedMessages(history);
+                const isBookingSession = s.isSpaceBooking || false;
+                const processed = processLoadedMessages(history, isBookingSession);
                 sessionMessagesRef.current.set(s.id, processed);
               }
             } catch (err) {
@@ -3131,13 +3820,14 @@ export default function Home() {
       const existing = prev.find(s => s.id === sessionId);
       const rest = prev.filter(s => s.id !== sessionId);
       if (existing) {
-        return [{ ...existing, updatedAt: now }, ...rest];
+        return [{ ...existing, updatedAt: now, isSpaceBooking: isSpaceBooking || existing.isSpaceBooking }, ...rest];
       }
       const newCapsule: ChatSession = {
         id: sessionId,
         title: "New Chat",
         createdAt: now,
         updatedAt: now,
+        isSpaceBooking: isSpaceBooking,
       };
       return [newCapsule, ...rest];
     });
@@ -3161,6 +3851,7 @@ export default function Home() {
       isAudio: false,
       isText: true,
       isGraph: isGraphMode,
+      isSpaceBooking,
       query: userText,
       userName: loggedInUser,
       subUserName: userIdFromUrl ?? loggedInUser,
@@ -3173,12 +3864,421 @@ export default function Home() {
     setIsLoading(true);
   };
 
+  // Helper to handle Space Booking tile selection clicks (sends all 4 fields to backend)
+  const handleTileClickForSpaceBooking = (row: Record<string, any>) => {
+    const getField = (keys: string[]) => {
+      for (const k of keys) {
+        const foundKey = Object.keys(row).find(rk => rk.toLowerCase() === k.toLowerCase());
+        if (foundKey) return row[foundKey];
+      }
+      return "";
+    };
+
+    const spotCode = getField(["SpotCode", "SPOTCODE", "SpotIdPK", "SPOTIDPK"]);
+    const spotName = getField(["SpotName", "SPOTNAME"]);
+    const buildingName = getField(["BuildingName", "BUILDINGNAME"]);
+    const floorName = getField(["FloorName", "FLOORNAME"]);
+
+    if (spotCode) {
+      const messageText = `SpotCode: ${spotCode}, SpotName: ${spotName}, BuildingName: ${buildingName}, FloorName: ${floorName}`;
+      sendTextDirectly(messageText);
+    }
+  };
+
+  // ── Advance AI — sends query to /api/advance/ask-ai via HTTP POST ─────────
+  const handleAdvanceAskAI = (userText: string) => {
+    recordPromptForGhostHistory(ghostPromptHistoryStorageKey(loggedInUser), userText);
+
+    const now = Date.now();
+    setChatSessions(prev => {
+      const existing = prev.find(s => s.id === sessionId);
+      const rest = prev.filter(s => s.id !== sessionId);
+      if (existing) return [{ ...existing, updatedAt: now }, ...rest];
+      return [{ id: sessionId, title: "New Chat", createdAt: now, updatedAt: now }, ...rest];
+    });
+
+    setShowFeaturePlaceholder(false);
+    const placeholderMsg: Message = { role: "ai", text: "", streaming: true, isAdvanceStream: true, agentStatus: "thinking" };
+    setMessages(prev => {
+      const updated = [...prev, { role: "user" as const, text: userText }, placeholderMsg];
+      sessionMessagesRef.current.set(sessionId, updated);
+      return updated;
+    });
+
+    if (inputRef.current) inputRef.current.value = "";
+    rawInputRef.current = "";
+    setInput("");
+    syncGhostUserMirror();
+    setIsLoading(true);
+
+    let currentStage = "";
+    let charQueue: string[] = [];
+    let isFlushing = false;
+
+    const flushQueue = () => {
+      if (charQueue.length === 0) {
+        isFlushing = false;
+        return;
+      }
+      isFlushing = true;
+
+      // Steady, natural typing speed (max 2 characters per frame) for word-by-word/char-by-char aesthetic
+      const charsToType = Math.min(2, charQueue.length);
+      for (let i = 0; i < charsToType && charQueue.length > 0; i++) {
+        renderCharToDom(charQueue.shift()!);
+      }
+
+      requestAnimationFrame(flushQueue);
+    };
+
+    sendAdvanceQuery(
+      userText,
+      process.env.NEXT_PUBLIC_API_BASE_URL!,
+      (stage) => {
+        // Stage started — stop previous stream immediately, clear queue and clear DOM
+        charQueue.length = 0;
+        isFlushing = false;
+        const sc = document.getElementById("active-stream-container");
+        if (sc) {
+          sc.innerHTML = "";
+
+          // Inject a premium default action text so the terminal is never blank
+          let defaultAction = "";
+          if (stage === "Understanding Agent") defaultAction = "Analyzing query intent and routing request...";
+          else if (stage === "Analysis Agent") defaultAction = "Extracting database fields and parsing filters...";
+          else if (stage === "Retrieval Layer") defaultAction = "Connecting to database and fetching records...";
+          else if (stage === "Preprocessing Layer") defaultAction = "Cleaning and preprocessing retrieved data...";
+          else if (stage === "Execution Agent") defaultAction = "Running query execution plan and solving steps...";
+          else if (stage === "Formatting Agent") defaultAction = "Generating summary explanation and rendering layout...";
+
+          if (defaultAction) {
+            const line = document.createElement("span");
+            line.className = "active-stream-line default-action-text";
+            line.style.cssText = "font-family:var(--font-sans, 'Manrope', sans-serif);font-size:13px;color:var(--stream-stage);line-height:1.65;font-style:normal;display:block;opacity:1;";
+            line.textContent = defaultAction;
+            sc.appendChild(line);
+          }
+        }
+
+        currentStage = stage;
+
+        // Displayed stage label only — drops the trailing " Agent" so the terminal
+        // header reads "Understanding" / "Analysis" / etc. Routing above still
+        // matches on the raw `stage` string; only the stored/rendered name changes.
+        const displayStage = stage.replace(/ Agent$/, "");
+
+        // Stage started → update msg.stages so AdvanceStreamMessage shows the terminal header
+        setMessages(prev => {
+          const updated = [...prev];
+          const last = updated[updated.length - 1];
+          if (last && last.role === "ai") {
+            last.stage = stage;
+            last.agentStatus = "thinking";
+            last.isRetrieving = false;
+            if (!last.stages) last.stages = [];
+            if (!last.stages.find((s: any) => s.name === displayStage)) {
+              last.stages.push({ name: displayStage });
+            }
+          }
+          return [...updated];
+        });
+      },
+      (chars) => {
+        // Clear default action text on the first actual chunk
+        const sc = document.getElementById("active-stream-container");
+        if (sc) {
+          const defaultText = sc.querySelector(".default-action-text");
+          if (defaultText) {
+            sc.innerHTML = ""; // clear default text to make way for actual stream
+          }
+        }
+
+        // Update streamContent flag on the first chunk so UI transitions to the terminal
+        setMessages(prev => {
+          const updated = [...prev];
+          const last = updated[updated.length - 1];
+          if (last && last.role === "ai" && !last.streamContent) {
+            last.streamContent = "started";
+            return updated;
+          }
+          return prev;
+        });
+
+        // Thought token → inject directly into the live terminal DOM (60fps, no re-render)
+        const str = typeof chars === "string" ? chars : String(chars);
+        for (const ch of str) {
+          charQueue.push(ch);
+        }
+        if (!isFlushing) {
+          isFlushing = true;
+          requestAnimationFrame(flushQueue);
+        }
+      },
+      (stage) => {
+        // Stage ended — clear charQueue and terminal so the next agent starts fresh.
+        charQueue.length = 0;           // drain any pending chars from this stage
+        isFlushing = false;
+        // Clear the live DOM terminal container
+        const sc = document.getElementById("active-stream-container");
+        if (sc) sc.innerHTML = "";
+      },
+      (data) => {
+        // Complete — finalize the Advanced response and persist the session.
+        charQueue.length = 0;
+        isFlushing = false;
+
+        const sc = document.getElementById("active-stream-container");
+        if (sc) sc.innerHTML = "";
+
+        const currentMessages = sessionMessagesRef.current.get(sessionId) || [];
+        const updated = [...currentMessages];
+        const last = updated[updated.length - 1];
+
+        if (last && last.role === "ai") {
+          last.streaming = false;
+          last.agentStatus = "done";
+
+          if (data) {
+            last.advanceResult = data;
+          }
+        }
+
+        // Keep the per-session frontend store in sync.
+        sessionMessagesRef.current.set(sessionId, updated);
+
+        // Update the visible UI.
+        setMessages(updated);
+
+        // Persist the completed Advanced chat to PostgreSQL.
+        void saveChatHistory(sessionId, updated);
+
+        setIsLoading(false);
+      },
+      (error) => {
+        setMessages(prev => {
+          const updated = [...prev];
+          const last = updated[updated.length - 1];
+          if (last && last.role === "ai") {
+            last.text = `Error: ${error.message}`;
+            last.streaming = false;
+            last.agentStatus = "done";
+          }
+          return updated;
+        });
+        setIsLoading(false);
+      },
+      null,
+      sessionId,
+      loggedInUser ?? "",                                        // user_name → same as WS sends as "userName"
+      userIdInt != null ? String(userIdInt) : undefined          // user_id   → same as WS sends as "userId"
+    );
+  };
+
+  const handleAdvanceAudioSend = async () => {
+    const blob = voiceRecorder.recordedAudioBlob;
+    if (!blob) return;
+
+    // A blob: URL only exists for the current page. Advance history is saved
+    // and reloaded from PostgreSQL, so persist a replayable data URL instead.
+    const audioUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("Unable to prepare audio for history."));
+      reader.readAsDataURL(blob);
+    });
+    let actualDuration = voiceRecorder.audioDuration > 0 ? voiceRecorder.audioDuration : voiceRecorder.recordingTime;
+
+    if (actualDuration === 0) {
+      actualDuration = await new Promise<number>((resolve) => {
+        const tmp = new Audio(audioUrl);
+        const onMeta = () => {
+          tmp.removeEventListener("loadedmetadata", onMeta);
+          resolve(isFinite(tmp.duration) ? tmp.duration : voiceRecorder.recordingTime);
+        };
+        tmp.addEventListener("loadedmetadata", onMeta);
+        setTimeout(() => { tmp.removeEventListener("loadedmetadata", onMeta); resolve(voiceRecorder.recordingTime); }, 600);
+      });
+    }
+
+    voiceRecorder.deleteRecording();
+
+    const now = Date.now();
+    setChatSessions(prev => {
+      const existing = prev.find(s => s.id === sessionId);
+      const rest = prev.filter(s => s.id !== sessionId);
+      if (existing) return [{ ...existing, updatedAt: now }, ...rest];
+      return [{ id: sessionId, title: "New Chat", createdAt: now, updatedAt: now }, ...rest];
+    });
+
+    setShowFeaturePlaceholder(false);
+    const placeholderMsg: Message = { role: "ai", text: "", streaming: true, isAdvanceStream: true, agentStatus: "thinking" };
+    setMessages(prev => {
+      const updated = [...prev, {
+        role: "user" as const,
+        text: "Voice message",
+        isAudio: true,
+        audioDuration: actualDuration,
+        audioUrl: audioUrl
+      }, placeholderMsg];
+      sessionMessagesRef.current.set(sessionId, updated);
+      return updated;
+    });
+
+    setIsLoading(true);
+
+    let currentStage = "";
+    let charQueue: string[] = [];
+    let isFlushing = false;
+
+    const flushQueue = () => {
+      if (charQueue.length === 0) {
+        isFlushing = false;
+        return;
+      }
+      isFlushing = true;
+
+      const charsToType = Math.min(2, charQueue.length);
+      for (let i = 0; i < charsToType && charQueue.length > 0; i++) {
+        renderCharToDom(charQueue.shift()!);
+      }
+
+      requestAnimationFrame(flushQueue);
+    };
+
+    sendAdvanceAudioQuery(
+      blob,
+      process.env.NEXT_PUBLIC_API_BASE_URL!,
+      (stage) => {
+        charQueue.length = 0;
+        isFlushing = false;
+        const sc = document.getElementById("active-stream-container");
+        if (sc) {
+          sc.innerHTML = "";
+
+          let defaultAction = "";
+          if (stage === "Understanding Agent") defaultAction = "Analyzing query intent and routing request...";
+          else if (stage === "Analysis Agent") defaultAction = "Extracting database fields and parsing filters...";
+          else if (stage === "Retrieval Layer") defaultAction = "Connecting to database and fetching records...";
+          else if (stage === "Preprocessing Layer") defaultAction = "Cleaning and preprocessing retrieved data...";
+          else if (stage === "Execution Agent") defaultAction = "Running query execution plan and solving steps...";
+          else if (stage === "Formatting Agent") defaultAction = "Generating summary explanation and rendering layout...";
+
+          if (defaultAction) {
+            const line = document.createElement("span");
+            line.className = "active-stream-line default-action-text";
+            line.style.cssText = "font-family:var(--font-sans, 'Manrope', sans-serif);font-size:13px;color:var(--stream-stage);line-height:1.65;font-style:normal;display:block;opacity:1;";
+            line.textContent = defaultAction;
+            sc.appendChild(line);
+          }
+        }
+
+        currentStage = stage;
+
+        // Displayed stage label only — drops the trailing " Agent" so the terminal
+        // header reads "Understanding" / "Analysis" / etc. Routing above still
+        // matches on the raw `stage` string; only the stored/rendered name changes.
+        const displayStage = stage.replace(/ Agent$/, "");
+
+        setMessages(prev => {
+          const updated = [...prev];
+          const last = updated[updated.length - 1];
+          if (last && last.role === "ai") {
+            last.stage = stage;
+            last.agentStatus = "thinking";
+            last.isRetrieving = false;
+            if (!last.stages) last.stages = [];
+            if (!last.stages.find((s: any) => s.name === displayStage)) {
+              last.stages.push({ name: displayStage });
+            }
+          }
+          return [...updated];
+        });
+      },
+      (chars) => {
+        const sc = document.getElementById("active-stream-container");
+        if (sc) {
+          const defaultText = sc.querySelector(".default-action-text");
+          if (defaultText) {
+            sc.innerHTML = "";
+          }
+        }
+
+        setMessages(prev => {
+          const updated = [...prev];
+          const last = updated[updated.length - 1];
+          if (last && last.role === "ai" && !last.streamContent) {
+            last.streamContent = "started";
+            return updated;
+          }
+          return prev;
+        });
+
+        const str = typeof chars === "string" ? chars : String(chars);
+        for (const ch of str) {
+          charQueue.push(ch);
+        }
+        if (!isFlushing) {
+          isFlushing = true;
+          requestAnimationFrame(flushQueue);
+        }
+      },
+      (stage) => {
+        charQueue.length = 0;
+        isFlushing = false;
+        const sc = document.getElementById("active-stream-container");
+        if (sc) sc.innerHTML = "";
+      },
+      (data) => {
+        charQueue.length = 0;
+        isFlushing = false;
+        const sc = document.getElementById("active-stream-container");
+        if (sc) sc.innerHTML = "";
+
+        setMessages(prev => {
+          const updated = [...prev];
+          const last = updated[updated.length - 1];
+          if (last && last.role === "ai") {
+            last.streaming = false;
+            last.agentStatus = "done";
+            if (data) last.advanceResult = data;
+          }
+          sessionMessagesRef.current.set(sessionId, updated);
+          return updated;
+        });
+        setIsLoading(false);
+      },
+      (error) => {
+        setMessages(prev => {
+          const updated = [...prev];
+          const last = updated[updated.length - 1];
+          if (last && last.role === "ai") {
+            last.text = `Error: ${error.message}`;
+            last.streaming = false;
+            last.agentStatus = "done";
+          }
+          return updated;
+        });
+        setIsLoading(false);
+      },
+      sessionId,
+      loggedInUser ?? "",
+      userIdInt != null ? String(userIdInt) : undefined,
+      actualDuration
+    );
+  };
+
   // ── Send message over the persistent WebSocket ────────────────────────────
   const sendMessage = () => {
     const domVal = inputRef.current?.value ?? "";
     if (!domVal.trim() || isLoading) return;
     clearGhostCompletion();
     const userText = domVal.trim();
+
+    // Route to Advance AI if that mode is active
+    if (isAdvanceAskAI) {
+      handleAdvanceAskAI(userText);
+      return;
+    }
 
     const ws = wsRef.current;
 
@@ -3196,13 +4296,14 @@ export default function Home() {
       const existing = prev.find(s => s.id === sessionId);
       const rest = prev.filter(s => s.id !== sessionId);
       if (existing) {
-        return [{ ...existing, updatedAt: now }, ...rest];
+        return [{ ...existing, updatedAt: now, isSpaceBooking: isSpaceBooking || existing.isSpaceBooking }, ...rest];
       }
       const newCapsule: ChatSession = {
         id: sessionId,
         title: "New Chat",
         createdAt: now,
         updatedAt: now,
+        isSpaceBooking: isSpaceBooking,
       };
       return [newCapsule, ...rest];
     });
@@ -3231,6 +4332,7 @@ export default function Home() {
       isAudio: false,
       isText: true,
       isGraph: isGraphMode,
+      isSpaceBooking,
       query: userText,
       userName: loggedInUser,
       subUserName: userIdFromUrl ?? loggedInUser,
@@ -3268,8 +4370,8 @@ export default function Home() {
   const { theme } = useTheme();
   const isLanding = messages.length === 0;
 
-  // Mobile/tablet header is hidden while sidebar/menu is open, or when modals are active.
-  const isMobileHeaderVisible = responsive.isMobile && !sidebarOpen && !showUpgradePlan && !showManageAccount;
+  // Header with menu button is visible whenever sidebar is closed, and hidden when sidebar or modals are active.
+  const isMobileHeaderVisible = !sidebarOpen && !showManageAccount;
 
   /** Chat input + disclaimer; `landing` = centered column on empty state before first message */
   const renderChatInputFooter = (variant: "landing" | "default") => {
@@ -3299,7 +4401,7 @@ export default function Home() {
             displayTimeText={voiceRecorder.displayTimeText}
             onTogglePlayback={voiceRecorder.togglePlayback}
             onDelete={voiceRecorder.deleteRecording}
-            onSend={voiceRecorder.sendVoiceMessage}
+            onSend={isAdvanceAskAI ? handleAdvanceAudioSend : voiceRecorder.sendVoiceMessage}
             isLoading={isLoading}
             wsConnectionState={wsConnectionState}
           />
@@ -3331,91 +4433,137 @@ export default function Home() {
                 </span>
               </div>
             )}
-            {/* changes done by megnathan: Used correct CSS classes for perfect Ghost Text alignment */}
-            <div className="main-input-stack">
-              <div className="main-input-ghost-mirror">
-                <span ref={ghostUserSpanRef} className="ghost-mirror-user"></span>
-                <span ref={ghostSuffixSpanRef} className="ghost-mirror-suffix"></span>
+            {/* Disable input if initial migration is in progress */}
+            {isMigrating && (
+              <div style={{
+                position: 'absolute',
+                inset: 0,
+                background: 'rgba(0, 0, 0, 0.55)',
+                backdropFilter: 'blur(8px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 100,
+                borderRadius: 10,
+                padding: '0 16px',
+                textAlign: 'center'
+              }}>
+                <span style={{
+                  color: 'var(--color-primary)',
+                  fontSize: responsive.isMobile ? '11px' : '13px',
+                  fontWeight: 600,
+                  lineHeight: 1.4,
+                  textShadow: '0 1px 3px rgba(0,0,0,0.7)'
+                }}>
+                  Initial data synchronization in progress. Chat will unlock automatically when finished.
+                </span>
               </div>
-              <textarea
-                ref={inputRef}
-                className="main-input"
-                defaultValue={input}
-                onCompositionStart={() => { isComposingRef.current = true; }}
-                onCompositionEnd={(e) => {
-                  isComposingRef.current = false;
-                  syncGhostUserMirror();
-                  applyGhostSuffixFromInput();
-                }}
-                onChange={(e) => {
-                  // Update ref immediately (no re-render)
-                  rawInputRef.current = e.target.value;
-                  // Resize based on DOM measurements
-                  resizeTA();
-                  syncGhostUserMirror();
-                  applyGhostSuffixFromInput();
+            )}
 
-                  // Debounce updating the heavier `input` state
-                  if (inputDebounceRef.current) {
-                    clearTimeout(inputDebounceRef.current);
-                    inputDebounceRef.current = null;
+
+            <SpaceBooking
+              isSpaceBooking={isSpaceBooking}
+              setIsSpaceBooking={setIsSpaceBooking}
+              isComplaints={isComplaints}
+              setIsComplaints={setIsComplaints}
+              isAssetAnalytics={isAssetAnalytics}
+              setIsAssetAnalytics={setIsAssetAnalytics}
+              isAdvanceAskAI={isAdvanceAskAI}
+              setIsAdvanceAskAI={setIsAdvanceAskAI}
+              isChatStarted={messages.length > 0}
+              onSwitchMode={handleSwitchMode}
+            >
+              {/* changes done by megnathan: Used correct CSS classes for perfect Ghost Text alignment */}
+              <div className="main-input-stack" style={{ flexGrow: 1 }}>
+                <div className="main-input-ghost-mirror">
+                  <span ref={ghostUserSpanRef} className="ghost-mirror-user"></span>
+                  <span ref={ghostSuffixSpanRef} className="ghost-mirror-suffix"></span>
+                </div>
+                <textarea
+                  ref={inputRef}
+                  className="main-input"
+                  defaultValue={input}
+                  onCompositionStart={() => { isComposingRef.current = true; }}
+                  onCompositionEnd={(e) => {
+                    isComposingRef.current = false;
+                    syncGhostUserMirror();
+                    applyGhostSuffixFromInput();
+                  }}
+                  onChange={(e) => {
+                    // Update ref immediately (no re-render)
+                    rawInputRef.current = e.target.value;
+                    // Resize based on DOM measurements
+                    resizeTA();
+                    syncGhostUserMirror();
+                    applyGhostSuffixFromInput();
+
+                    // Debounce updating the heavier `input` state
+                    if (inputDebounceRef.current) {
+                      clearTimeout(inputDebounceRef.current);
+                      inputDebounceRef.current = null;
+                    }
+                    inputDebounceRef.current = window.setTimeout(() => {
+                      setInput(rawInputRef.current);
+                      inputDebounceRef.current = null;
+                    }, DEBOUNCE_MS);
+                  }}
+                  onKeyDown={handleKeyDown}
+                  disabled={isLoading || wsConnectionState !== "connected" || isGuestOnShared}
+                  placeholder={
+                    isGuestOnShared ? "" : (wsConnectionState === "connected" ? "Ask Anything..." : "Waiting for connection…")
                   }
-                  inputDebounceRef.current = window.setTimeout(() => {
-                    setInput(rawInputRef.current);
-                    inputDebounceRef.current = null;
-                  }, DEBOUNCE_MS);
-                }}
-                onKeyDown={handleKeyDown}
-                disabled={isLoading || wsConnectionState !== "connected" || isGuestOnShared}
-                placeholder={
-                  isGuestOnShared ? "" : (wsConnectionState === "connected" ? "Ask Anything..." : "Waiting for connection…")
+                  rows={1}
+                />
+              </div>
+              <VoiceMicButton
+                forwardedRef={voiceRecorder.micButtonRef}
+                onClick={voiceRecorder.toggleRecording}
+                disabled={
+                  isLoading ||
+                  wsConnectionState !== "connected" ||
+                  voiceRecorder.recordedAudioBlob !== null ||
+                  isGuestOnShared
                 }
-                rows={1}
               />
-            </div>
-            <VoiceMicButton
-              forwardedRef={voiceRecorder.micButtonRef}
-              onClick={voiceRecorder.toggleRecording}
-              disabled={
-                isLoading ||
-                wsConnectionState !== "connected" ||
-                voiceRecorder.recordedAudioBlob !== null ||
-                isGuestOnShared
-              }
-            />
-            <button
-              onClick={() => setIsGraphMode((p) => !p)}
-              title={isGraphMode ? "Graph mode ON — click to turn off" : "Click for graph output"}
-              style={{
-                background: isGraphMode
-                  ? "linear-gradient(135deg, #d4af37, #f5c249)"
-                  : "transparent",
-                border: isGraphMode
-                  ? "1px solid #d4af37"
-                  : "1px solid rgba(255,255,255,0.15)",
-                borderRadius: 8,
-                padding: "6px 8px",
-                cursor: "pointer",
-                color: isGraphMode ? "#000" : "#9CA3AF",
-                transition: "all 0.2s ease",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <IconChartBar size={18} stroke={1.5} />
-            </button>
-            <button
-              className="send-btn"
-              onClick={sendMessage}
-              disabled={isLoading || wsConnectionState !== "connected" || !(inputRef.current?.value ?? "").trim() || isGuestOnShared}
-            >
-              <IconArrowUp size={16} color="white" stroke={2} />
-            </button>
+              {!isSpaceBooking && !isAdvanceAskAI && (
+                <button
+                  onClick={() => setIsGraphMode((p) => !p)}
+                  title={isGraphMode ? "Graph mode ON — click to turn off" : "Click for graph output"}
+                  style={{
+                    background: isGraphMode
+                      ? "linear-gradient(135deg, var(--color-primary-strong), var(--color-primary))"
+                      : "transparent",
+                    border: isGraphMode
+                      ? "1px solid var(--color-primary-strong)"
+                      : "1px solid rgba(255,255,255,0.15)",
+                    borderRadius: 8,
+                    padding: "6px 8px",
+                    cursor: "pointer",
+                    color: isGraphMode ? "#000" : "#9CA3AF",
+                    transition: "all 0.2s ease",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <IconChartBar size={18} stroke={1.5} />
+                </button>
+              )}
+              <button
+                className="send-btn"
+                onClick={sendMessage}
+                disabled={isLoading || wsConnectionState !== "connected" || !(inputRef.current?.value ?? "").trim() || isGuestOnShared}
+                style={{ flexShrink: 0 }}
+              >
+                <IconArrowUp size={16} color="white" stroke={2} />
+              </button>
+            </SpaceBooking>
           </div>
         )}
-        {variant === "landing" && (
+        {variant === "landing" && !isSpaceBooking && !isComplaints && (
           <LandingSuggestedQueries
+            isAdvanceAskAI={isAdvanceAskAI}
             onSelect={(q) => {
               if (inputDebounceRef.current) { clearTimeout(inputDebounceRef.current); inputDebounceRef.current = null; }
               if (inputRef.current) {
@@ -3424,6 +4572,12 @@ export default function Home() {
               rawInputRef.current = q;
               setInput(q);
               requestAnimationFrame(() => inputRef.current?.focus());
+              // Auto-submit the suggestion
+              setTimeout(() => {
+                if (typeof sendMessage === 'function') {
+                  sendMessage();
+                }
+              }, 50);
             }}
             disabled={
               isLoading ||
@@ -3443,7 +4597,9 @@ export default function Home() {
     return (
       <div
         style={{
-          minHeight: "100vh",
+          minHeight: "100%",
+          height: "100%",
+          width: "100%",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -3476,7 +4632,7 @@ export default function Home() {
             />
             <defs>
               <linearGradient id="infinity-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#D4AF37" />
+                <stop offset="0%" stopColor="var(--color-primary-strong)" />
                 <stop offset="100%" stopColor="#FFFF00" />
               </linearGradient>
             </defs>
@@ -3498,7 +4654,7 @@ export default function Home() {
 
   return (
     <div className="app-container app-container-with-bg">
-      <BackgroundLayer theme={theme} />
+      <BackgroundLayer />
       {/* Content above background (MainLayout-style) */}
       <div
         className={
@@ -3540,7 +4696,7 @@ export default function Home() {
                 </div>
               </div>
               {/* Close button on mobile */}
-              {responsive.isMobile && !showManageAccount && !showUpgradePlan && (
+              {responsive.isMobile && !showManageAccount && (
                 <button
                   className="sidebar-close-btn"
                   onClick={() => setSidebarOpen(false)}
@@ -3589,25 +4745,6 @@ export default function Home() {
                     <button
                       className="profile-dropdown-item profile-action-btn"
                       onClick={() => {
-                        setShowUpgradePlan(true);
-                        setMenuOpen(false);
-                        setSidebarOpen(false);
-                      }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px',
-                        color: '#d4af37',
-                        fontWeight: 600,
-                      }}
-                    >
-                      <IconCrown size={18} />
-                      <span>Upgrade Plan</span>
-                    </button>
-                    <div className="profile-divider" />
-                    <button
-                      className="profile-dropdown-item profile-action-btn"
-                      onClick={() => {
                         setShowManageAccount(true);
                         setMenuOpen(false);
                         setSidebarOpen(false);
@@ -3623,7 +4760,6 @@ export default function Home() {
                       <IconUser size={18} />
                       <span>Manage Account</span>
                     </button>
-
                   </div>
                 </div>
               </div>
@@ -3641,9 +4777,9 @@ export default function Home() {
 
             {/* + New Chat Button */}
             <div className="new-chat-container-top" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-              <button className="new-chat-btn" onClick={handleNewChat} style={{ flex: 1 }}>
+              <button className="new-chat-btn" onClick={() => handleNewChat()} style={{ flex: 1 }}>
                 <IconChat width={16} height={16} />
-                <span>+ New Chat</span>
+                <span>New chat</span>
               </button>
 
               {/* changes done by megnathan: Added import via code menu button */}
@@ -3655,9 +4791,10 @@ export default function Home() {
                   setImportModalOpen(true);
                 }}
                 title="Import chat via code"
+                aria-label="Import chat via code"
                 style={{ width: '40px', padding: '10px 0', justifyContent: 'center' }}
               >
-                <span style={{ fontSize: '18px', fontWeight: 'bold' }}>...</span>
+                <TablerFileImport size={17} stroke={1.8} aria-hidden="true" />
               </button>
             </div>
 
@@ -3665,8 +4802,10 @@ export default function Home() {
             <div className="sidebar-scroll">
               {/* FEATURES */}
               <div className="section-title">FEATURES</div>
-              <div
+              <button
+                type="button"
                 className={`feature-item ${activeFeature === 'chat' ? 'active' : ''}`}
+                aria-current={activeFeature === 'chat' ? 'page' : undefined}
                 onClick={() => {
                   setSearchTerm("");
                   setActiveFeature('chat');
@@ -3676,30 +4815,55 @@ export default function Home() {
                   setSessionId(newSid);
                   sessionIdRef.current = newSid;
                   setMessages([]);
+                  setIsSpaceBooking(false);
+                  setIsComplaints(false);
+                  setIsAssetAnalytics(false);
+                  setIsComplaintsModalOpen(false);
+                  setActiveBookingBubbleIndex(null);
                 }}
               >
                 <IconChat />
                 <span>Chat</span>
-              </div>
-              <div
+              </button>
+              <button
+                type="button"
                 className={`feature-item ${activeFeature === 'archived' ? 'active' : ''}`}
+                aria-current={activeFeature === 'archived' ? 'page' : undefined}
                 onClick={() => {
                   setSearchTerm("");
                   setActiveFeature('archived');
                   handleFeatureClick('archived');
                   setSelectedGroupName(null);
                   setMessages([]); // Clear messages to show landing container
+                  setIsSpaceBooking(false);
+                  setIsComplaints(false);
+                  setIsAssetAnalytics(false);
+                  setIsComplaintsModalOpen(false);
+                  setActiveBookingBubbleIndex(null);
                 }}
               >
                 <IconArchive />
                 <span>Archived</span>
-              </div>
+              </button>
               <div
                 className={`feature-item ${activeFeature === 'groups' ? 'active' : ''}`}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    e.currentTarget.click();
+                  }
+                }}
                 onClick={() => {
                   setSearchTerm("");
                   setActiveFeature('groups');
                   handleFeatureClick('groups');
+                  setIsSpaceBooking(false);
+                  setIsComplaints(false);
+                  setIsAssetAnalytics(false);
+                  setIsComplaintsModalOpen(false);
+                  setActiveBookingBubbleIndex(null);
                 }}
               >
                 <IconLibrary />
@@ -3755,7 +4919,7 @@ export default function Home() {
                         onDelete={handleDeleteFolder}
                       />
 
-                      {expandedGroups.includes(group.name) && chatSessions.filter(s => s.group_name === group.name).map(s => (
+                      {expandedGroups.includes(group.name) && (sessionsByGroup.get(group.name) ?? []).map(s => (
                         <ChatListItem
                           key={s.id}
                           s={s}
@@ -3789,6 +4953,8 @@ export default function Home() {
                       placeholder="Search chats..."
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
+                      aria-label="Search chats"
+                      autoComplete="off"
                       style={{
                         width: '100%',
                         padding: '8px 10px 8px 34px',
@@ -3809,8 +4975,12 @@ export default function Home() {
               {/* Archived view */}
               {activeFeature === 'archived' && (
                 <div className="chat-history-box" style={{ marginTop: 24, display: "flex", flexDirection: "column", minHeight: 0 }}>
+                  <div className="sidebar-list-heading">
+                    <span>Archived chats</span>
+                    <span className="sidebar-list-count">{visibleArchivedSessions.length}</span>
+                  </div>
                   <div className="chat-history-scroll">
-                    {chatSessions.filter(s => s.isArchived && (!searchTerm || s.title.toLowerCase().includes(searchTerm.toLowerCase()))).map(a => (
+                    {visibleArchivedSessions.map(a => (
                       <div
                         key={a.id}
                         className="sidebar-item"
@@ -3879,7 +5049,7 @@ export default function Home() {
                               borderRadius: 6,
                             }}
                           >
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></svg>
+                            <IconDotsVertical size={16} stroke={1.8} aria-hidden="true" />
                           </button>
 
                           {sessionMenuOpen === a.id && sessionMenuPos && typeof document !== 'undefined' && createPortal(
@@ -3920,8 +5090,8 @@ export default function Home() {
                         </div>
                       </div>
                     ))}
-                    {chatSessions.filter(s => s.isArchived && (!searchTerm || s.title.toLowerCase().includes(searchTerm.toLowerCase()))).length === 0 && (
-                      <div style={{ padding: "12px 16px", fontSize: 12, color: "#7a8f75", fontStyle: "italic" }}>
+                    {visibleArchivedSessions.length === 0 && (
+                      <div style={{ padding: "12px 16px", fontSize: 12, color: "var(--color-text-muted)", fontStyle: "italic" }}>
                         No archived chats
                       </div>
                     )}
@@ -3933,8 +5103,12 @@ export default function Home() {
               {activeFeature === 'chat' && (
 
                 <div className="chat-history-box" style={{ marginTop: 24, display: "flex", flexDirection: "column", minHeight: 0 }}>
+                  <div className="sidebar-list-heading">
+                    <span>Recent chats</span>
+                    <span className="sidebar-list-count">{visibleChatSessions.length}</span>
+                  </div>
                   <div className="chat-history-scroll">
-                    {chatSessions.filter(s => !s.isArchived && !s.group_name && (!searchTerm || s.title.toLowerCase().includes(searchTerm.toLowerCase()))).map(s => (
+                    {visibleChatSessions.map(s => (
                       <div
                         key={s.id}
                         className={`sidebar-item${s.id === sessionId ? " active" : ""}`}
@@ -3942,7 +5116,20 @@ export default function Home() {
                         style={{ cursor: "pointer", display: 'flex', alignItems: 'center', gap: 8 }}
                       >
                         <div className="content" style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
-                          {s.isPinned ? <IconPin size={16} style={{ color: 'var(--color-primary)' }} /> : <IconChat width={16} height={16} />}
+                          <span className="sidebar-session-kind" aria-hidden="true">
+                            {s.isSpaceBooking ? (
+                              <IconCalendar width={18} height={18} />
+                            ) : s.isAdvanceAskAI ? (
+                              <IconDeviceAnalytics size={18} stroke={1.8} />
+                            ) : (
+                              <IconChat width={18} height={18} />
+                            )}
+                            {s.isPinned && (
+                              <span className="sidebar-session-pin">
+                                <IconPin size={9} />
+                              </span>
+                            )}
+                          </span>
                           {editingSessionId === s.id ? (
                             <input
                               ref={(el) => { editingInputRef.current = el; if (el) el.focus(); }}
@@ -4001,7 +5188,7 @@ export default function Home() {
                               borderRadius: 6,
                             }}
                           >
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></svg>
+                            <IconDotsVertical size={16} stroke={1.8} aria-hidden="true" />
                           </button>
 
                           {sessionMenuOpen === s.id && sessionMenuPos && typeof document !== 'undefined' && createPortal(
@@ -4055,9 +5242,9 @@ export default function Home() {
                       </div>
                     ))}
 
-                    {chatSessions.length === 0 && (
-                      <div style={{ padding: "12px 16px", fontSize: 12, color: "#7a8f75", fontStyle: "italic" }}>
-                        No chats yet — click New Chat to start
+                    {visibleChatSessions.length === 0 && (
+                      <div style={{ padding: "12px 16px", fontSize: 12, color: "var(--color-text-muted)", fontStyle: "italic" }}>
+                        {normalizedSessionSearch ? "No chats match your search" : "No chats yet — click New Chat to start"}
                       </div>
                     )}
                   </div>
@@ -4175,7 +5362,7 @@ export default function Home() {
                   {[0, 1, 2].map(i => (
                     <span key={i} style={{
                       display: "inline-block", width: 8, height: 8,
-                      borderRadius: "50%", background: "#d4af37",
+                      borderRadius: "50%", background: "var(--color-primary-strong)",
                       animation: `bounce 1.2s ease-in-out ${i * 0.2}s infinite`,
                     }} />
                   ))}
@@ -4185,8 +5372,19 @@ export default function Home() {
             </div>
           )}
 
+          {/* Asset Analytics Full Screen */}
+          {!historyLoading && isAssetAnalytics && (
+            <div style={{ flex: 1, display: "flex", overflow: "hidden", width: "100%" }}>
+              <AssetAnalyticsDashboard
+                loggedInUser={loggedInUser || "Unknown"}
+                baseUrl={baseUrl || ""}
+                onExit={() => setIsAssetAnalytics(false)}
+              />
+            </div>
+          )}
+
           {/* Landing — welcome shifted up; input vertically centered (only before first message) */}
-          {!historyLoading && isLanding && (activeFeature === 'chat' || activeFeature === 'groups' || activeFeature === 'archived') && (
+          {!historyLoading && !isInitialSessionRestorePending && isLanding && !isAssetAnalytics && (activeFeature === 'chat' || activeFeature === 'groups' || activeFeature === 'archived') && (
             <div className="landing-start-column">
               <div className="landing-start-spacer-top" aria-hidden />
               <div className="landing-container landing-container--start">
@@ -4205,9 +5403,23 @@ export default function Home() {
                       animation: "goldShine 3s ease-in-out infinite",
                     }}
                   >
-                    {selectedGroupName ? `📁 ${selectedGroupName}` : "Welcome to Ask AI"}
+                    {isSpaceBooking
+                      ? "Welcome to Space Booking"
+                      : isAdvanceAskAI
+                        ? "Welcome to Advance Ask AI"
+                        : selectedGroupName
+                          ? `📁 ${selectedGroupName}`
+                          : "Welcome to Ask AI"}
                   </h1>
-                  <p className="landing-subtitle">{selectedGroupName ? `Start a new chat in ${selectedGroupName}` : "Let's work together buddy"}</p>
+                  <p className="landing-subtitle">
+                    {isSpaceBooking
+                      ? "Let's book your space buddy"
+                      : isAdvanceAskAI
+                        ? "Let's explore advanced analytics buddy"
+                        : selectedGroupName
+                          ? `Start a new chat in ${selectedGroupName}`
+                          : "Let's work together buddy"}
+                  </p>
                 </div>
               </div>
               {renderChatInputFooter("landing")}
@@ -4216,7 +5428,7 @@ export default function Home() {
           )}
 
           {/* Chat area */}
-          {!historyLoading && !isLanding && (activeFeature === 'chat' || activeFeature === 'groups' || activeFeature === 'archived') && (
+          {!historyLoading && !isLanding && !isAssetAnalytics && (activeFeature === 'chat' || activeFeature === 'groups' || activeFeature === 'archived') && (
             <div className="chat-scroll-area">
               {selectedGroupName && (
                 <div style={{ padding: '12px 24px', borderBottom: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -4224,258 +5436,314 @@ export default function Home() {
                   <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--color-text)' }}>{selectedGroupName}</span>
                 </div>
               )}
-              <div className="messages-container">
-                {messages.map((msg, idx) => {
-                  const isUser = msg.role === "user";
-                  const isError = msg.role === "error";
-                  const isStreaming = msg.streaming === true;
-                  const isAudio = msg.isAudio === true;
-                  const isGraphMsg = msg.isGraphResponse === true;  // ← Use explicit flag
-
-                  // ✅ Parse graph data ONLY if message is marked as graph response
-                  const graphData = isGraphMsg
-                    ? parseGraphData(msg.text)
-                    : null;
-
-                  // DEBUG: Log rendering decision
-                  if (isGraphMsg) {
-                    console.log("✅ [RENDER] Marked as graph message → will render BarChartRenderer", {
-                      parsed: graphData !== null,
-                      type: graphData?.type,
-                    });
-                  } else if (!isUser && !isError && !isStreaming) {
-                    console.log("📨 [RENDER] Regular message → will render as HTML", {
-                      textLength: msg.text?.length || 0,
-                    });
+              <div
+                className="messages-container"
+                onClick={(e) => {
+                  const target = e.target as HTMLElement;
+                  const btn = target.closest(".interactive-calendar-btn");
+                  if (btn) {
+                    const msgIdxStr = btn.getAttribute("data-msg-idx");
+                    if (msgIdxStr !== null) {
+                      const idx = parseInt(msgIdxStr, 10);
+                      const msg = messages[idx];
+                      if (msg) {
+                        const parsed = parseDateTimeFromMessage(msg.text);
+                        console.log("📅 [Telemetry] Calendar button clicked. Message index:", idx, "Parsed details:", parsed);
+                        setBookingStartDate(parsed.date);
+                        setBookingEndDate(parsed.date);
+                        setBookingStartTime(parsed.fromTime);
+                        setBookingEndTime(parsed.toTime);
+                        setActiveBookingBubbleIndex(idx);
+                        setIsSpaceBooking(true);
+                      }
+                    }
                   }
+                }}
+              >
+                {(() => {
+                  const latestTableIdx = messages.reduce((last, m, i) => {
+                    return ((m.tableData && m.tableData.length > 0) || (m.multipleDatasets && m.multipleDatasets.length > 0)) ? i : last;
+                  }, -1);
+                  return messages.map((msg, idx) => {
+                    if (msg.role === "user" && typeof msg.text === "string" && msg.text.trim().startsWith("SpotCode:")) {
+                      return null;
+                    }
+                    const isUser = msg.role === "user";
+                    const isError = msg.role === "error";
+                    const isStreaming = msg.streaming === true;
+                    const isAudio = msg.isAudio === true;
+                    const isGraphMsg = msg.isGraphResponse === true;  // ← Use explicit flag
 
-                  // Format duration as MM:SS
-                  const formatDuration = (seconds: number): string => {
-                    const mins = Math.floor(seconds / 60);
-                    const secs = seconds % 60;
-                    return `${mins}:${secs.toString().padStart(2, "0")}`;
-                  };
+                    // ✅ Parse graph data ONLY if message is marked as graph response
+                    const graphData = isGraphMsg
+                      ? parseGraphData(msg.text)
+                      : null;
 
-                  return (
-                    <div key={idx} className={`message-row ${msg.role}`}>
-                      {!isUser && !isError && (
-                        <div className="avatar-box"><IconAI /></div>
-                      )}
+                    // DEBUG: Log rendering decision
+                    if (isGraphMsg) {
+                      console.log("✅ [RENDER] Marked as graph message → will render BarChartRenderer", {
+                        parsed: graphData !== null,
+                        type: graphData?.type,
+                      });
+                    } else if (!isUser && !isError && !isStreaming) {
+                      console.log("📨 [RENDER] Regular message → will render as HTML", {
+                        textLength: msg.text?.length || 0,
+                      });
+                    }
 
-                      <div
-                        className={`message-bubble ${msg.role}${isGraphMsg ? ' graph-message' : ''}${(msg.tableData && msg.tableData.length > 0) || (msg.multipleDatasets && msg.multipleDatasets.length > 0) ? ' table-message' : ''}`}
-                        style={{ position: 'relative' }}
-                      >
+                    // Format duration as MM:SS
+                    const formatDuration = (seconds: number): string => {
+                      const mins = Math.floor(seconds / 60);
+                      const secs = seconds % 60;
+                      return `${mins}:${secs.toString().padStart(2, "0")}`;
+                    };
 
-                        {isAudio ? (
-                          /* ── Audio Message: Show player UI ── */
-                          (() => {
-                            // BUG 1 FIX: prefer real loaded duration, fall back to stored, then 0
-                            const realDur = audioDurationMap[idx] ?? msg.audioDuration ?? 0;
-                            const progress = audioProgressMap[idx] ?? 0;
-                            // currentTime = progress% of realDur
-                            const currentSec = realDur > 0 ? (progress / 100) * realDur : 0;
-
-                            const fmtSec = (s: number) => {
-                              const m = Math.floor(s / 60);
-                              const sec = Math.floor(s % 60);
-                              return `${m}:${sec.toString().padStart(2, "0")}`;
-                            };
-
-                            return (
-                              <div className="voice-message-container" style={{
-                                fontSize: responsive.isMobile ? '12px' : responsive.isTablet ? '13px' : '14px',
-                                display: 'flex',
-                                gap: responsive.isMobile ? '8px' : '12px',
-                                alignItems: 'center',
-                                width: '100%',
-                              }}>
-                                <button
-                                  className="voice-message-play-btn"
-                                  onClick={() => handleAudioPlayback(idx, msg.audioUrl, msg.audioDuration || 0)}
-                                  disabled={!isUser}
-                                >
-                                  {audioPlayingIndex === idx ? <IconPlayerPause size={20} /> : <IconPlayerPlay size={20} />}
-                                </button>
-                                <div style={{ display: "flex", flexDirection: "column", flex: 1, gap: "6px" }}>
-                                  <div className="voice-message-progress-wrapper">
-                                    <div
-                                      className="voice-message-progress-bar"
-                                      style={{
-                                        width: `${progress}%`,
-                                        transition: "width 0.1s linear",   // smooth CSS transition
-                                      }}
-                                    />
-                                  </div>
-                                  {/* BUG 1 FIX: show real duration; if playing show currentTime / total */}
-                                  <div className="voice-message-duration" style={{
-                                    fontSize: responsive.isMobile ? '11px' : responsive.isTablet ? '12px' : '13px',
-                                  }}>
-                                    {audioPlayingIndex === idx
-                                      ? `${fmtSec(currentSec)} / ${fmtSec(realDur)}`
-                                      : fmtSec(realDur)
-                                    }
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })()
-                        ) : isUser || isError ? (
-                          /* ── User / Error: plain text ── */
-                          <>{msg.text}</>
-
-                        ) : isStreaming ? (
-                          /* ── Streaming: pre-wrap plain text + blinking cursor ── */
-                          <div className="ai-bubble streaming-text">
-                            {msg.text}
-                            <span className="stream-cursor" />
-                          </div>
-
-                        ) : isGraphMsg && graphData ? (
-                          /* ── Graph: Render chart with per-message type switcher ── */
-                          (() => {
-                            const chartSize = getResponsivePieChartSize(responsive.screen);
-                            return (
-                              <div style={{
-                                display: 'flex',
-                                justifyContent: 'center',
-                                alignItems: 'center',
-                                width: '100%',
-                                maxWidth: chartSize.containerMaxWidth,
-                                marginTop: responsive.isMobile ? '8px' : responsive.isTablet ? '12px' : '16px',
-                                marginBottom: responsive.isMobile ? '8px' : responsive.isTablet ? '12px' : '16px',
-                                marginLeft: 'auto',
-                                marginRight: 'auto',
-                                overflow: responsive.isMobile ? 'visible' : 'visible',
-                                paddingLeft: responsive.isMobile ? '8px' : responsive.isTablet ? '12px' : '16px',
-                                paddingRight: responsive.isMobile ? '8px' : responsive.isTablet ? '12px' : '16px',
-                                paddingTop: responsive.isMobile ? '8px' : responsive.isTablet ? '12px' : '16px',
-                                paddingBottom: responsive.isMobile ? '8px' : responsive.isTablet ? '12px' : '16px',
-                              }}>
-                                {(() => {
-                                  const msgChartType = msg.chartType || 'vertical-bar';
-
-                                  const handleChartTypeChange = (newType: ChartType) => {
-                                    setChartType(newType);
-                                    setMessages(prev => {
-                                      const updated = [...prev];
-                                      updated[idx] = { ...updated[idx], chartType: newType };
-                                      return updated;
-                                    });
-                                  };
-
-                                  if (msgChartType === 'horizontal-bar') {
-                                    return <HorizontalBarChartRenderer key={`hbar-${idx}`} graphData={graphData} currentChartType={msgChartType} onChartTypeChange={handleChartTypeChange} />;
-                                  } else if (msgChartType === 'pie') {
-                                    return <PieChartRenderer key={`pie-${idx}`} graphData={graphData} currentChartType={msgChartType} onChartTypeChange={handleChartTypeChange} />;
-                                  } else if (msgChartType === 'line') {
-                                    return <LineChartRenderer key={`line-${idx}`} graphData={graphData} currentChartType={msgChartType} onChartTypeChange={handleChartTypeChange} />;
-                                  } else {
-                                    return <BarChartRenderer key={`bar-${idx}`} graphData={graphData} currentChartType={msgChartType} onChartTypeChange={handleChartTypeChange} />;
-                                  }
-                                })()}
-                              </div>
-                            );
-                          })()
-
-                        ) : msg.multipleDatasets && msg.multipleDatasets.length > 0 ? (
-                          /* ── Multiple Tables: render summary + one TableWithTile per dataset ── */
-                          <div style={{ width: '100%' }}>
-                            {msg.multiSummary && (
-                              <div style={{
-                                marginBottom: '16px',
-                                fontSize: responsive.isMobile ? '13px' : '14px',
-                                lineHeight: 1.6,
-                                color: 'var(--color-text)',
-                                padding: '10px 14px',
-                                background: 'var(--color-surface-2, rgba(255,255,255,0.05))',
-                                borderRadius: '8px',
-                                borderLeft: '3px solid var(--color-accent, #D4AF37)',
-                              }}>
-                                {msg.multiSummary}
-                              </div>
-                            )}
-                            {msg.multipleDatasets.map((ds, dsIdx) => (
-                              <div key={dsIdx} style={{ marginBottom: dsIdx < msg.multipleDatasets!.length - 1 ? '24px' : 0 }}>
-                                <TableWithTile
-                                  rows={ds.rows}
-                                  title={ds.name}
-                                  htmlTableContent={ds.html}
-                                  totalCount={ds.totalCount}
-                                />
-                              </div>
-                            ))}
-                          </div>
-
-                        ) : msg.tableData && msg.tableData.length > 0 ? (
-                          /* ── Table: Render with TableWithTile component with toggle buttons for table/tile views ── */
-                          <TableWithTile
-                            rows={msg.tableData}
-                            title={msg.tableTitle || "Data"}
-                            htmlTableContent={msg.text}
-                          />
-
-                        ) : (
-                          /* ── Complete: already formatted at [DONE] time ── */
-                          <div className="ai-bubble" style={{
-                            fontSize: responsive.isMobile ? '13px' : responsive.isTablet ? '14px' : '15px',
-                            lineHeight: 1.5,
-                            maxWidth: responsive.isMobile ? '90%' : responsive.isTablet ? '85%' : '75%',
-                            display: 'flex',
-                            justifyContent: 'center',
-                            alignItems: 'flex-start',
-                          }}>
-                            <div dangerouslySetInnerHTML={{ __html: msg.text }} style={{
-                              width: '100%',
-                              textAlign: 'left',
-                            }} />
-                          </div>
+                    return (
+                      <div key={idx} className={`message-row ${msg.role}`}>
+                        {!isUser && !isError && (
+                          <div className="avatar-box"><IconAI /></div>
                         )}
 
-                        {/* Copy button for text bubbles only */}
-                        {!isAudio && !isGraphMsg && !(msg.tableData && msg.tableData.length > 0) && !(msg.multipleDatasets && msg.multipleDatasets.length > 0) && (
-                          <>
-                            <button
-                              className="copy-bubble-btn"
-                              onClick={(e) => {
-                                // Extract plain text if it's HTML
-                                const textToCopy = msg.text.replace(/<[^>]*>?/gm, '');
-                                navigator.clipboard.writeText(textToCopy);
+                        <div
+                          className={`message-bubble ${msg.role}${isGraphMsg ? ' graph-message' : ''}${(msg.tableData && msg.tableData.length > 0) || (msg.multipleDatasets && msg.multipleDatasets.length > 0) ? ' table-message' : ''}${msg.isAdvanceStream ? ' advance-message' : ''}`}
+                          style={{ position: 'relative' }}
+                        >
 
-                                // Change icon to tick
-                                const btn = e.currentTarget;
-                                const originalHTML = btn.innerHTML;
-                                btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+                          {isAudio ? (
+                            /* ── Audio Message: Show player UI ── */
+                            (() => {
+                              // BUG 1 FIX: prefer real loaded duration, fall back to stored, then 0
+                              const realDur = audioDurationMap[idx] ?? msg.audioDuration ?? 0;
+                              const progress = audioProgressMap[idx] ?? 0;
+                              // currentTime = progress% of realDur
+                              const currentSec = realDur > 0 ? (progress / 100) * realDur : 0;
 
-                                setTimeout(() => {
-                                  btn.innerHTML = originalHTML;
-                                }, 2000);
-                              }}
-                              style={{
-                                position: 'absolute',
-                                bottom: '4px',
-                                right: '4px',
-                                opacity: 0, // hidden by default on desktop
-                                transition: 'opacity 0.2s',
-                                background: (typeof window !== 'undefined' ? document.documentElement.getAttribute('data-theme') === 'dark' : (theme === 'dark')) ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.05)',
-                                border: 'none',
-                                borderRadius: '4px',
-                                color: (typeof window !== 'undefined' ? document.documentElement.getAttribute('data-theme') === 'dark' : (theme === 'dark')) ? '#d4af37' : '#5c4033',
-                                padding: '4px',
-                                cursor: 'pointer',
+                              const fmtSec = (s: number) => {
+                                const m = Math.floor(s / 60);
+                                const sec = Math.floor(s % 60);
+                                return `${m}:${sec.toString().padStart(2, "0")}`;
+                              };
+
+                              return (
+                                <div className="voice-message-container" style={{
+                                  fontSize: responsive.isMobile ? '12px' : responsive.isTablet ? '13px' : '14px',
+                                  display: 'flex',
+                                  gap: responsive.isMobile ? '8px' : '12px',
+                                  alignItems: 'center',
+                                  width: '100%',
+                                }}>
+                                  <button
+                                    className="voice-message-play-btn"
+                                    onClick={() => handleAudioPlayback(idx, msg.audioUrl, msg.audioDuration || 0)}
+                                    disabled={!isUser}
+                                  >
+                                    {audioPlayingIndex === idx ? <IconPlayerPause size={20} /> : <IconPlayerPlay size={20} />}
+                                  </button>
+                                  <div style={{ display: "flex", flexDirection: "column", flex: 1, gap: "6px" }}>
+                                    <div className="voice-message-progress-wrapper">
+                                      <div
+                                        className="voice-message-progress-bar"
+                                        style={{
+                                          width: `${progress}%`,
+                                          transition: "width 0.1s linear",   // smooth CSS transition
+                                        }}
+                                      />
+                                    </div>
+                                    {/* BUG 1 FIX: show real duration; if playing show currentTime / total */}
+                                    <div className="voice-message-duration" style={{
+                                      fontSize: responsive.isMobile ? '11px' : responsive.isTablet ? '12px' : '13px',
+                                    }}>
+                                      {audioPlayingIndex === idx
+                                        ? `${fmtSec(currentSec)} / ${fmtSec(realDur)}`
+                                        : fmtSec(realDur)
+                                      }
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })()
+                          ) : isUser || isError ? (
+                            /* ── User / Error: plain text ── */
+                            <>{(() => {
+                              if (isUser && msg.text.includes("[CALENDAR_PAYLOAD]")) {
+                                const match = msg.text.match(/start_time:\s*"([^"]+)",\s*end_time:\s*"([^"]+)"/);
+                                const prefix = msg.text.split("[CALENDAR_PAYLOAD]")[0].replace(/\|\s*$/, "").trim();
+                                if (match) {
+                                  return prefix ? `${prefix} | Book from ${match[1]} to ${match[2]}` : `Book from ${match[1]} to ${match[2]}`;
+                                }
+                                return prefix;
+                              }
+                              return msg.text;
+                            })()}</>
+
+                          ) : isStreaming ? (
+                            /* ── Streaming: Advance AI thinking OR standard streaming cursor ── */
+                            msg.isAdvanceStream ? (
+                              <AdvanceStreamMessage msg={msg} isDark={true} />
+                            ) : (
+                              <div className="ai-bubble streaming-text">
+                                <span dangerouslySetInnerHTML={{ __html: injectCalendarIcon(msg.text, idx) }} />
+                                <span className="stream-cursor" />
+                              </div>
+                            )
+
+                          ) : isGraphMsg && graphData ? (
+                            /* ── Graph: Render chart with per-message type switcher ── */
+                            (() => {
+                              const chartSize = getResponsivePieChartSize(responsive.screen);
+                              return (
+                                <div style={{
+                                  display: 'flex',
+                                  justifyContent: 'center',
+                                  alignItems: 'center',
+                                  width: '100%',
+                                  maxWidth: chartSize.containerMaxWidth,
+                                  marginTop: responsive.isMobile ? '8px' : responsive.isTablet ? '12px' : '16px',
+                                  marginBottom: responsive.isMobile ? '8px' : responsive.isTablet ? '12px' : '16px',
+                                  marginLeft: 'auto',
+                                  marginRight: 'auto',
+                                  overflow: responsive.isMobile ? 'visible' : 'visible',
+                                  paddingLeft: responsive.isMobile ? '8px' : responsive.isTablet ? '12px' : '16px',
+                                  paddingRight: responsive.isMobile ? '8px' : responsive.isTablet ? '12px' : '16px',
+                                  paddingTop: responsive.isMobile ? '8px' : responsive.isTablet ? '12px' : '16px',
+                                  paddingBottom: responsive.isMobile ? '8px' : responsive.isTablet ? '12px' : '16px',
+                                }}>
+                                  {(() => {
+                                    const msgChartType = msg.chartType || 'vertical-bar';
+
+                                    const handleChartTypeChange = (newType: ChartType) => {
+                                      setChartType(newType);
+                                      setMessages(prev => {
+                                        const updated = [...prev];
+                                        updated[idx] = { ...updated[idx], chartType: newType };
+                                        return updated;
+                                      });
+                                    };
+
+                                    if (msgChartType === 'horizontal-bar') {
+                                      return <HorizontalBarChartRenderer key={`hbar-${idx}`} graphData={graphData} currentChartType={msgChartType} onChartTypeChange={handleChartTypeChange} />;
+                                    } else if (msgChartType === 'pie') {
+                                      return <PieChartRenderer key={`pie-${idx}`} graphData={graphData} currentChartType={msgChartType} onChartTypeChange={handleChartTypeChange} />;
+                                    } else if (msgChartType === 'line') {
+                                      return <LineChartRenderer key={`line-${idx}`} graphData={graphData} currentChartType={msgChartType} onChartTypeChange={handleChartTypeChange} />;
+                                    } else {
+                                      return <BarChartRenderer key={`bar-${idx}`} graphData={graphData} currentChartType={msgChartType} onChartTypeChange={handleChartTypeChange} />;
+                                    }
+                                  })()}
+                                </div>
+                              );
+                            })()
+
+                          ) : msg.multipleDatasets && msg.multipleDatasets.length > 0 ? (
+                            /* ── Multiple Tables: render summary + one TableWithTile per dataset ── */
+                            <div style={{ width: '100%' }}>
+                              {msg.multiSummary && (
+                                <div style={{
+                                  marginBottom: '16px',
+                                  fontSize: responsive.isMobile ? '13px' : '14px',
+                                  lineHeight: 1.6,
+                                  color: 'var(--color-text)',
+                                  padding: '10px 14px',
+                                  background: 'var(--color-surface-2, rgba(255,255,255,0.05))',
+                                  borderRadius: '8px',
+                                  borderLeft: '3px solid var(--color-accent, var(--color-primary-strong))',
+                                }}>
+                                  <span dangerouslySetInnerHTML={{ __html: injectCalendarIcon(msg.multiSummary, idx) }} />
+                                </div>
+                              )}
+                              {msg.multipleDatasets.map((ds, dsIdx) => (
+                                <div key={dsIdx} style={{ marginBottom: dsIdx < msg.multipleDatasets!.length - 1 ? '24px' : 0 }}>
+                                  <TableWithTile
+                                    rows={ds.rows}
+                                    title={ds.name}
+                                    htmlTableContent={ds.html}
+                                    totalCount={ds.totalCount}
+                                    showOnlyTiles={msg.isSpaceBooking}
+                                    isSpaceBooking={msg.isSpaceBooking}
+                                    forceDisable={msg.isSpaceBooking ? idx !== latestTableIdx : false}
+                                    onTileClick={handleTileClickForSpaceBooking}
+                                  />
+                                </div>
+                              ))}
+                            </div>
+
+                          ) : msg.tableData && msg.tableData.length > 0 ? (
+                            /* ── Table: Render with TableWithTile component with toggle buttons for table/tile views ── */
+                            <TableWithTile
+                              rows={msg.tableData}
+                              title={msg.tableTitle || "Data"}
+                              htmlTableContent={msg.text}
+                              showOnlyTiles={msg.isSpaceBooking}
+                              isSpaceBooking={msg.isSpaceBooking}
+                              forceDisable={msg.isSpaceBooking ? idx !== latestTableIdx : false}
+                              onTileClick={handleTileClickForSpaceBooking}
+                            />
+
+                          ) : (
+                            /* ── Complete: Advance AI result OR standard formatted bubble ── */
+                            msg.isAdvanceStream ? (
+                              <AdvanceStreamMessage msg={msg} isDark={true} />
+                            ) : (
+                              <div className="ai-bubble" style={{
+                                fontSize: responsive.isMobile ? '13px' : responsive.isTablet ? '14px' : '15px',
+                                lineHeight: 1.5,
+                                maxWidth: responsive.isMobile ? '90%' : responsive.isTablet ? '85%' : '75%',
                                 display: 'flex',
-                                alignItems: 'center',
                                 justifyContent: 'center',
-                                zIndex: 10
-                              }}
-                              title="Copy text"
-                            >
-                              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                              </svg>
-                            </button>
-                            <style>{`
+                                alignItems: 'flex-start',
+                              }}>
+                                <div dangerouslySetInnerHTML={{ __html: injectCalendarIcon(msg.text, idx) }} style={{
+                                  width: '100%',
+                                  textAlign: 'left',
+                                }} />
+                              </div>
+                            )
+                          )}
+
+                          {/* Copy button for text bubbles only — not for advance AI messages */}
+                          {!isAudio && !isGraphMsg && !msg.isAdvanceStream && !(msg.tableData && msg.tableData.length > 0) && !(msg.multipleDatasets && msg.multipleDatasets.length > 0) && (
+                            <>
+                              <button
+                                className="copy-bubble-btn"
+                                onClick={(e) => {
+                                  // Extract plain text if it's HTML
+                                  const textToCopy = injectCalendarIcon(msg.text, idx).replace(new RegExp('<[^>]*>?', 'gm'), '');
+                                  navigator.clipboard.writeText(textToCopy);
+
+                                  // Change icon to tick
+                                  const btn = e.currentTarget;
+                                  const originalHTML = btn.innerHTML;
+                                  btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+
+                                  setTimeout(() => {
+                                    btn.innerHTML = originalHTML;
+                                  }, 2000);
+                                }}
+                                style={{
+                                  position: 'absolute',
+                                  bottom: '4px',
+                                  right: '4px',
+                                  opacity: 0, // hidden by default on desktop
+                                  transition: 'opacity 0.2s',
+                                  background: (typeof window !== 'undefined' ? document.documentElement.getAttribute('data-theme') === 'dark' : (theme === 'dark')) ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.05)',
+                                  border: 'none',
+                                  borderRadius: '4px',
+                                  color: (typeof window !== 'undefined' ? document.documentElement.getAttribute('data-theme') === 'dark' : (theme === 'dark')) ? 'var(--color-primary-strong)' : '#5c4033',
+                                  padding: '4px',
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  zIndex: 10
+                                }}
+                                title="Copy text"
+                              >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                                </svg>
+                              </button>
+                              <style>{`
                               @media (hover: hover) {
                                 .message-bubble:hover .copy-bubble-btn {
                                   opacity: 1 !important;
@@ -4492,15 +5760,114 @@ export default function Home() {
                                 }
                               }
                             `}</style>
-                          </>
-                        )}
+                            </>
+                          )}
 
+                          {/* Inline Booking Picker if active */}
+                          {activeBookingBubbleIndex === idx && (() => {
+                            const currentMessages = messages;
+                            let extractedSpotCode = "";
 
+                            // Helper: extract SpotCode from text using multiple patterns
+                            const extractSpotCodeFromText = (text: string): string => {
+                              // Pattern 1: "Spot Code: WRMF-SCR" or "SpotCode: WRMF-SCR"
+                              const m1 = text.match(/(?:Spot\s*Code|SpotCode):\s*([^\s,)|\)]+)/i);
+                              if (m1) return m1[1].trim();
+                              // Pattern 2: "(Spot Code: WRMF-SCR)" — label inside parens
+                              const m2 = text.match(/\((?:Spot\s*Code|SpotCode):\s*([^)]+)\)/i);
+                              if (m2) return m2[1].trim();
+                              // Pattern 3: bare SpotCode like WRMF-SCR or GPRF-KFC
+                              const m3 = text.match(/\b([A-Z]{2,6}-[A-Z0-9]{2,10})\b/);
+                              if (m3) return m3[1].trim();
+                              return "";
+                            };
 
+                            // 1. Try to find in the assistant message itself (which is at idx)
+                            const aiMsg = currentMessages[idx];
+                            if (aiMsg && typeof aiMsg.text === "string") {
+                              extractedSpotCode = extractSpotCodeFromText(aiMsg.text);
+                              if (extractedSpotCode) {
+                                console.log("🔍 [Inline Calendar] Extracted SpotCode from assistant message:", extractedSpotCode);
+                              }
+                            }
+
+                            // 2. If not found, try to search backwards in user or AI messages
+                            if (!extractedSpotCode) {
+                              for (let mi = idx - 1; mi >= 0; mi--) {
+                                const m = currentMessages[mi];
+                                if (m && typeof m.text === "string") {
+                                  const code = extractSpotCodeFromText(m.text);
+                                  if (code) {
+                                    extractedSpotCode = code;
+                                    console.log("🔍 [Inline Calendar] Extracted SpotCode backwards from message:", mi, extractedSpotCode);
+                                    break;
+                                  }
+                                }
+                              }
+                            }
+                            return (
+                              <SpaceBookingModal
+                                isInline={true}
+                                bookingFrom={`${bookingStartDate} ${bookingStartTime}`}
+                                bookingTo={`${bookingEndDate} ${bookingEndTime}`}
+                                spotCode={extractedSpotCode}
+                                onSave={(from, to) => {
+                                  const [fromDate, fromTime] = from.split(" ");
+                                  const [toDate, toTime] = to.split(" ");
+                                  setBookingStartDate(fromDate || "");
+                                  setBookingStartTime(fromTime || "");
+                                  setBookingEndDate(toDate || "");
+                                  setBookingEndTime(toTime || "");
+
+                                  let bookingMsg = `${from} to ${to}`;
+                                  if (from.includes(" ") && to.includes(" ")) {
+                                    const partsFrom = from.split(" ");
+                                    const partsTo = to.split(" ");
+                                    const startDate = partsFrom[0];
+                                    const startTime = partsFrom[1];
+                                    const endDate = partsTo[0];
+                                    const endTime = partsTo[1];
+                                    // ALWAYS use the full YYYY-MM-DD HH:MM:00 format.
+                                    // The backend LLM schema STRICTLY requires the end date to be present and parsable.
+                                    bookingMsg = `[CALENDAR_PAYLOAD] start_time: "${startDate} ${startTime}:00", end_time: "${endDate} ${endTime}:00"`;
+                                  }
+
+                                  // ── Prepend spot context so the backend has all booking info
+                                  // even if the server restarted and sb_thread memory was cleared.
+                                  // Search backwards through messages for the last SpotCode user message.
+                                  const currentMessagesInner = messages;
+                                  let spotContext = "";
+                                  for (let mi = idx - 1; mi >= 0; mi--) {
+                                    const m = currentMessagesInner[mi];
+                                    if (m?.role === "user" && typeof m.text === "string" && m.text.includes("SpotCode:")) {
+                                      spotContext = m.text.trim();
+                                      break;
+                                    }
+                                  }
+                                  if (spotContext) {
+                                    // Strip any previous " | Book from" additions so we don't chain them
+                                    const cleanContext = spotContext.split("| Book from")[0].trim();
+                                    bookingMsg = `${cleanContext} | Book from ${bookingMsg}`;
+                                  }
+
+                                  console.log("📅 [Telemetry] Inline saving booking times. Sending message:", bookingMsg);
+                                  sendTextDirectly(bookingMsg);
+
+                                  // Reset inline bubble index to close the inline picker
+                                  setActiveBookingBubbleIndex(null);
+                                }}
+                                onClose={() => {
+                                  setActiveBookingBubbleIndex(null);
+                                }}
+                              />
+                            );
+                          })()}
+
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  });
+                })()}
 
                 {isLoading && !(messages[messages.length - 1]?.role === "ai" && messages[messages.length - 1]?.streaming) && (() => {
                   const isDarkTheme = typeof window !== 'undefined' ? document.documentElement.getAttribute('data-theme') === 'dark' : (theme === 'dark');
@@ -4510,8 +5877,8 @@ export default function Home() {
                       {/* Bubble with cycling sliding workflow text */}
                       <div className="ai-bubble" style={{
                         background: isDarkTheme ? '#111111' : '#ffffff',
-                        color: isDarkTheme ? '#d4af37' : '#5c4033',
-                        border: '1px solid #d4af37',
+                        color: isDarkTheme ? 'var(--color-primary-strong)' : '#5c4033',
+                        border: '1px solid var(--color-primary-strong)',
                         borderRadius: '16px 16px 16px 4px',
                         padding: '10px 16px',
                         display: 'flex',
@@ -4605,47 +5972,7 @@ export default function Home() {
           )}
 
           {/* Input footer — bottom bar after chat starts or while history loads (not duplicated on landing) */}
-          {(historyLoading || (!isLanding && (activeFeature === 'chat' || activeFeature === 'groups' || activeFeature === 'archived'))) && renderChatInputFooter("default")}
-
-          {/* Upgrade Plan Modal */}
-          {showUpgradePlan && (
-            <div
-              className="upgrade-plan-backdrop"
-              style={{
-                position: 'fixed',
-                inset: 0,
-                background: 'rgba(0, 0, 0, 0.60)',
-                backdropFilter: 'blur(12px) saturate(120%)',
-                WebkitBackdropFilter: 'blur(12px) saturate(120%)',
-                zIndex: 10010,
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-              }}
-              onClick={() => setShowUpgradePlan(false)}
-            >
-              <div
-                className="upgrade-plan-modal"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  onClick={() => setShowUpgradePlan(false)}
-                  className="upgrade-plan-close-btn"
-                >
-                  ×
-                </button>
-                <UpgradePlan
-                  onManageAccountClick={() => {
-                    setShowUpgradePlan(false);
-                    setShowManageAccount(true);
-                  }}
-                  onPlanChange={(planName) => {
-                    setCurrentPlan(planName);
-                  }}
-                />
-              </div>
-            </div>
-          )}
+          {(historyLoading || (!isLanding && !isAssetAnalytics && (activeFeature === 'chat' || activeFeature === 'groups' || activeFeature === 'archived'))) && renderChatInputFooter("default")}
 
           {/* Delete Confirmation Modal (rendered via portal to avoid being blurred) */}
           {typeof document !== 'undefined' && showDeleteModal && createPortal(
@@ -4674,8 +6001,8 @@ export default function Home() {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                width: "100vw",
-                height: "100vh",
+                width: "100%",
+                height: "100%",
                 background: "var(--color-bg)",
                 zIndex: 10000,
                 display: "flex",
@@ -4733,7 +6060,8 @@ export default function Home() {
                   currentPlan={currentPlan}
                   profileName={loggedInUser || "My Account"}
                   subUserName={userIdFromUrl ?? loggedInUser ?? ""}
-                  externalUserId={userIdInt ? String(userIdInt) : (loggedInUser ?? "")}
+                  externalUserId={clientNameFromUrl ?? loggedInUser ?? ""}
+                  userId={userIdInt}
                   email={userEmail ?? ""}
                   onMobileSidebarOpenChange={(open) => setIsManageAccountMenuOpen(open)}
                 />
@@ -4741,8 +6069,17 @@ export default function Home() {
             </div>
           )}
 
+          {/* Initial Data Migration Loading Overlay */}
+          {isMigrating && (
+            <MigrationLoadingOverlay
+              theme={theme}
+              clientName={clientNameFromUrl || loggedInUser || ""}
+              userName={userIdFromUrl || ""}
+            />
+          )}
+
           {/* Walkthrough Popup */}
-          <WalkthroughPopup />
+          {/* <WalkthroughPopup /> */}
 
           {/* Share Modal */}
           {shareModalOpen && (
@@ -4920,7 +6257,7 @@ export default function Home() {
                   />
                   {importError && (
                     <div style={{
-                      color: '#ef4444',
+                      color: "var(--color-primary-strong)",
                       fontSize: '13px',
                       fontWeight: 500,
                       marginTop: '10px',
@@ -4970,6 +6307,10 @@ export default function Home() {
                 </div>
               </div>
             </div>
+          )}
+
+          {isComplaintsModalOpen && (
+            <ComplaintsModal onClose={() => setIsComplaintsModalOpen(false)} />
           )}
         </div>
       </div>

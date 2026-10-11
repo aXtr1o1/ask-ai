@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Optional
+from typing import Optional, Literal
 from pydantic import BaseModel, Field, validator
 from typing import Optional, List
 
@@ -219,3 +219,303 @@ class SBRequest(BaseModel):
     is_aggregate: Optional[bool] = Field(default=False)
     group_by_columns: Optional[List[str]] = Field(default=None)
     aggregate_function: Optional[str] = Field(default=None)
+
+
+class ContractRequest(BaseModel):
+    """Request schema for contract_master endpoint"""
+    contract_id: Optional[int] = None            # NEW — Exact ID match
+    user_id: Optional[str] = None
+    user_name: Optional[str] = None
+    contract_code: Optional[str] = None          # ContractCode
+    contract_name: Optional[str] = None          # ContractName
+    customer_name: Optional[str] = None          # CustomerName
+    contract_type: Optional[str] = None          # ContractTypeName
+    contract_categ: Optional[str] = None         # ContractCategName
+    contract_group: Optional[str] = None         # ContractGroupName
+    organisation: Optional[str] = None           # OrganisationName
+    status: Optional[str] = None                 # ContStStatus
+    status_type: Optional[str] = None            # ContStTypes
+    tax_name: Optional[str] = None               # TaxName
+    period: Optional[str] = None                 # Period
+    payment_terms: Optional[str] = None          # ConPaymentTermsName
+    is_active: Optional[bool] = None
+    is_draft: Optional[bool] = None
+    is_renewal: Optional[bool] = None
+    is_extended: Optional[bool] = None
+    is_terminate: Optional[bool] = None
+    is_non_contract: Optional[bool] = None
+    is_ppm: Optional[bool] = None
+    is_bdm: Optional[bool] = None
+    is_dsm: Optional[bool] = None
+    is_incident: Optional[bool] = None
+    is_case: Optional[bool] = None
+    keyword: Optional[str] = None
+    date_from: Optional[str] = None              
+    date_to: Optional[str] = None              
+    limit: Optional[int] = None
+    offset: int = Field(default=0, ge=0)
+    is_aggregate: Optional[bool] = Field(default=False)
+    group_by_columns: Optional[List[str]] = Field(default=None)
+    aggregate_function: Optional[str] = Field(default=None)
+
+
+class EmployeeRequest(BaseModel):
+    """Request schema for employee_master endpoint"""
+    employee_id: Optional[int] = None            # NEW — Exact ID match
+    user_id: Optional[str] = None
+    user_name: Optional[str] = None
+    employee_code: Optional[str] = None          # EmployeeCode
+    employee_name: Optional[str] = None          # EmployeeFullName
+    first_name: Optional[str] = None             # FirstName
+    last_name: Optional[str] = None              # LastName
+    organisation: Optional[str] = None           # OrganisationName
+    department: Optional[str] = None             # DepartmentName
+    designation: Optional[str] = None            # DesignationName
+    classification: Optional[str] = None         # ClassificationName
+    branch: Optional[str] = None                 # Branch
+    nature_of_work: Optional[str] = None         # NatureOfWorkName
+    employee_type: Optional[str] = None          # EmployeeTypeName
+    employment_type: Optional[str] = None        # EmploymentTypeName
+    shift_name: Optional[str] = None             # ShiftName
+    shift_code: Optional[str] = None             # ShiftCode
+    gender: Optional[str] = None                 # EmpGenderName
+    marital_status: Optional[str] = None         # MaritalStatus
+    nationality: Optional[str] = None            # NationalityName
+    country: Optional[str] = None                # CountryName
+    employee_group: Optional[str] = None         # EmployeeGroupName
+    emp_grade: Optional[str] = None              # EmpGradeName
+    emp_title: Optional[str] = None              # EmpTitleName
+    vehicle_no: Optional[str] = None             # VehicleNo
+    is_active: Optional[bool] = None
+    is_attendance_enable: Optional[bool] = None
+    is_single_punch: Optional[bool] = None
+    keyword: Optional[str] = None
+    date_from: Optional[str] = None              
+    date_to: Optional[str] = None            
+    limit: Optional[int] = None
+    offset: int = Field(default=0, ge=0)
+    is_aggregate: Optional[bool] = Field(default=False)
+    group_by_columns: Optional[List[str]] = Field(default=None)
+    aggregate_function: Optional[str] = Field(default=None)
+ 
+class BuildingRequest(BaseModel):
+    user_name: Optional[str] = None
+    user_id: Optional[int] = None
+ 
+    building_id_pk: Optional[str] = None
+    building_code: Optional[str] = None
+    building_name: Optional[str] = None
+    building_no: Optional[str] = None
+    building_latitude: Optional[str] = None
+    buliding_longitude: Optional[str] = None  # source-system typo, preserved intentionally
+    permit_no: Optional[str] = None
+    makani_no: Optional[str] = None
+    bup_area: Optional[str] = None
+    leaseable_area: Optional[str] = None
+    field_radius: Optional[str] = None
+    building_area: Optional[str] = None
+    no_of_floors: Optional[str] = None
+    no_of_spots: Optional[str] = None
+    no_of_units: Optional[str] = None
+    no_of_parkings: Optional[str] = None
+    bui_plot_no: Optional[str] = None
+ 
+    locality_id: Optional[str] = None
+    locality_code: Optional[str] = None
+    locality_name: Optional[str] = None
+ 
+    ass_building_type_id: Optional[str] = None
+    ass_building_type_code: Optional[str] = None
+    ass_building_type_name: Optional[str] = None
+ 
+    fin_ledger_id: Optional[str] = None
+    ledger_code: Optional[str] = None
+    ledger_name: Optional[str] = None
+ 
+    employee_id: Optional[str] = None
+    employee_code: Optional[str] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    emp_contact_no1: Optional[str] = None
+    emp_email_official: Optional[str] = None
+ 
+    employee_id1: Optional[str] = None
+    employee_code1: Optional[str] = None
+    first_name1: Optional[str] = None
+    last_name1: Optional[str] = None
+    emp_contact_no11: Optional[str] = None
+    emp_email_official1: Optional[str] = None
+ 
+    created_user_id: Optional[str] = None
+    created_ttm: Optional[str] = None
+    updated_ttm: Optional[str] = None
+ 
+    is_non_contract: Optional[bool] = None
+    is_draft: Optional[bool] = None
+    is_default: Optional[bool] = None
+    is_active: Optional[bool] = None
+    dele_stat: Optional[bool] = None
+ 
+    keyword: Optional[str] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+    limit: Optional[int] = None
+    offset: int = Field(default=0, ge=0)
+ 
+    is_aggregate: Optional[bool] = Field(default=False)
+    group_by_columns: Optional[List[str]] = Field(default=None)
+    aggregate_function: Optional[str] = Field(default=None) 
+ 
+# =======================================================================
+# FLOOR
+# =======================================================================
+  
+class FloorRequest(BaseModel):
+    user_name: Optional[str] = None
+    user_id: Optional[int] = None
+ 
+    floor_id_pk: Optional[str] = None
+    floor_code: Optional[str] = None
+    floor_name: Optional[str] = None
+    floor_area: Optional[str] = None
+    floor_latitude: Optional[str] = None
+    floor_longitude: Optional[str] = None
+ 
+    locality_id: Optional[str] = None
+    locality_code: Optional[str] = None
+    locality_name: Optional[str] = None
+ 
+    building_id: Optional[str] = None
+    building_code: Optional[str] = None
+    building_name: Optional[str] = None
+ 
+    created_user_id: Optional[str] = None
+    created_ttm: Optional[str] = None
+    updated_ttm: Optional[str] = None
+ 
+    is_non_contract: Optional[bool] = None
+    is_draft: Optional[bool] = None
+    is_default: Optional[bool] = None
+    is_active: Optional[bool] = None
+    dele_stat: Optional[bool] = None
+ 
+    keyword: Optional[str] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+    limit: Optional[int] = None
+    offset: int = Field(default=0, ge=0)
+ 
+    is_aggregate: Optional[bool] = Field(default=False)
+    group_by_columns: Optional[List[str]] = Field(default=None)
+    aggregate_function: Optional[str] = Field(default="COUNT")
+ 
+  
+class LocationRequest(BaseModel):
+    user_name: Optional[str] = None
+    user_id: Optional[int] = None
+ 
+    locality_id_pk: Optional[str] = None
+    locality_code: Optional[str] = None
+    locality_name: Optional[str] = None
+    loc_address1: Optional[str] = None
+    loc_address2: Optional[str] = None
+    loc_address3: Optional[str] = None
+    locality_latitude: Optional[str] = None
+    locality_longitude: Optional[str] = None
+    field_radius: Optional[str] = None
+ 
+    locality_group_id: Optional[str] = None
+    locality_group_code: Optional[str] = None
+    locality_group_name: Optional[str] = None
+ 
+    city_id: Optional[str] = None
+    city_code: Optional[str] = None
+    city_name: Optional[str] = None
+ 
+    admin_locality_type_id: Optional[str] = None
+    admin_locality_type_code: Optional[str] = None
+    admin_locality_type_name: Optional[str] = None
+ 
+    created_user_id: Optional[str] = None
+    created_ttm: Optional[str] = None
+    updated_ttm: Optional[str] = None
+ 
+    is_portal_display: Optional[bool] = None
+    is_non_contract: Optional[bool] = None
+    is_default: Optional[bool] = None
+    is_draft: Optional[bool] = None
+    is_active: Optional[bool] = None
+    dele_stat: Optional[bool] = None
+ 
+    keyword: Optional[str] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+    limit: Optional[int] = None
+    offset: int = Field(default=0, ge=0)
+ 
+    is_aggregate: Optional[bool] = Field(default=False)
+    group_by_columns: Optional[List[str]] = Field(default=None)
+    aggregate_function: Optional[str] = Field(default=None)
+ 
+ 
+# =======================================================================
+# SPOT
+# ======================================================================= 
+class SpotRequest(BaseModel):
+    user_name: Optional[str] = None
+    user_id: Optional[int] = None
+ 
+    spot_id_pk: Optional[str] = None
+    spot_code: Optional[str] = None
+    spot_name: Optional[str] = None
+    spot_no: Optional[str] = None
+    spot_latitude: Optional[str] = None
+    spot_longitude: Optional[str] = None
+    spot_area: Optional[str] = None
+    spot_radius: Optional[str] = None
+    spot_ref_no: Optional[str] = None
+ 
+    spot_type_id: Optional[str] = None
+    spot_type_code: Optional[str] = None
+    spot_type_name: Optional[str] = None
+ 
+    locality_id: Optional[str] = None
+    locality_code: Optional[str] = None
+    locality_name: Optional[str] = None
+ 
+    building_id: Optional[str] = None
+    building_code: Optional[str] = None
+    building_name: Optional[str] = None
+ 
+    floor_id: Optional[str] = None
+    floor_code: Optional[str] = None
+    floor_name: Optional[str] = None
+ 
+    ass_wing_id: Optional[str] = None
+    ass_wing_code: Optional[str] = None
+    ass_wing_name: Optional[str] = None
+ 
+    emp_grade_id: Optional[str] = None
+ 
+    created_user_id: Optional[str] = None
+    created_ttm: Optional[str] = None
+    updated_ttm: Optional[str] = None
+ 
+    is_occupied: Optional[bool] = None  # maps to "IsOccupany" (source-system spelling)
+    is_non_contract: Optional[bool] = None
+    is_parking: Optional[bool] = None
+    is_allocated: Optional[bool] = None
+    is_default: Optional[bool] = None
+    is_draft: Optional[bool] = None
+    is_active: Optional[bool] = None
+    dele_stat: Optional[bool] = None
+ 
+    keyword: Optional[str] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+    limit: Optional[int] = None
+    offset: int = Field(default=0, ge=0)
+ 
+    is_aggregate: Optional[bool] = Field(default=False)
+    group_by_columns: Optional[List[str]] = Field(default=None)
+    aggregate_function: Optional[str] = Field(default="COUNT")

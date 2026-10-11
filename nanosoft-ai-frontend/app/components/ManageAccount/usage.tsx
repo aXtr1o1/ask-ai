@@ -8,10 +8,11 @@ import { useUsageStats } from "@/app/hooks/useUsageStats";
 
 interface UsageProps {
   externalUserId: string;  // ← ADD
+  userId?: string | number | null;
   subUserName: string;
 }
 
-export default function Usage({ externalUserId, subUserName }: UsageProps) {
+export default function Usage({ externalUserId, userId, subUserName }: UsageProps) {
   const responsive = useResponsive();
   const { theme } = useTheme();
   const [animated, setAnimated] = useState(false);
@@ -36,7 +37,7 @@ export default function Usage({ externalUserId, subUserName }: UsageProps) {
   }, [externalUserId, subUserName]);
 
   // ── Fetch real data from backend ──────────────────────────
-  const { stats, loading, error, refetch } = useUsageStats(realUserId, realUserName);  
+  const { stats, loading, error, refetch } = useUsageStats(realUserId, userId, realUserName);  
 
   useEffect(() => {
     setAnimated(true);

@@ -32,6 +32,7 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
     p1Length: p1?.length,
     hasXAuth: !!xAuth,
     hasUserId: !!userId,
+    p1: p1
   });
 
   if (!p1) {
@@ -81,13 +82,14 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
     userID?: number;
     userName?: string;
     service?: string;
+    email?: string;
   } | null = null;
 
   // call autoLogin FRONTEND API
   try {
     const response = await fetch(autoLoginUrl, { cache: "no-store" });
     const result = (await response.json().catch(() => ({}))) as {
-      Output?: { userID?: number; userName?: string; service?: string };
+      Output?: { userID?: number; userName?: string; service?: string; email?: string; Email?: string };
     };
     console.log("[autologin] autoLogin result", {
       status: response.status,
@@ -100,6 +102,7 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
         userID: result.Output.userID,
         userName: result.Output.userName,
         service: result.Output.service,
+        email: result.Output.email || result.Output.Email,
       };
     }
   } catch (err) {
@@ -113,7 +116,7 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
   if (autoLoginOutput?.userID != null && autoLoginOutput?.userName && autoLoginOutput?.service) {
     const backendBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
     const clientInsertionUrl = `${backendBaseUrl}/api/client_insertion`;
-    const authToken = xAuth?.startsWith("Bearer ") ? xAuth : xAuth ? `Bearer ${xAuth}` : "";
+    const authToken = xAuth?.replace(/^Bearer\s+/i, "") ?? "";
     const clientName =
       (() => {
         try {
@@ -129,6 +132,7 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
       service: autoLoginOutput.service,
       clientName,
       hasToken: !!authToken,
+      Token: authToken,
     });
 
 
@@ -143,6 +147,7 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
         body: JSON.stringify({
           userId: String(autoLoginOutput.userID),
           userName: autoLoginOutput.userName,
+          email: autoLoginOutput.email || email,
           service: autoLoginOutput.service,
           clientName,
           token: authToken,
@@ -216,8 +221,8 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
       {
         userName: autoLoginOutput.userName,
         clientName: clientName,
-        userId: "1",
-        email: email,
+        userId: String(autoLoginOutput.userID),
+        email: autoLoginOutput.email || email,
         cl: LoginPageClientLogoPath ?? "",
         fl: LoginFooterLogoPath ?? "",
       },
@@ -227,7 +232,7 @@ export default async function AutoLoginPage({ searchParams }: AutoLoginPageProps
     console.log("[autologin] signing JWT payload", {
       userName: autoLoginOutput.userName,
       clientName: clientName,
-      userId: "1",
+      userId: String(autoLoginOutput.userID),
       cl: LoginPageClientLogoPath ?? "",
       fl: LoginFooterLogoPath ?? "",
     });

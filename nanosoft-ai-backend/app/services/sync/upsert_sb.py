@@ -1,5 +1,6 @@
 import psycopg2.extras
 from .config import log
+from .date_utils import normalize_date
 
 
 # ─────────────────────────────────────────────────────────────
@@ -19,8 +20,8 @@ def upsert_sb(cursor, records: list, user_id: int, user_name: str):
 
         # ── COUNT before upsert ───────────────────────────────
         cursor.execute(
-            'SELECT COUNT(*) FROM public."ScheduleBased" WHERE user_name = %s',
-            (user_name,)
+            'SELECT COUNT(*) FROM public."ScheduleBased" WHERE user_name = %s AND user_id = %s',
+            (user_name, user_id)
         )
         before_count = cursor.fetchone()[0]
         log.info(f"    [SB] Records in DB before upsert: {before_count}")
@@ -32,10 +33,10 @@ def upsert_sb(cursor, records: list, user_id: int, user_name: str):
                 # Core Work Order Fields
                 r.get("SBCreMRNo"),
                 r.get("SBCreWorkOrder") or "",
-                r.get("SBCreWoDateTime"),
-                r.get("SBCreGeneratedTtm"),
-                r.get("SBCreActualDate"),
-                r.get("SBCreWoCompletedDate"),
+                normalize_date(r.get("SBCreWoDateTime")),
+                normalize_date(r.get("SBCreGeneratedTtm")),
+                normalize_date(r.get("SBCreActualDate")),
+                normalize_date(r.get("SBCreWoCompletedDate")),
                 r.get("SBCreParentCreationKey"),
                 r.get("SBCreSLAHours"),
                 r.get("SBCreMaintenanceHours"),
@@ -60,10 +61,10 @@ def upsert_sb(cursor, records: list, user_id: int, user_name: str):
                 r.get("SBTechName"),
                 r.get("PMTechRemarks"),
                 r.get("PMSBLastSBRemarks"),
-                r.get("PMSBLastSBDateTime"),
+                normalize_date(r.get("PMSBLastSBDateTime")),
                 r.get("PMSBStaffAssignBy"),
-                r.get("SBTechStartDateTime"),
-                r.get("SBTechEndDateTime"),
+                normalize_date(r.get("SBTechStartDateTime")),
+                normalize_date(r.get("SBTechEndDateTime")),
 
                 # Location
                 r.get("SBCrePPMLattitude"),
@@ -132,37 +133,67 @@ def upsert_sb(cursor, records: list, user_id: int, user_name: str):
                 "Remarks", "FilePath",
                 "CreatedUserID", "CreatedTtm", "UpdatedTtm"
             ) VALUES %s
-            ON CONFLICT (user_name, "SBCreWorkOrder") DO UPDATE SET
-                user_id                  = EXCLUDED.user_id,
-                user_name                = EXCLUDED.user_name,
-                "SBCreWoCompletedDate"   = EXCLUDED."SBCreWoCompletedDate",
-                "IsSBCreWithDraw"        = EXCLUDED."IsSBCreWithDraw",
-                "IsSbCreReschedule"      = EXCLUDED."IsSbCreReschedule",
-                "IsSBCreRework"          = EXCLUDED."IsSBCreRework",
-                "IsSBCreMaterial"        = EXCLUDED."IsSBCreMaterial",
-                "IsActive"               = EXCLUDED."IsActive",
-                "SBCreWithDrawRemarks"   = EXCLUDED."SBCreWithDrawRemarks",
+            ON CONFLICT (user_id, user_name, "SBCreWorkOrder") DO UPDATE SET
+                "SBCreMRNo"            = EXCLUDED."SBCreMRNo",
+                "SBCreWoDateTime"      = EXCLUDED."SBCreWoDateTime",
+                "SBCreGeneratedTtm"    = EXCLUDED."SBCreGeneratedTtm",
+                "SBCreActualDate"      = EXCLUDED."SBCreActualDate",
+                "SBCreWoCompletedDate" = EXCLUDED."SBCreWoCompletedDate",
+                "SBCreParentCreationKey" = EXCLUDED."SBCreParentCreationKey",
+                "SBCreSLAHours"        = EXCLUDED."SBCreSLAHours",
+                "SBCreMaintenanceHours" = EXCLUDED."SBCreMaintenanceHours",
+                "IsSBCreWithDraw"      = EXCLUDED."IsSBCreWithDraw",
+                "IsSbCreReschedule"    = EXCLUDED."IsSbCreReschedule",
+                "IsSBCreRework"        = EXCLUDED."IsSBCreRework",
+                "IsSBCreTechManual"    = EXCLUDED."IsSBCreTechManual",
+                "IsSBCreSupManual"     = EXCLUDED."IsSBCreSupManual",
+                "IsSBCreMaterial"      = EXCLUDED."IsSBCreMaterial",
+                "IsDraft"              = EXCLUDED."IsDraft",
+                "IsActive"             = EXCLUDED."IsActive",
+                "DeleStat"             = EXCLUDED."DeleStat",
+                "SBCreWithDrawRemarks" = EXCLUDED."SBCreWithDrawRemarks",
                 "SBCreRescheduleRemarks" = EXCLUDED."SBCreRescheduleRemarks",
-                "SBCreReworkRemarks"     = EXCLUDED."SBCreReworkRemarks",
-                "SBTechName"             = EXCLUDED."SBTechName",
-                "PMTechRemarks"          = EXCLUDED."PMTechRemarks",
-                "PMSBLastSBRemarks"      = EXCLUDED."PMSBLastSBRemarks",
-                "PMSBLastSBDateTime"     = EXCLUDED."PMSBLastSBDateTime",
-                "PMSBStaffAssignBy"      = EXCLUDED."PMSBStaffAssignBy",
-                "SBTechStartDateTime"    = EXCLUDED."SBTechStartDateTime",
-                "SBTechEndDateTime"      = EXCLUDED."SBTechEndDateTime",
-                "PPMStageName"           = EXCLUDED."PPMStageName",
-                "StageSeqNo"             = EXCLUDED."StageSeqNo",
-                "SBCreSLAHours"          = EXCLUDED."SBCreSLAHours",
-                "SBCreMaintenanceHours"  = EXCLUDED."SBCreMaintenanceHours",
-                "UpdatedTtm"             = EXCLUDED."UpdatedTtm",
-                updated_at               = NOW()
+                "SBCreReworkRemarks"   = EXCLUDED."SBCreReworkRemarks",
+                "SBTechName"           = EXCLUDED."SBTechName",
+                "PMTechRemarks"        = EXCLUDED."PMTechRemarks",
+                "PMSBLastSBRemarks"    = EXCLUDED."PMSBLastSBRemarks",
+                "PMSBLastSBDateTime"   = EXCLUDED."PMSBLastSBDateTime",
+                "PMSBStaffAssignBy"    = EXCLUDED."PMSBStaffAssignBy",
+                "SBTechStartDateTime"  = EXCLUDED."SBTechStartDateTime",
+                "SBTechEndDateTime"    = EXCLUDED."SBTechEndDateTime",
+                "SBCrePPMLattitude"    = EXCLUDED."SBCrePPMLattitude",
+                "SBCrePPMLongitude"    = EXCLUDED."SBCrePPMLongitude",
+                "LocalityCode"         = EXCLUDED."LocalityCode",
+                "LocalityName"         = EXCLUDED."LocalityName",
+                "BuildingName"         = EXCLUDED."BuildingName",
+                "FloorName"            = EXCLUDED."FloorName",
+                "SpotName"             = EXCLUDED."SpotName",
+                "ContractCode"         = EXCLUDED."ContractCode",
+                "ContractName"         = EXCLUDED."ContractName",
+                "DivisionCode"         = EXCLUDED."DivisionCode",
+                "DivisionName"         = EXCLUDED."DivisionName",
+                "DisciplineCode"       = EXCLUDED."DisciplineCode",
+                "DisciplineName"       = EXCLUDED."DisciplineName",
+                "PPMStageName"         = EXCLUDED."PPMStageName",
+                "StageSeqNo"           = EXCLUDED."StageSeqNo",
+                "FrequencyCode"        = EXCLUDED."FrequencyCode",
+                "FrequencyName"        = EXCLUDED."FrequencyName",
+                "ServiceTypCode"       = EXCLUDED."ServiceTypCode",
+                "ServiceTypeName"      = EXCLUDED."ServiceTypeName",
+                "SBCreChargeLedgerKey" = EXCLUDED."SBCreChargeLedgerKey",
+                "SBCreCostLedgerKey"   = EXCLUDED."SBCreCostLedgerKey",
+                "Remarks"              = EXCLUDED."Remarks",
+                "FilePath"             = EXCLUDED."FilePath",
+                "CreatedUserID"        = EXCLUDED."CreatedUserID",
+                "CreatedTtm"           = EXCLUDED."CreatedTtm",
+                "UpdatedTtm"           = EXCLUDED."UpdatedTtm",
+                updated_at             = NOW()
         """, rows, page_size=1000)
 
         # ── COUNT after upsert ────────────────────────────────
         cursor.execute(
-            'SELECT COUNT(*) FROM public."ScheduleBased" WHERE user_name = %s',
-            (user_name,)
+            'SELECT COUNT(*) FROM public."ScheduleBased" WHERE user_name = %s AND user_id = %s',
+            (user_name, user_id)
         )
         after_count = cursor.fetchone()[0]
         log.info(f"    [SB] Records in DB after upsert: {after_count}")

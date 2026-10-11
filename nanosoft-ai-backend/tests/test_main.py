@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 def test_health_check():
     from app.main import chatbot_app
 
-    with patch("app.main.get_pool", return_value=MagicMock()):
+    with patch("app.api.routes.app_endpoints.get_db_cursor", return_value=MagicMock()):
         client = TestClient(chatbot_app)
         response = client.get("/api/health")
 
@@ -30,8 +30,8 @@ def test_session_endpoint_fetch_sessions():
         {"session_id": "sess-001", "title": "Asset Query", "created_at": "2024-01-01T00:00:00", "updated_at": "2024-01-01T00:00:00"}
     ]
 
-    with patch("app.main.get_pool", return_value=MagicMock()), \
-         patch("app.main.get_sessions_for_user", new_callable=AsyncMock, return_value=mock_sessions):
+    with patch("app.api.routes.app_endpoints.get_db_cursor", return_value=MagicMock()), \
+         patch("app.api.routes.app_endpoints.get_sessions_for_user", new_callable=AsyncMock, return_value=mock_sessions):
 
         client = TestClient(chatbot_app)
         response = client.post("/api/session", json={
@@ -52,8 +52,8 @@ def test_websocket_chat_text_message():
 
     mock_response = ("Here are your assets.", "Found assets.", [])
 
-    with patch("app.main.get_pool", return_value=MagicMock()), \
-         patch("app.main.langchain_service.process_query", new_callable=AsyncMock, return_value=mock_response):
+    with patch("app.api.routes.app_endpoints.get_db_cursor", return_value=MagicMock()), \
+         patch("app.services.chat_websocket_handler.langchain_service.process_query", new_callable=AsyncMock, return_value=mock_response):
 
         client = TestClient(chatbot_app)
 
@@ -74,7 +74,46 @@ def test_websocket_chat_text_message():
             # Should receive a response with session_id and response text
             assert "response" in data
             assert data["response"] == "Here are your assets."
-            
+
+
+# Test 4: Check /api/advance/ask-ai/audio
+def test_advance_ask_ai_audio():
+    from app.main import chatbot_app
+
+    mock_transcription = {"transcription": "show assets"}
+    
+    async def mock_stream(*args, **kwargs):
+        yield "data: {\"status\": \"complete\", \"result\": \"mocked\"}\n\n"
+
+    with patch("app.api.advance.routes.router.get_audio_duration_seconds", return_value=5), \
+         patch("app.api.advance.routes.router.get_profile_name_by_external_user_id", return_value=("test-profile", 586)), \
+         patch("app.api.advance.routes.router.get_credits_remaining", return_value=10), \
+         patch("app.api.advance.routes.router.consume_audio_seconds_if_available", return_value=True), \
+         patch("app.api.advance.routes.router.update_daily_history", return_value=True), \
+         patch("app.api.advance.routes.router.convert_audio_to_text", new_callable=AsyncMock, return_value=mock_transcription), \
+         patch("app.api.advance.routes.router.stream_advance_pipeline", side_effect=mock_stream):
+
+        client = TestClient(chatbot_app)
+        
+        # Prepare dummy audio file bytes
+        audio_file = ("test.ogg", b"dummy ogg audio content bytes", "audio/ogg")
+        
+        response = client.post(
+            "/api/advance/ask-ai/audio",
+            data={
+                "session_id": "sess-abc",
+                "user_name": "testuser",
+                "user_id": "123",
+                "audio_seconds": "5"
+            },
+            files={"file": audio_file}
+        )
+
+    # Should succeed and return event-stream
+    assert response.status_code == 200
+    assert "text/event-stream" in response.headers["content-type"]
+    assert "status" in response.text
+
             
             
             
