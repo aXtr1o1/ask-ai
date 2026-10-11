@@ -12,6 +12,7 @@ from app.services.audio_service import convert_audio_to_text, get_audio_duration
 from app.services.quota_service import quota_fallback_service
 from app.services.scoped_memory_service import build_scoped_messages
 from app.services.langchain_service import langchain_service
+from app.services.space_booking_service import space_booking_service
 from app.state import memory_store, MAX_HISTORY, frontend_saved_sessions, lc_memory_for_model, trim_session
 from app.api.routes.app_endpoints import is_migration_in_progress
 
@@ -481,6 +482,7 @@ async def ws_chat_endpoint(websocket: WebSocket):
                             consume_audio_seconds_if_available,
                             external_user_id=user_name,
                             name=sub_user_name,
+                            user_id=user_id,
                             audio_seconds_delta=audio_seconds_effective,
                         )
                         if consumed is False:

@@ -1,3 +1,8 @@
+# Python bytecode caches, anywhere in the repo (covers every project, not
+# just the ones with paths listed below)
+**/__pycache__/
+*.pyc
+
 # nanosof-ai-frontend .gitignore
 nanosoft-ai-frontend/node_modules
 nanosoft-ai-frontend/.pnp

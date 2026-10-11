@@ -387,13 +387,24 @@ def apply_hermes_configuration(
     # 1. Configure model and working directory
     model = agent["model"]
     model_name = model["name"]
-  
+
     run(
         [
             executable, "-p", profile,
             "config", "set",
             "model.default", model_name,
-      
+        ],
+        env=env,
+    )
+    # Without this, Hermes routes model.default through its hosted Nous Portal
+    # catalog (paid, separate billing) instead of calling the provider directly
+    # with the configured API key.
+    model_provider = model["provider"]
+    run(
+        [
+            executable, "-p", profile,
+            "config", "set",
+            "model.provider", model_provider,
         ],
         env=env,
     )
