@@ -6,14 +6,13 @@ import re
 import base64
 from langchain_core.messages import HumanMessage, AIMessage
 from app.config import settings
-from app.services.langchain_service import langchain_service
 from app.services.user_profile_service import update_usage_if_exists, get_credits_remaining, consume_audio_seconds_if_available, get_graph_count_and_limit, get_user_usage_stats, update_daily_history, calculate_credits
 from app.services.postgres_service import save_session_to_postgres_service
 from app.services.audio_service import convert_audio_to_text, get_audio_duration_seconds
 from app.services.quota_service import quota_fallback_service
 from app.services.scoped_memory_service import build_scoped_messages
+from app.services.langchain_service import langchain_service
 from app.state import memory_store, MAX_HISTORY, frontend_saved_sessions, lc_memory_for_model, trim_session
-from app.services.space_booking_service import space_booking_service
 from app.api.routes.app_endpoints import is_migration_in_progress
 
 logger = logging.getLogger('chat_websocket')
@@ -28,21 +27,7 @@ async def _should_replay_previous_query(reply: str, prev_query: str, prev_assist
     Replaces matching the previous answer against a fixed list of offer phrases
     and matching the previous question against a fixed list of facility keywords.
     """
-    prompt = (
-        "Below is the last question the user asked and the assistant's answer. "
-        f'The user just replied: "{reply}"\n\n'
-        f'Previous question: "{prev_query}"\n'
-        f'Previous answer: "{prev_assistant}"\n\n'
-        "Does that reply most naturally mean 'yes, show me that data / more detail'? "
-        'Respond with ONLY one word: "yes" or "no".'
-    )
-    try:
-        ai_msg = await asyncio.to_thread(langchain_service.model.invoke, [HumanMessage(content=prompt)])
-        answer = (ai_msg.content or "").strip().lower()
-    except Exception as e:
-        logger.error("❌ Replay-intent classification failed: %s", e)
-        return False
-    return answer.startswith("yes")
+    return reply.strip().lower() in {"yes", "y", "yeah", "yep", "sure", "okay", "ok"}
 
 
 async def _expand_affirmative_from_history(user_query: str, session_data: dict) -> str:
@@ -84,21 +69,9 @@ async def _classify_yes_no(reply_text: str) -> str:
     reply_text = (reply_text or "").strip()
     if not reply_text:
         return "other"
-    prompt = (
-        "The user was just asked a yes/no confirmation question. Classify their reply.\n"
-        f'Reply: "{reply_text}"\n\n'
-        'Respond with ONLY one word: "yes", "no", or "other" '
-        '("other" = neither a clear yes nor a clear no - e.g. a correction or a new question).'
-    )
-    try:
-        ai_msg = await asyncio.to_thread(langchain_service.model.invoke, [HumanMessage(content=prompt)])
-        answer = (ai_msg.content or "").strip().lower()
-    except Exception as e:
-        logger.error("❌ Yes/no classification failed: %s", e)
-        return "other"
-    if "yes" in answer:
+    if reply_text.lower() in {"yes", "y", "yeah", "yep", "sure", "okay", "ok"}:
         return "yes"
-    if "no" in answer:
+    if reply_text.lower() in {"no", "n", "nope", "nah"}:
         return "no"
     return "other"
 
@@ -130,23 +103,7 @@ async def _classify_dataset_reply(reply: str, pending_question: str) -> str:
     reply = (reply or "").strip()
     if not reply:
         return "new_question"
-    prompt = (
-        "The assistant asked the user which dataset they meant, in reply to this question:\n"
-        f'"{pending_question}"\n\n'
-        f'The user just replied: "{reply}"\n\n'
-        "Datasets: assets, ppm, bdm, fa, sb.\n"
-        "Classify the reply as exactly ONE of: assets, ppm, bdm, fa, sb, all, new_question.\n"
-        '- Use "all" if they want every dataset.\n'
-        '- Use "new_question" if the reply does not answer which dataset at all — '
-        "it is an unrelated new question.\n"
-        "Respond with ONLY that one word."
-    )
-    try:
-        ai_msg = await asyncio.to_thread(langchain_service.model.invoke, [HumanMessage(content=prompt)])
-        answer = (ai_msg.content or "").strip().lower()
-    except Exception as e:
-        logger.error("❌ Dataset-reply classification failed: %s", e)
-        return "new_question"
+    answer = reply.lower()
     for key in (*_MODULE_KEYS, "all"):
         if key in answer:
             return key
@@ -857,9 +814,12 @@ async def ws_chat_endpoint(websocket: WebSocket):
 
 # Changes done by sanjeevan
             try:
+                streamed_to_frontend = False
                 # ── Credits gate: if credits_remaining == 0, skip model ───────
                 try:
-                    credits_remaining = await asyncio.to_thread(get_credits_remaining, user_name, sub_user_name, user_id)  # TODO: swap to real external user id from auth
+                    credits_remaining = await asyncio.to_thread(
+                        get_credits_remaining, user_name, sub_user_name, user_id
+                    )
                 except Exception as e:
                     logger.warning("⚠️ credits check failed (continuing): %s", str(e)[:200])
                     credits_remaining = None
@@ -871,62 +831,45 @@ async def ws_chat_endpoint(websocket: WebSocket):
                 else:
                     if is_space_booking:
                         logger.info("🚀 Routing query to SpaceBookingService")
-                        final_response_text, context_summary, _ = await space_booking_service.handle_space_booking(
-                            messages,
-                            user_name=user_name,
-                            sub_user_name=sub_user_name,
-                            session_id=session_id
+                        final_response_text, context_summary, _ = (
+                            await space_booking_service.handle_space_booking(
+                                messages,
+                                user_name=user_name,
+                                sub_user_name=sub_user_name,
+                                session_id=session_id,
+                            )
                         )
                     else:
-                        # ── Graph gate: if graph_count > graph_limit, skip model ───
-                        try:
-                            if is_graph:
-                                graph_info = await asyncio.to_thread(get_graph_count_and_limit, user_name, sub_user_name, user_id)
-                            else:
-                                graph_info = None
-                        except Exception as e:
-                            logger.warning("⚠️ graph check failed (continuing): %s", str(e)[:200])
-                            graph_info = None
+                        logger.info(
+                            "🚀 Routing normal chat query to LangChain | session=%s",
+                            session_id,
+                        )
+                        final_response_text, context_summary, _ = (
+                            await langchain_service.process_query(
+                                messages,
+                                user_name=user_name,
+                                user_id=user_id,
+                                session_id=session_id,
+                                is_graph=is_graph,
+                                is_after_clarification=memory_store[session_id].get(
+                                    "is_after_clarification", False
+                                ),
+                                is_all_datasets=memory_store[session_id].get(
+                                    "is_all_datasets", False
+                                ),
+                            )
+                        )
 
-                        if is_graph and graph_info is not None:
-                            graph_count, graph_limit = graph_info
-                            # If graph_count already reached the allowed limit, block the model call.
-                            # This avoids "count crosses the limit in the same request" behavior.
-                            if graph_count >= graph_limit:
-                                final_response_text = "Your graph credits is over. Please recharge/upgrade your plan to continue."
-                                context_summary = final_response_text
-                                logger.info(
-                                    "⛔ Graph exhausted | name=%s graph_count=%s graph_limit=%s",
-                                    user_name,
-                                    graph_count,
-                                    graph_limit,
-                                )
-                            else:
-                                final_response_text, context_summary, _ = await langchain_service.process_query(
-                                messages,
-                                user_name=user_name,
-                                user_id=user_id,
-                                session_id=session_id,
-                                is_graph=is_graph,
-                                is_after_clarification=memory_store[session_id].get("is_after_clarification", False),
-                                is_all_datasets=memory_store[session_id].get("is_all_datasets", False),
-                            )
-                        else:
-                            final_response_text, context_summary, _ = await langchain_service.process_query(
-                                messages,
-                                user_name=user_name,
-                                user_id=user_id,
-                                session_id=session_id,
-                                is_graph=is_graph,
-                                is_after_clarification=memory_store[session_id].get("is_after_clarification", False),
-                                is_all_datasets=memory_store[session_id].get("is_all_datasets", False),
-                            )
+                    logger.info("✅ LangChain response generated | session=%s", session_id)
+                    logger.info(
+                        "🧠 context_summary for lc_memory: %s",
+                        str(context_summary)[:80],
+                    )
 
                     logger.info(f"✅ Response generated for session_id: {session_id}")
-                    logger.info(f"🧠 context_summary for lc_memory: {context_summary[:80]}")
 
             except Exception as e:
-                logger.error(f"❌ LangChain error: {e}", exc_info=True)
+                logger.error(f"❌ LangChain request failed: {e}", exc_info=True)
                 # ✅ Send specific message based on error type
                 if quota_fallback_service.is_quota_error(e):
                     logger.warning("⚠️ Quota error caught in main.py - showing menu to user")
@@ -961,10 +904,11 @@ async def ws_chat_endpoint(websocket: WebSocket):
                 
                 context_summary = final_response_text
 
-            await websocket.send_text(json.dumps({
-                "session_id": session_id,
-                "response":   final_response_text
-            }))
+            if not streamed_to_frontend:
+                await websocket.send_text(json.dumps({
+                    "session_id": session_id,
+                    "response":   final_response_text
+                }))
             await websocket.send_text("[DONE]")
             
 # Changes done by sanjeevan
@@ -1120,21 +1064,6 @@ async def ws_chat_endpoint(websocket: WebSocket):
             # ── Always clear the clarification flags after each processed turn ──
             memory_store[session_id]["is_after_clarification"] = False
             memory_store[session_id]["is_all_datasets"] = False
-            # ── Stash pending table data if response ends with table question
-            # ── langchain_service stores p_list_for_model on self for this purpose
-            pending_table = getattr(langchain_service, "_last_pending_table", None)
-            if pending_table:
-                memory_store[session_id]["pending_table"] = pending_table
-                memory_store[session_id]["pending_table_context"] = _build_table_context(context_summary, query_to_store)
-                memory_store[session_id]["pending_search_context"] = getattr(
-                    langchain_service, "_last_search_context", None
-                )
-                langchain_service._last_pending_table = None  # clear after stashing
-                langchain_service._last_search_context = None
-                logger.info(f"📋 Stashed pending_table | records={len(pending_table)} | context_saved=True")
-
-
-
             memory_store[session_id]["history"].append({
                 "query":     query_to_store,
                 "assistant": final_response_text,  # full data → DB → frontend display

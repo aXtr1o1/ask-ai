@@ -1,0 +1,35 @@
+agent:
+  name: ask-ai
+  description: ASK-AI Hermes development agent
+  profile: ask-ai-dev
+
+  model:
+    provider: google
+    api_key_env: GOOGLE_API_KEY
+    name: gemini-3.1-pro-preview
+  
+
+  behavior:
+    system_prompt_file: ${PROJECT_HOME}/prompt/system.md
+    show_reasoning: false
+    stream_reasoning: false
+
+  runtime:
+    working_directory: ${PROJECT_HOME}
+    host: 127.0.0.1
+    port: 9120
+    isolated: true
+    timeout_seconds: 180
+
+  skills:
+    directories:
+      - ${PROJECT_HOME}/skills/formatting
+      - ${PROJECT_HOME}/skills/nanosoft_postgree
+
+  tools:
+    directory: ${PROJECT_HOME}/tools
+    database:
+      read_only: true
+
+  logging:
+    level: INFO

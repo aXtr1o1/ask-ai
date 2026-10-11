@@ -27,6 +27,7 @@ from google.genai import types
 
 from app.api.advance.Formatting_agent.prompt   import build_formatting_prompt
 from app.api.advance.Formatting_agent._helpers import _log_input, _log_output
+from app.api.advance.Formatting_agent.dashboard_rules import DASHBOARD_FORMATTING_INSTRUCTIONS
 from app.api.advance.gemini_stream             import stream_with_thoughts
 
 logger = logging.getLogger("advance.formatting")
@@ -78,6 +79,10 @@ def format_response(
     # Dashboard component list produced by DashboardComposer (deterministic, no LLM).
     # May be an empty list if composition was skipped or failed gracefully.
     dashboard         = formatting_context.get("dashboard",          [])
+    dashboard_rules   = formatting_context.get(
+        "formatting_instructions",
+        DASHBOARD_FORMATTING_INSTRUCTIONS,
+    )
 
     # Extract component titles + types for the prompt — structure only, no values.
     # The LLM uses this to reference the exact visuals the user is seeing.
@@ -127,7 +132,7 @@ def format_response(
         response_format,
         shape_descriptor  = shape_descriptor,
         dashboard_summary = dashboard_summary,
-    )
+    ) + "\n\n" + dashboard_rules
 
     # ── Stream LLM ────────────────────────────────────────────────────────────
     config = types.GenerateContentConfig(

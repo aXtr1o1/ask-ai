@@ -75,6 +75,12 @@ interface Message {
   stage?: string;
   stages?: any[];
   streamContent?: string;
+  advanceActivities?: Array<{
+    status: "tool_started" | "tool_completed" | "activity";
+    tool?: string;
+    message?: string;
+    success?: boolean;
+  }>;
   isRetrieving?: boolean;
 }
 
@@ -2012,6 +2018,14 @@ const getAdvanceHistoryText = (m: Message): string => {
   }
 
   // Actual Advanced formatter response
+  if (
+    result.formatted_result &&
+    typeof result.formatted_result.explanation === "string" &&
+    result.formatted_result.explanation.trim()
+  ) {
+    return result.formatted_result.explanation;
+  }
+
   if (typeof result.explanation === "string" && result.explanation.trim()) {
     return result.explanation;
   }
@@ -3988,9 +4002,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
         const sc = document.getElementById("active-stream-container");
         if (sc) {
           const defaultText = sc.querySelector(".default-action-text");
-          if (defaultText) {
-            sc.innerHTML = ""; // clear default text to make way for actual stream
-          }
+          if (defaultText) defaultText.remove();
         }
 
         // Update streamContent flag on the first chunk so UI transitions to the terminal
@@ -4022,7 +4034,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
         const sc = document.getElementById("active-stream-container");
         if (sc) sc.innerHTML = "";
       },
-      (data) => {
+      async (data) => {
         // Complete — finalize the Advanced response and persist the session.
         charQueue.length = 0;
         isFlushing = false;
@@ -4050,7 +4062,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
         setMessages(updated);
 
         // Persist the completed Advanced chat to PostgreSQL.
-        void saveChatHistory(sessionId, updated);
+        await saveChatHistory(sessionId, updated);
 
         setIsLoading(false);
       },
@@ -4070,7 +4082,26 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
       null,
       sessionId,
       loggedInUser ?? "",                                        // user_name → same as WS sends as "userName"
-      userIdInt != null ? String(userIdInt) : undefined          // user_id   → same as WS sends as "userId"
+      userIdInt != null ? String(userIdInt) : undefined,         // user_id   → same as WS sends as "userId"
+      (activity) => {
+        setMessages(prev => {
+          const updated = [...prev];
+          const last = updated[updated.length - 1];
+          if (last && last.role === "ai") {
+            last.streamContent = "started";
+            last.advanceActivities = [
+              ...(last.advanceActivities || []),
+              {
+                status: activity.status,
+                tool: activity.tool,
+                message: activity.message,
+                success: activity.success,
+              },
+            ];
+          }
+          return updated;
+        });
+      }
     );
   };
 

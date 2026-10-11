@@ -1,0 +1,11 @@
+{
+  "timestamp_utc": "2026-10-11T08:19:31.219178+00:00",
+  "profile": "ask-ai-dev",
+  "mcp_server": "postgres",
+  "mcp_tool": "postgres_query",
+  "mcp_verified": true,
+  "gateway_start_requested": true,
+  "backend_port": 9120,
+  "backend_start_requested": true,
+  "model_prompt_skills_applied": true
+}
