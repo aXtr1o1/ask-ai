@@ -74,6 +74,17 @@ logger = logging.getLogger("advance.dashboard_composer")
 def _is_numeric(v: Any) -> bool:
     """True for int/float but NOT bool (bools are ints in Python)."""
     return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _looks_numeric_string(v: str) -> bool:
+    """True if a string value is really just a number written as text (e.g. a
+    count serialised to str). Such a value is a metric, not a category label,
+    regardless of which field it came from."""
+    try:
+        float(v)
+        return True
+    except ValueError:
+        return False
 def _is_currency(vals: list[float]) -> bool:
     """
     Detect currency by value pattern alone — no field name needed.
@@ -539,8 +550,18 @@ def _find_low_cardinality_key(records: list[dict]) -> tuple[str | None, list[str
         if _looks_like_date(sample.get(k, "")):
             continue
         all_vals = [str(r.get(k, "")).strip() for r in records if r.get(k)]
+        # A number written as text (e.g. a stringified count) is a metric, not
+        # a category — treating it as one produces bare-digit KPI titles like
+        # "1" / "3" with no meaning on their own.
+        if all_vals and all(_looks_numeric_string(v) for v in all_vals):
+            continue
         unique_vals = set(v for v in all_vals if v)
         n_unique = len(unique_vals)
+        # A field where every value is distinct (e.g. a name/ID column) has no
+        # real grouping value — it would produce one KPI tile per row instead
+        # of an actual distribution, so at least one value must repeat.
+        if n_unique >= len(all_vals):
+            continue
         # Low cardinality: 2–12 unique values, covering at least 60% of records
         if 2 <= n_unique <= 12 and len(all_vals) >= len(records) * 0.6:
             # Prefer smaller cardinality (more chart-friendly)
@@ -719,7 +740,10 @@ def _compose_list_of_dicts(
         n_unique = len(lc_vals)
         if n_unique <= 6:
             for val, cnt in sorted(counts.items(), key=lambda x: -x[1]):
-                components_prefix.append(_kpi(val, cnt))
+                # The raw category value becomes the title (e.g. "True") — attach the
+                # source field as subtitle so downstream readers (and the Formatting
+                # Agent) know what that value actually belongs to, not just its label.
+                components_prefix.append(_kpi(val, cnt, subtitle=_humanise_key(lc_key)))
             components_prefix.append(_donut_chart(dist_title, "category", "count", grouped))
             logger.info("[DashboardComposer] → KPI cards + donut (key=%s, n=%d)", lc_key, n_unique)
 
