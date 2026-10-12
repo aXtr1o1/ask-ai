@@ -372,11 +372,11 @@ def apply_hermes_configuration(
 
     profile = agent["profile"]
 
+    local_appdata = os.environ.get("LOCALAPPDATA")
     profile_home = (
-        Path(os.environ["LOCALAPPDATA"])
-        / "hermes"
-        / "profiles"
-        / profile
+        Path(local_appdata) / "hermes" / "profiles" / profile
+        if local_appdata
+        else Path.home() / ".hermes" / "profiles" / profile
     )
 
     if not profile_home.is_dir():
