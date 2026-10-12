@@ -462,15 +462,43 @@ async def backend_stream(
                 "content": "Sending question to Agent",
             })
 
-            # Reuse the existing streaming implementation.
-            response = await stream_message(
-                conversation_id,
-                ChatRequest(
-                    user_id=user_id,
-                    message=body.message,
-                ),
-                request,
+            # Reuse the existing streaming implementation. If the caller
+            # overlaps another request on the same conversation, isolate this
+            # independent request instead of returning a 409 to the UI.
+            chat_request = ChatRequest(
+                user_id=user_id,
+                message=body.message,
             )
+            try:
+                response = await stream_message(
+                    conversation_id, chat_request, request
+                )
+            except HTTPException as exc:
+                if (
+                    exc.status_code != 409
+                    or exc.detail != "Conversation already processing a message"
+                ):
+                    raise
+                fallback = await asyncio.to_thread(
+                    create_conversation_for_user, user_id
+                )
+                conversation_id = fallback["conversation_id"]
+                log.info(
+                    "Conversation busy; isolated overlapping request "
+                    "user_id=%s conversation_id=%s",
+                    user_id,
+                    conversation_id,
+                )
+                yield sse({
+                    "type": "conversation.ready",
+                    "run_id": run_id,
+                    "conversation_id": str(conversation_id),
+                    "profile": result["profile"],
+                    "isolated": True,
+                })
+                response = await stream_message(
+                    conversation_id, chat_request, request
+                )
 
             # Forward Hermes SSE chunks to the backend.
             async for chunk in response.body_iterator:
@@ -595,6 +623,8 @@ async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request:
         stopped = threading.Event()
         q: queue.Queue[tuple[str, str | None]] = queue.Queue()
         stderr_session = {"id": None}
+        stdout_tail: list[str] = []
+        stderr_tail: list[str] = []
         tool_events: list[dict] = []
         db_query_invoked = False
         db_query_succeeded = False
@@ -651,6 +681,8 @@ async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request:
                     for line in process.stdout:
                         if stopped.is_set():
                             break
+                        stdout_tail.append(line.rstrip())
+                        del stdout_tail[:-20]
                         q.put(("stdout", line))
                 except Exception:
                     log.exception("Hermes stdout reader failed")
@@ -665,6 +697,8 @@ async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request:
                         message = line.strip()
                         if not message:
                             continue
+                        stderr_tail.append(message[:1000])
+                        del stderr_tail[:-20]
                         if message.lower().startswith("session_id:"):
                             stderr_session["id"] = message.split(":", 1)[1].strip()
                             log.info("Hermes session ID: %s", stderr_session["id"])
@@ -684,6 +718,19 @@ async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request:
                 if await request.is_disconnected():
                     return
                 if time.monotonic() - started > RUN_TIMEOUT_SECONDS:
+                    log.error(
+                        "Hermes timeout diagnostics run_id=%s profile=%s "
+                        "user_id=%s elapsed_seconds=%.1f process_running=%s "
+                        "returncode=%s stdout_tail=%s stderr_tail=%s",
+                        rid,
+                        conv["hermes_profile"],
+                        body.user_id,
+                        time.monotonic() - started,
+                        process is not None and process.poll() is None,
+                        process.poll() if process is not None else None,
+                        stdout_tail[-10:],
+                        stderr_tail[-10:],
+                    )
                     raise TimeoutError("Hermes response timed out")
                 try:
                     typ, payload = await asyncio.to_thread(q.get, True, 0.5)

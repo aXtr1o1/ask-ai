@@ -424,22 +424,6 @@ def apply_hermes_configuration(
         ],
         env=env,
     )
-    reasoning_effort = (
-    agent.get("model", {})
-    .get("reasoning_effort", "ultra")
-)
-
-    run(
-        [
-            executable,
-            "-p", profile,
-            "config", "set",
-            "agent.reasoning_effort",
-            reasoning_effort,
-        ],
-        env=env,
-    )
-
     working_directory = agent.get(
         "runtime", {}
     ).get("working_directory", str(ROOT))
