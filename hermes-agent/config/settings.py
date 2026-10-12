@@ -6,7 +6,7 @@ import yaml
 from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(PROJECT_ROOT / '.env', override=True)
+load_dotenv(PROJECT_ROOT / '.env', override=False)
 
 
 def get_project_home() -> Path:
@@ -37,13 +37,15 @@ def load_system_prompt() -> str:
     path = resolve_path(load_agent_config()['agent']['behavior']['system_prompt_file'])
     return path.read_text(encoding='utf-8')
 
-
+DATABASE_IPADDRESS = os.getenv('DATABASE_IPADDRESS', 'localhost')
+PORT = int(os.getenv('PORT', '5432'))
+DATABASE = os.getenv('DATABASE', 'nanosoft_ask')
 DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
 ADMIN_DATABASE_URL = os.getenv('ADMIN_DATABASE_URL', '')
 HERMES_EXECUTABLE = os.getenv('HERMES_EXECUTABLE', 'hermes')
 HERMES_PROFILE = os.getenv('HERMES_PROFILE', 'ask-ai-dev')
 HERMES_RESUME_FLAG = os.getenv('HERMES_RESUME_FLAG', '--resume')
-RUN_TIMEOUT_SECONDS = int(os.getenv('HERMES_TIMEOUT_SECONDS', '180'))
+RUN_TIMEOUT_SECONDS = int(os.getenv('HERMES_TIMEOUT_SECONDS', '120'))
 HERMES_API_KEY = os.getenv('HERMES_API_KEY', '')
 if RUN_TIMEOUT_SECONDS <= 0:
     raise ValueError('HERMES_TIMEOUT_SECONDS must be positive')

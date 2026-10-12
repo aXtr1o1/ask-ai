@@ -27,7 +27,11 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-
+from app.provisioning import (
+    get_tenant_database_url,
+    get_user_provisioning,
+    provision_user_agent,
+)
 from config.settings import (
     ADMIN_DATABASE_URL,
     HERMES_API_KEY,
@@ -43,7 +47,7 @@ log = logging.getLogger("askai")
 
 PROJECT_HOME = get_project_home()
 HERMES_WORKING_DIR = Path(os.getenv("HERMES_WORKING_DIR", str(PROJECT_HOME))).resolve()
-RUN_TIMEOUT_SECONDS = int(os.getenv("RUN_TIMEOUT_SECONDS", "600"))
+RUN_TIMEOUT_SECONDS = int(os.getenv("RUN_TIMEOUT_SECONDS", "120"))
 HERMES_RETRY_COUNT = int(os.getenv("HERMES_RETRY_COUNT", "1"))
 PROFILE_RE = re.compile(r"^ask-ai-(?:dev|[0-9]+)$")
 # The application intentionally requires a successful *data* query, not just schema discovery.
@@ -113,23 +117,39 @@ class BackendStreamRequest(BaseModel):
 def agent_for(user_id: int):
     with db_connect() as db:
         row = db.execute(
-            "SELECT user_id, postgres_role "
-            "FROM public.hermes_user_config WHERE user_id=%s AND is_active=TRUE",
+            """
+            SELECT
+                user_id,
+                hermes_profile,
+                postgres_role
+            FROM public.hermes_user_config
+            WHERE user_id = %s
+              AND is_active = TRUE
+            """,
             (user_id,),
         ).fetchone()
+
     if not row:
-        raise HTTPException(403, "No active Hermes profile for user")
-    row["hermes_profile"] = HERMES_PROFILE
-    return row
+        raise HTTPException(
+            status_code=403,
+            detail="User agent is not provisioned"
+        )
 
+    return dict(row)
 
-def database_environment() -> dict[str, str]:
-    """Return the subprocess environment for the single configured database."""
-    database_url = os.getenv("DATABASE_URL", "").strip()
-    if not database_url:
-        raise HTTPException(503, "DATABASE_URL is not configured for Hermes")
+def database_environment(user_id: int):
+    tenant_database_url = get_tenant_database_url(user_id)
+
+    if not tenant_database_url:
+        raise RuntimeError(
+            f"Database credentials unavailable for user {user_id}"
+        )
+
     environment = os.environ.copy()
-    environment["DATABASE_URL"] = database_url
+    environment.pop("ADMIN_DATABASE_URL", None)
+    environment["DATABASE_URL"] = tenant_database_url
+    environment["ASKAI_USER_ID"] = str(user_id)
+
     return environment
 
 
@@ -146,9 +166,13 @@ def model_environment() -> dict[str, str]:
 
 
 def validate_user_profile(user_id: int, profile: str) -> None:
-    if profile != HERMES_PROFILE:
-        raise HTTPException(403, "Hermes profile is not authorized for this user")
+    agent = agent_for(user_id)
 
+    if profile != agent["hermes_profile"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Hermes profile is not authorized for this user"
+        )
 
 def create_conversation_for_user(
     user_id: int,
@@ -237,6 +261,55 @@ def sse(event: dict) -> str:
     return f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
 
 
+def hermes_profile_exists(profile: str) -> bool:
+    result = subprocess.run(
+        [HERMES_EXECUTABLE, "profile", "show", profile],
+        cwd=get_project_home(),
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+def hermes_mcp_registered(profile: str) -> bool:
+    result = subprocess.run(
+        [HERMES_EXECUTABLE, "-p", profile, "mcp", "list"],
+        cwd=get_project_home(),
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    output = result.stdout + result.stderr
+    return result.returncode == 0 and "postgres-query" in output
+
+
+def ensure_user_agent(user_id: int) -> dict:
+    existing = get_user_provisioning(user_id)
+    expected_profile = f"ask-ai-{user_id}"
+
+    if (
+        existing
+        and existing["status"] == "active"
+        and existing["hermes_profile"] == expected_profile
+        and hermes_profile_exists(expected_profile)
+        and hermes_mcp_registered(expected_profile)
+    ):
+        return {
+            "created": False,
+            "profile": expected_profile,
+        }
+
+    # New or partially provisioned user:
+    # Create/repair DB role, schema, profile and MCP.
+    result = provision_user_agent(user_id)
+
+    return {
+        "created": result["operation"] == "created",
+        "profile": result["hermes_profile"],
+    }
 def parse_event(raw: dict, run_id: str) -> dict | None:
     kind = raw.get("type")
     if kind == "system" and raw.get("subtype") == "init":
@@ -318,35 +391,118 @@ def health():
         "mode": "Hermes CLI stream-json",
     }
 
-
 @app.post("/stream", dependencies=[Depends(require_token)])
-async def backend_stream(body: BackendStreamRequest, request: Request):
-    """Stream one backend-authorized user message through Hermes.
+async def backend_stream(
+    body: BackendStreamRequest,
+    request: Request,
+):
+    async def events():
+        run_id = str(uuid.uuid4())
+        user_id = body.user_id
 
-    The backend owns authentication, frontend delivery, and response formatting.
-    Hermes only resolves the configured user profile, restores conversation
-    context, runs the LLM, and returns normalized SSE events.
-    """
-    conversation_id = body.conversation_id
-    if conversation_id is None:
-        conversation = await asyncio.to_thread(
-            create_conversation_for_user, body.user_id
-        )
-        conversation_id = conversation["conversation_id"]
-    else:
-        # NanoSoft supplies a stable conversation ID for its chat session.
-        # Create the Hermes record on the first request, then reuse it.
-        await asyncio.to_thread(
-            create_conversation_for_user, body.user_id, conversation_id
-        )
+        yield sse({
+            "type": "run.started",
+            "run_id": run_id,
+            "user_id": user_id,
+        })
 
-    return await stream_message(
-        conversation_id,
-        ChatRequest(user_id=body.user_id, message=body.message),
-        request,
+        yield sse({
+            "type": "activity.update",
+            "run_id": run_id,
+            "stage": "provisioning_check",
+            "content": "Checking ASK-AI user environment",
+        })
+
+        try:
+            # Provision before creating the conversation.
+            result = await asyncio.to_thread(
+                ensure_user_agent, user_id
+            )
+
+            if result["created"]:
+                yield sse({
+                    "type": "activity.update",
+                    "run_id": run_id,
+                    "stage": "provisioning_completed",
+                    "content": (
+                        "PostgreSQL role, restricted views, "
+                        "Hermes profile and MCP are ready"
+                    ),
+                })
+            else:
+                yield sse({
+                    "type": "activity.update",
+                    "run_id": run_id,
+                    "stage": "provisioning_reused",
+                    "content": "Existing ASK-AI agent loaded",
+                })
+
+            if await request.is_disconnected():
+                return
+
+            conversation = await asyncio.to_thread(
+                create_conversation_for_user,
+                user_id,
+                body.conversation_id,
+            )
+
+            conversation_id = conversation["conversation_id"]
+
+            yield sse({
+                "type": "conversation.ready",
+                "run_id": run_id,
+                "conversation_id": str(conversation_id),
+                "profile": result["profile"],
+            })
+
+            yield sse({
+                "type": "activity.update",
+                "run_id": run_id,
+                "stage": "agent_starting",
+                "content": "Sending question to Agent",
+            })
+
+            # Reuse the existing streaming implementation.
+            response = await stream_message(
+                conversation_id,
+                ChatRequest(
+                    user_id=user_id,
+                    message=body.message,
+                ),
+                request,
+            )
+
+            # Forward Hermes SSE chunks to the backend.
+            async for chunk in response.body_iterator:
+                if await request.is_disconnected():
+                    break
+                yield chunk
+
+        except asyncio.CancelledError:
+            raise
+
+        except Exception:
+            log.exception(
+                "ASK-AI request failed for user_id=%s",
+                user_id,
+            )
+
+            yield sse({
+                "type": "run.error",
+                "run_id": run_id,
+                "message": (
+                    "ASK-AI initialization or execution failed"
+                ),
+            })
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+        },
     )
-
-
 @app.put("/admin/user-agents", dependencies=[Depends(require_token)])
 def provision(body: UserAgentInput):
     if not PROFILE_RE.fullmatch(body.hermes_profile):
@@ -464,9 +620,10 @@ async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request:
                 })
             if prompt is None:
                 raise RuntimeError("Hermes retry prompt was not prepared")
+            agent_config = agent_for(body.user_id)
 
             command = [
-                HERMES_EXECUTABLE, "-p", conv["hermes_profile"], "chat",
+                HERMES_EXECUTABLE, "-p", agent_config["hermes_profile"], "chat",
                 "--oneshot", "-q", prompt, "--format", "stream-json",
             ]
             if conv["hermes_session_id"]:
@@ -474,7 +631,7 @@ async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request:
             if not HERMES_WORKING_DIR.is_dir():
                 raise RuntimeError(f"HERMES_WORKING_DIR does not exist: {HERMES_WORKING_DIR}")
 
-            process_environment = database_environment()
+            process_environment = database_environment(body.user_id)
             process_environment.update(model_environment())
             log.info(
                 "Starting Hermes profile=%s for user_id=%s",

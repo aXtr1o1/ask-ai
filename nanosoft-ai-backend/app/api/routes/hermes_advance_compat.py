@@ -43,12 +43,10 @@ async def ask_ai(request: HermesAdvanceRequest) -> StreamingResponse:
         try:
             source_id = int(request.user_id) if request.user_id.strip() else 1
             user_id = settings.HERMES_USER_ID_MAP.get(source_id, source_id)
-            # Keep one stable Hermes conversation per NanoSoft session. UUID5
-            # also handles legacy non-UUID frontend session IDs deterministically.
-            conversation_id = str(uuid.uuid5(
-                uuid.NAMESPACE_URL,
-                f"nanosoft-advance:{user_id}:{request.session_id.strip()}",
-            ))
+            # Advance requests are independent work items. A fresh conversation
+            # lets concurrent requests run in separate Hermes processes without
+            # sharing history or contending for the conversation lock.
+            conversation_id = str(uuid.uuid4())
 
             logger.info(
                 "➡️ Advance compatibility request -> Hermes | source_user_id=%s "
