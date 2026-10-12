@@ -1,0 +1,48 @@
+[project]
+name = "ask-ai-hermes"
+version = "0.1.0"
+description = "Hermes Agent Integration for ASK-AI"
+requires-python = ">=3.11"
+
+dependencies = [
+    "fastapi",
+    "requests",
+    "uvicorn[standard]",
+    "tenacity",
+    "sqlalchemy[asyncio]>=2.0",
+    "asyncpg",
+    "alembic",
+    "PyJWT[crypto]",
+    "structlog",
+    "langchain",
+    "langchain-core",
+    "langchain-google-genai",
+    "langgraph-checkpoint-postgres",
+    "psycopg[binary,pool]",
+    "langgraph",
+    "langchain-community",
+    "opentelemetry-api",
+    "opentelemetry-sdk",
+    "opentelemetry-instrumentation-fastapi",
+    "opentelemetry-exporter-otlp",
+    "httpx",
+    "pydantic",
+    "pydantic-settings",
+    "python-dotenv",
+    "pyyaml>=6.0.3",
+    "mcp>=1,<2",
+]
+
+[project.optional-dependencies]
+
+dev=[
+    "pytest",
+    "pytest-asyncio",
+    "ruff"
+]
+
+[tool.uv]
+package = false 
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

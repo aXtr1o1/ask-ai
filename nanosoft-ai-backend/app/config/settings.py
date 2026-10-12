@@ -37,3 +37,17 @@ LOGIN_PASSWORD = os.getenv("SYNC_LOGIN_PASSWORD", "test_pass")
 
 # Admin API key — used to authenticate /user/* endpoints
 APP_API_KEY = os.getenv("APP_API_KEY", "")
+HERMES_API_URL = os.getenv("HERMES_API_URL", "").rstrip("/")
+HERMES_API_KEY = os.getenv("HERMES_API_KEY", "")
+HERMES_TIMEOUT_SECONDS = int(os.getenv("HERMES_TIMEOUT_SECONDS", "600"))
+HERMES_ENABLED = os.getenv("HERMES_ENABLED", "true").strip().lower() in {
+    "1", "true", "yes", "on",
+}
+HERMES_BYPASS_QUOTA = os.getenv("HERMES_BYPASS_QUOTA", "true").strip().lower() in {
+    "1", "true", "yes", "on",
+}
+HERMES_USER_ID_MAP: dict[int, int] = {}
+for _mapping in os.getenv("HERMES_USER_ID_MAP", "").split(","):
+    if _mapping.strip():
+        _source, _target = _mapping.split(":", 1)
+        HERMES_USER_ID_MAP[int(_source.strip())] = int(_target.strip())

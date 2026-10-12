@@ -27,6 +27,7 @@ from google.genai import types
 
 from app.api.advance.Formatting_agent.prompt   import build_formatting_prompt
 from app.api.advance.Formatting_agent._helpers import _log_input, _log_output
+from app.api.advance.Formatting_agent.dashboard_rules import DASHBOARD_FORMATTING_INSTRUCTIONS
 from app.api.advance.gemini_stream             import stream_with_thoughts
 
 logger = logging.getLogger("advance.formatting")
@@ -78,11 +79,22 @@ def format_response(
     # Dashboard component list produced by DashboardComposer (deterministic, no LLM).
     # May be an empty list if composition was skipped or failed gracefully.
     dashboard         = formatting_context.get("dashboard",          [])
+    dashboard_rules   = formatting_context.get(
+        "formatting_instructions",
+        DASHBOARD_FORMATTING_INSTRUCTIONS,
+    )
 
     # Extract component titles + types for the prompt — structure only, no values.
-    # The LLM uses this to reference the exact visuals the user is seeing.
+    # The LLM uses this to reference the exact visuals the user is seeing. subtitle
+    # is included when present — for a KPI whose title is a raw category value
+    # (e.g. "True"), it names the field that value belongs to, which the title
+    # alone can't convey.
     dashboard_summary = [
-        {"type": item.get("type", ""), "title": item.get("title", "")}
+        {
+            "type": item.get("type", ""),
+            "title": item.get("title", ""),
+            **({"subtitle": item["subtitle"]} if item.get("subtitle") else {}),
+        }
         for item in dashboard
         if isinstance(item, dict) and item.get("type") and item.get("title")
     ]
@@ -127,7 +139,12 @@ def format_response(
         response_format,
         shape_descriptor  = shape_descriptor,
         dashboard_summary = dashboard_summary,
-    )
+    ) + "\n\n" + dashboard_rules
+
+    # Matches prompt.py's own condition for switching to the JSON
+    # {explanation, kpi_descriptions} shape — see build_formatting_prompt.
+    kpi_titles = [c.get("title", "") for c in dashboard_summary if c.get("type") == "kpi"]
+    wants_kpi_descriptions = is_data_heavy and bool(kpi_titles)
 
     # ── Stream LLM ────────────────────────────────────────────────────────────
     config = types.GenerateContentConfig(
@@ -137,6 +154,7 @@ def format_response(
             thinking_budget  = 256,
             include_thoughts = True,
         ),
+        response_mime_type = "application/json" if wants_kpi_descriptions else None,
     )
 
     explanation   = ""
@@ -159,6 +177,35 @@ def format_response(
         output_tokens = usage.get("output_tokens", 0)
         thought_tokens = usage.get("thought_tokens", 0)
         total_tokens = usage.get("total_tokens", 0)
+
+        # Each KPI card needs its own standalone title/definition/calculation/
+        # interpretation, not just the one paragraph above the dashboard — the
+        # model returns both together so this costs no extra LLM call. Merge
+        # onto each KPI component by its CURRENT title (the same title the
+        # model was given under DASHBOARD COMPONENTS). Only "kpi" components
+        # carry these fields on the frontend — charts/tables are left alone
+        # even if the model includes stray entries for them.
+        if wants_kpi_descriptions:
+            try:
+                parsed = json.loads(explanation)
+                explanation = str(parsed.get("explanation", "")).strip()
+                kpi_descriptions = parsed.get("kpi_descriptions") or {}
+                for component in dashboard:
+                    if not (isinstance(component, dict) and component.get("type") == "kpi"):
+                        continue
+                    entry = kpi_descriptions.get(component.get("title"))
+                    if not isinstance(entry, dict):
+                        continue
+                    if entry.get("title"):
+                        component["title"] = entry["title"]
+                    if entry.get("definition"):
+                        component["definition"] = entry["definition"]
+                    if entry.get("calculation"):
+                        component["calculation"] = entry["calculation"]
+                    if entry.get("interpretation"):
+                        component["interpretation"] = entry["interpretation"]
+            except (json.JSONDecodeError, AttributeError) as exc:
+                logger.warning("[Formatting Agent] Could not parse kpi_descriptions JSON: %s", exc)
 
         _log_output(
             response_format = response_format,

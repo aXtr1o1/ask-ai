@@ -17,6 +17,12 @@ from .upsert_location import upsert_location
 from .upsert_building import upsert_building
 from .upsert_floor import upsert_floor
 from .upsert_spot import upsert_spot
+from .upsert_contract_hierarchy import upsert_contract_hierarchy
+from .upsert_emp_deployment import upsert_emp_deployment
+from .upsert_sub_components import upsert_sub_components
+from .upsert_asset_warranty import upsert_asset_warranty
+from .upsert_asset_spare_parts import upsert_asset_spare_parts
+from .upsert_asset_frequency import upsert_asset_frequency
 
 
 # ─────────────────────────────────────────────────────────────
@@ -150,6 +156,18 @@ def _run_sync_body(conn, cursor, summary: dict, sync_start: datetime) -> dict:
                 all_records = _dedup(all_records, "ContractIDPK")
             elif endpoint == "/getEmployee":
                 all_records = _dedup(all_records, "EmployeeIDPK")
+            elif endpoint == "/getHierarchy":
+                all_records = _dedup(all_records, "HierarchyIDPK")
+            elif endpoint == "/EmpDeployment":
+                all_records = _dedup(all_records, "EmpDeploymentDetailsIDPK")
+            elif endpoint == "/getAssetSubComponent":
+                all_records = _dedup(all_records, "SubComponentIDPK")
+            elif endpoint == "/AssetWarranty":
+                all_records = _dedup(all_records, "AssetWarrantyIDPK")
+            elif endpoint == "/AssetSpareParts":
+                all_records = _dedup(all_records, "AssSparePartsIDPK")
+            elif endpoint == "/AssetFrequency":
+                all_records = _dedup(all_records, "AssetFreqIDPK")
 
             dedup_count   = len(all_records)
             dupes_removed = raw_count - dedup_count
@@ -182,6 +200,18 @@ def _run_sync_body(conn, cursor, summary: dict, sync_start: datetime) -> dict:
                     ins, upd, err = upsert_floor(cursor, all_records, user_id, client_name)
                 elif endpoint == "/getSpot":
                     ins, upd, err = upsert_spot(cursor, all_records, user_id, client_name)
+                elif endpoint == "/getHierarchy":
+                    ins, upd, err = upsert_contract_hierarchy(cursor, all_records, user_id, client_name)
+                elif endpoint == "/EmpDeployment":
+                    ins, upd, err = upsert_emp_deployment(cursor, all_records, user_id, client_name)
+                elif endpoint == "/getAssetSubComponent":
+                    ins, upd, err = upsert_sub_components(cursor, all_records, user_id, client_name)
+                elif endpoint == "/AssetWarranty":
+                    ins, upd, err = upsert_asset_warranty(cursor, all_records, user_id, client_name)
+                elif endpoint == "/AssetSpareParts":
+                    ins, upd, err = upsert_asset_spare_parts(cursor, all_records, user_id, client_name)
+                elif endpoint == "/AssetFrequency":
+                    ins, upd, err = upsert_asset_frequency(cursor, all_records, user_id, client_name)
                 else:
                     log.warning(f"  Unknown endpoint {endpoint} — skipping.")
                     del all_records

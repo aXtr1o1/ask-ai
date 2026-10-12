@@ -1,0 +1,22 @@
+version: "1.0"
+# This entry configures the MCP server. The six @mcp.tool functions in
+# agent/postgre_mcp.py are what Hermes discovers as separate tools.
+tools:
+  - name: postgres_query
+    description: "Read-only PostgreSQL MCP server with schema discovery tools"
+    enabled: true
+    type: mcp
+    module: agent.postgre_mcp
+    connection:
+      database_url_env: DATABASE_URL
+      timeout_seconds: 15
+    security:
+      read_only: true
+      max_rows: 100
+      allowed_operations:
+        - SELECT
+defaults:
+  timeout_seconds: 15
+  retry_count: 1
+  log_tool_calls: true
+  redact_secrets: true

@@ -1,0 +1,221 @@
+"""ASK-AI read-only, user-scoped PostgreSQL MCP server.
+
+Each @mcp.tool() function is exposed as a separate tool by FastMCP.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import uuid
+from datetime import date, datetime, time
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import psycopg
+import yaml
+from dotenv import load_dotenv
+from mcp.server.fastmcp import FastMCP
+
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / '.env')
+TOOLS_CONFIG = ROOT / 'config' / 'tools.yaml'
+AGENT_CONFIG = ROOT / 'config' / 'agent.yaml'
+with TOOLS_CONFIG.open(encoding='utf-8') as fh:
+    config = yaml.safe_load(fh) or {}
+with AGENT_CONFIG.open(encoding='utf-8') as fh:
+    agent_config = yaml.safe_load(fh) or {}
+profile = (agent_config.get('agent') or {}).get('profile', 'ask-ai-dev')
+entry = next((x for x in config.get('tools', []) if x.get('name') == 'postgres_query' and x.get('enabled') is True and x.get('type') == 'mcp'), None)
+if entry is None or entry.get('module') != 'agent.postgre_mcp':
+    raise RuntimeError('Enabled postgres_query MCP configuration is missing/invalid')
+security = entry.get('security') or {}
+if security.get('read_only') is not True or security.get('allowed_operations') != ['SELECT']:
+    raise RuntimeError('Only read-only SELECT operations are permitted')
+MAX_ROWS = int(security.get('max_rows', 100))
+TIMEOUT = int((entry.get('connection') or {}).get('timeout_seconds', 15))
+if not 1 <= MAX_ROWS <= 1000 or not 1 <= TIMEOUT <= 120:
+    raise ValueError('Invalid max_rows or timeout_seconds')
+ENV_NAME = (entry.get('connection') or {}).get('database_url_env', 'DATABASE_URL')
+if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', ENV_NAME):
+    raise RuntimeError('database_url_env must name an environment variable')
+DATABASE_URL = os.getenv(ENV_NAME)
+if not DATABASE_URL:
+    raise RuntimeError(f'Missing {ENV_NAME} in environment or .env')
+
+mcp = FastMCP('ask-ai-postgres')
+
+
+def serializable(value: Any) -> Any:
+    if isinstance(value, (datetime, date, time)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value).hex()
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return str(value)
+
+
+def read_sql(query: str, params: tuple = (), limit: int | None = None) -> dict:
+    """Execute one result-returning statement in a read-only transaction.
+
+    PostgreSQL permissions + transaction read-only are the actual security boundary.
+    The SQL text check is only a supplementary guard, not a SQL parser.
+    """
+    if not isinstance(query, str) or not query.strip():
+        return {'success': False, 'error': 'Empty query'}
+    if len(query) > 30000:
+        return {'success': False, 'error': 'Query too long'}
+    if not re.match(r'^\s*(SELECT|WITH)\b', query, re.IGNORECASE):
+        return {'success': False, 'error': 'Only SELECT / WITH queries are accepted'}
+    limit = min(MAX_ROWS, max(1, limit or MAX_ROWS))
+    try:
+        with psycopg.connect(DATABASE_URL, connect_timeout=TIMEOUT, autocommit=True) as conn:
+            with conn.cursor() as cur:
+                cur.execute('BEGIN READ ONLY')
+                try:
+                    cur.execute('SELECT set_config(%s, %s, true)', ('statement_timeout', str(TIMEOUT * 1000)))
+                    cur.execute(query, params, prepare=True)
+                    if cur.description is None:
+                        raise ValueError('Query must return rows')
+                    columns = [c.name for c in cur.description]
+                    records = cur.fetchmany(limit + 1)
+                    return {'success': True, 'columns': columns, 'row_count': min(len(records), limit),
+                            'rows': [{name: serializable(value) for name, value in zip(columns, record)}
+                                     for record in records[:limit]], 'truncated': len(records) > limit}
+                finally:
+                    cur.execute('ROLLBACK')
+    except (psycopg.Error, ValueError) as exc:
+        return {'success': False, 'error': str(exc)}
+
+
+@mcp.tool()
+def list_schemas() -> dict:
+    """List PostgreSQL schemas visible to the authenticated database role. Start here for unfamiliar data."""
+    return read_sql('''SELECT schema_name FROM information_schema.schemata
+                       WHERE schema_name NOT IN ('pg_catalog','information_schema')
+                         AND schema_name NOT LIKE 'pg_toast%'
+                       ORDER BY schema_name''')
+
+
+@mcp.tool()
+def list_tables(schema: str = 'hermes_access', search: str = '') -> dict:
+    """List authorized tables/views in a schema, optionally filtering by name (case-insensitive substring)."""
+    return read_sql('''SELECT table_schema, table_name, table_type
+                       FROM information_schema.tables
+                       WHERE table_schema = %s AND (%s = '' OR table_name ILIKE '%%' || %s || '%%')
+                       ORDER BY table_name''', (schema, search, search))
+
+
+@mcp.tool()
+def describe_table(schema: str, table: str) -> dict:
+    """Describe a table/view: columns, types, nullability, and defaults. Use before writing SQL."""
+    return read_sql('''SELECT column_name, data_type, is_nullable, column_default, ordinal_position
+                       FROM information_schema.columns
+                       WHERE table_schema = %s AND table_name = %s
+                       ORDER BY ordinal_position''', (schema, table))
+
+
+@mcp.tool()
+def search_schema(term: str) -> dict:
+    """Search accessible table AND column names for a business term; try synonyms such as ticket/incident/request for complaint."""
+    if not term or len(term) > 100:
+        return {'success': False, 'error': 'Provide a search term up to 100 characters'}
+    return read_sql('''SELECT DISTINCT c.table_schema, c.table_name, c.column_name, c.data_type
+                       FROM information_schema.columns c
+                       WHERE c.table_schema NOT IN ('pg_catalog','information_schema')
+                         AND (c.table_name ILIKE '%%' || %s || '%%'
+                              OR c.column_name ILIKE '%%' || %s || '%%')
+                       ORDER BY c.table_schema, c.table_name, c.column_name''', (term, term))
+
+
+@mcp.tool()
+def get_relationships(schema: str, table: str = '') -> dict:
+    """Find foreign keys for accessible tables; views may have no declared foreign keys."""
+    return read_sql('''SELECT tc.table_schema, tc.table_name, kcu.column_name,
+                              ccu.table_schema AS referenced_schema,
+                              ccu.table_name AS referenced_table,
+                              ccu.column_name AS referenced_column
+                       FROM information_schema.table_constraints tc
+                       JOIN information_schema.key_column_usage kcu
+                         ON tc.constraint_catalog = kcu.constraint_catalog
+                        AND tc.constraint_schema = kcu.constraint_schema
+                        AND tc.constraint_name = kcu.constraint_name
+                       JOIN information_schema.constraint_column_usage ccu
+                         ON tc.constraint_catalog = ccu.constraint_catalog
+                        AND tc.constraint_schema = ccu.constraint_schema
+                        AND tc.constraint_name = ccu.constraint_name
+                       WHERE tc.constraint_type = 'FOREIGN KEY'
+                         AND tc.table_schema = %s
+                         AND (%s = '' OR tc.table_name = %s)
+                       ORDER BY tc.table_name, kcu.column_name''', (schema, table, table))
+
+
+@mcp.tool()
+def postgres_query(query: str) -> dict:
+    """Run one read-only SELECT against permitted PostgreSQL objects. Discover schema first; never guess column names.
+
+    Use the authorized hermes_access views where available. Results are limited and may be truncated.
+    Never attempt to change data, permissions, session settings, or bypass tenant scoping.
+    """
+    return read_sql(query)
+
+
+def register_with_hermes(profile_name: str | None = None) -> int:
+    python = str(Path(sys.executable).resolve())
+    target_profile = profile_name or profile
+    cmd = [
+        'hermes', '-p', target_profile, 'mcp', 'add', 'postgres-query',
+        '--command', python,
+        '--env',
+        f'PROJECT_HOME={ROOT}',
+        f'PYTHONPATH={ROOT}',
+        '--connect-timeout', '30',
+        '--args', '-m', 'agent.postgre_mcp',
+    ]
+    env = os.environ.copy()
+    env['PYTHONPATH'] = os.pathsep.join(p for p in (str(ROOT), env.get('PYTHONPATH', '')) if p)
+    env['PROJECT_HOME'] = str(ROOT)
+    print('Registering MCP server with six tools for profile:', target_profile)
+    try:
+        subprocess.run(cmd, cwd=ROOT, env=env, check=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f'Registration failed: {exc}', file=sys.stderr)
+        return 1
+    print(f'Check: hermes -p {target_profile} mcp list')
+    print(f'Test:  hermes -p {target_profile} mcp test postgres-query')
+    return 0
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if not args:
+        mcp.run(transport='stdio')
+        return 0
+    if args[0] != '--register':
+        print(
+            'Usage: python -m agent.postgre_mcp [--register [--profile PROFILE]]',
+            file=sys.stderr,
+        )
+        return 2
+    if len(args) == 1:
+        return register_with_hermes()
+    if len(args) == 3 and args[1] == '--profile' and args[2]:
+        return register_with_hermes(args[2])
+    print(
+        'Usage: python -m agent.postgre_mcp '
+        '[--register [--profile PROFILE]]',
+        file=sys.stderr,
+    )
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())
