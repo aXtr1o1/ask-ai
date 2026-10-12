@@ -77,27 +77,31 @@ def test_websocket_chat_text_message():
 
 
 # Test 4: Check /api/advance/ask-ai/audio
+# Advance ASK-AI now routes through Hermes, not the old advance pipeline (see
+# app/api/routes/hermes_advance_compat.py's module docstring) — mocks target
+# that module, the one actually wired into app/main.py.
 def test_advance_ask_ai_audio():
     from app.main import chatbot_app
 
     mock_transcription = {"transcription": "show assets"}
-    
-    async def mock_stream(*args, **kwargs):
-        yield "data: {\"status\": \"complete\", \"result\": \"mocked\"}\n\n"
 
-    with patch("app.api.advance.routes.router.get_audio_duration_seconds", return_value=5), \
-         patch("app.api.advance.routes.router.get_profile_name_by_external_user_id", return_value=("test-profile", 586)), \
-         patch("app.api.advance.routes.router.get_credits_remaining", return_value=10), \
-         patch("app.api.advance.routes.router.consume_audio_seconds_if_available", return_value=True), \
-         patch("app.api.advance.routes.router.update_daily_history", return_value=True), \
-         patch("app.api.advance.routes.router.convert_audio_to_text", new_callable=AsyncMock, return_value=mock_transcription), \
-         patch("app.api.advance.routes.router.stream_advance_pipeline", side_effect=mock_stream):
+    async def mock_hermes_stream(*args, **kwargs):
+        yield {"type": "message.completed", "content": "mocked hermes answer"}
+
+    with patch("app.api.routes.hermes_advance_compat.get_audio_duration_seconds", return_value=5), \
+         patch("app.api.routes.hermes_advance_compat.get_profile_name_by_external_user_id", return_value=("test-profile", 586)), \
+         patch("app.api.routes.hermes_advance_compat.get_credits_remaining", return_value=10), \
+         patch("app.api.routes.hermes_advance_compat.consume_audio_seconds_if_available", return_value=True), \
+         patch("app.api.routes.hermes_advance_compat.update_daily_history", return_value=True), \
+         patch("app.api.routes.hermes_advance_compat.convert_audio_to_text", new_callable=AsyncMock, return_value=mock_transcription), \
+         patch("app.api.routes.hermes_advance_compat.client.stream", side_effect=mock_hermes_stream), \
+         patch("app.api.routes.hermes_advance_compat.format_hermes_result", return_value={"explanation": "mocked"}):
 
         client = TestClient(chatbot_app)
-        
+
         # Prepare dummy audio file bytes
         audio_file = ("test.ogg", b"dummy ogg audio content bytes", "audio/ogg")
-        
+
         response = client.post(
             "/api/advance/ask-ai/audio",
             data={

@@ -46,6 +46,7 @@ def build_formatting_prompt(
     if dashboard_summary:
         comp_lines = "\n".join(
             f"  • {c.get('type', 'component')} — {c.get('title', '(untitled)')}"
+            + (f"  [field: {c['subtitle']}]" if c.get("subtitle") else "")
             for c in dashboard_summary
         )
 
@@ -57,6 +58,10 @@ def build_formatting_prompt(
         )
     else:
         dashboard_block = ""
+
+    # Only KPI cards render a per-component explanation on the frontend today —
+    # chart panels (donut/bar/etc.) have no such field, so don't ask for one.
+    kpi_titles = [c.get("title", "") for c in (dashboard_summary or []) if c.get("type") == "kpi"]
 
     # ── Mode-specific writing instruction ─────────────────────────────────────
 
@@ -76,11 +81,36 @@ def build_formatting_prompt(
             "  3. The dashboard component titles — tell you what visuals the user is looking at "
             "right now (KPI cards, bar charts, time series, donuts, tables, etc.).\n\n"
 
-            "Your job: write the analytical context paragraph that appears directly above the dashboard. "
+            "Your job has two parts:\n\n"
+
+            "PART 1 — write the analytical context paragraph that appears directly above the dashboard. "
             "Explain what was examined, how the answer was computed, and what the dashboard reveals. "
             "Reference the specific components by name so the user understands what they are seeing and why. "
             "Derive everything from the question, the steps, and the component titles — "
             "do not invent or estimate any numbers.\n\n"
+
+            "PART 2 — a user may never read PART 1, so each KPI card must stand on its own and be "
+            "understandable at a glance by someone with no technical background. For EACH KPI card "
+            "listed under DASHBOARD COMPONENTS, provide:\n"
+            "  - \"title\": a short, neat, human-readable label to show on the card INSTEAD of its "
+            "current raw title. A card's title is often an opaque value on its own (a raw category "
+            "value, a status code, a boolean, or a field name with no obvious meaning outside this "
+            "domain) — rewrite it into plain words a non-technical user immediately understands. "
+            "Reason this out fresh from the computation step and the [field: ...] tag shown next to "
+            "the component (when present) — never from a fixed list of known fields or values. If "
+            "the existing title is already a clear, self-explanatory label, you may return it "
+            "unchanged.\n"
+            "  - \"definition\": one sentence stating plainly what this specific card's number "
+            "represents.\n"
+            "  - \"calculation\": one sentence on how its value was derived — which field(s) were "
+            "grouped, filtered, or measured, and what operation was applied. Reason from the "
+            "computation step that produced the card.\n"
+            "  - \"interpretation\": one sentence on how to read the value — what a higher or lower "
+            "number means, or what the shown value implies.\n"
+            "calculation and interpretation may be an empty string only if genuinely not derivable "
+            "from the computation steps — title and definition are always required. "
+            "Each piece stands alone — do not write \"as mentioned above\" or refer to PART 1. "
+            "Only KPI cards get this treatment — charts and tables do not.\n\n"
 
             "Scope and time-window rules: use Search context and the user question to make the data scope clear. "
             "For a count or total with no requested date window, say that no date window was specified and the result covers matching records available to this query. "
@@ -119,11 +149,16 @@ def build_formatting_prompt(
             "  • If the user did NOT mention any graph or chart in their question:\n"
             "    Do NOT mention chart types, visual alternatives, or graph generation at all.\n\n"
 
-            "Write in first person singular — speak directly as the AI assistant using 'I'. "
+            "PART 1 style: write in first person singular — speak directly as the AI assistant using 'I'. "
             "For example: 'I analysed...', 'I grouped...', 'I computed...'. "
             "Do not use 'We' or 'The system'. "
             "Write 3 to 5 sentences. Confident present tense. "
-            "No markdown. No headers. No bullet points. Plain analytical prose only."
+            "No markdown. No headers. No bullet points. Plain analytical prose only.\n\n"
+
+            "PART 2 style: title is 2-4 words, title case, no trailing punctuation. "
+            "definition/calculation/interpretation are one sentence each, third person, "
+            "plain language a Facility Management user (not a data specialist) can follow. "
+            "No markdown."
         )
 
     elif fmt == "WEB_SEARCH":
@@ -266,6 +301,29 @@ def build_formatting_prompt(
         prompt += (
             "Write only the final answer. "
             "Markdown headings, bullet points, numbered lists, tables, and bold text are allowed. "
+            "Do not include format labels, tags, step numbers, $step references, tool names, "
+            "or raw internal error text."
+        )
+    elif is_data_heavy and kpi_titles:
+        kpi_title_list = ", ".join(f'"{t}"' for t in kpi_titles)
+        prompt += (
+            "Return strict JSON, no markdown fences, no text outside the JSON, in exactly this shape:\n"
+            "{\n"
+            '  "explanation": "<PART 1 paragraph>",\n'
+            '  "kpi_descriptions": {\n'
+            '    "<current kpi title>": {\n'
+            '      "title": "...", "definition": "...", "calculation": "...", "interpretation": "..."\n'
+            "    },\n"
+            "    ...\n"
+            "  }\n"
+            "}\n"
+            "kpi_descriptions MUST have exactly one entry per title listed under DASHBOARD "
+            f"COMPONENTS with type \"kpi\", using that exact CURRENT title text as the key: {kpi_title_list}.\n"
+            "No step numbers, $step references, tool names, or raw error text anywhere in the output."
+        )
+    elif is_data_heavy and dashboard_summary:
+        prompt += (
+            "Write only the final answer. "
             "Do not include format labels, tags, step numbers, $step references, tool names, "
             "or raw internal error text."
         )

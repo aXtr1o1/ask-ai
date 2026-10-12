@@ -868,6 +868,13 @@ async def ws_chat_endpoint(websocket: WebSocket):
                         str(context_summary)[:80],
                     )
 
+                        
+                    pending_table = getattr(langchain_service, "_last_pending_table", None)
+                    memory_store[session_id]["pending_table"] = pending_table
+                    memory_store[session_id]["pending_table_context"] = (
+                        _build_table_context(context_summary, user_query) if pending_table else None
+                    )
+
                     logger.info(f"✅ Response generated for session_id: {session_id}")
 
             except Exception as e:

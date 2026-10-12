@@ -72,7 +72,7 @@ async def test_process_query_with_tool_call():
 
 
 def test_complaint_clear_when_bdm_and_fa_named():
-    from app.services.langchain_service import _complaint_query_is_clear
+    from app.services.langchain_helpers import _complaint_query_is_clear
 
     assert _complaint_query_is_clear(
         "give me Closed BDM and FA complaints are registered", []
@@ -84,7 +84,7 @@ def test_complaint_clear_when_bdm_and_fa_named():
 
 
 def test_infer_intent_show_me_how_many_is_list():
-    from app.services.langchain_service import _infer_intent_from_query, _query_wants_list_display
+    from app.services.langchain_helpers import _infer_intent_from_query, _query_wants_list_display
 
     q = "show me how many Closed BDM and FA complaints are registered"
     assert _query_wants_list_display(q) is True
@@ -92,7 +92,7 @@ def test_infer_intent_show_me_how_many_is_list():
 
 
 def test_infer_intent_how_many_only_is_count():
-    from app.services.langchain_service import _infer_intent_from_query, _query_wants_list_display
+    from app.services.langchain_helpers import _infer_intent_from_query, _query_wants_list_display
 
     q = "how many Closed BDM and FA complaints are registered"
     assert _query_wants_list_display(q) is False
@@ -100,7 +100,7 @@ def test_infer_intent_how_many_only_is_count():
 
 
 def test_strip_redundant_table_offer():
-    from app.services.langchain_service import _strip_redundant_table_offer
+    from app.services.langchain_helpers import _strip_redundant_table_offer
 
     text = (
         "I found 1 BDM and 12 FA complaints for Corridor. "
