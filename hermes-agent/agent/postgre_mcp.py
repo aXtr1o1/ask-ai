@@ -186,7 +186,7 @@ def postgres_query(query: str) -> dict:
 
 
 def register_with_hermes(profile_name: str | None = None) -> int:
-    python = str(Path(sys.executable).resolve())
+    python = sys.executable
     target_profile = profile_name or profile
     cmd = [
         'hermes', '-p', target_profile, 'mcp', 'add', 'postgres-query',
@@ -203,7 +203,7 @@ def register_with_hermes(profile_name: str | None = None) -> int:
     env['PROJECT_HOME'] = str(ROOT)
     print('Registering MCP server with six tools for profile:', target_profile)
     try:
-        subprocess.run(cmd, cwd=ROOT, env=env, check=True,input="y\n")
+        subprocess.run(cmd, cwd=ROOT, env=env, check=True,)
     except (OSError, subprocess.CalledProcessError) as exc:
         print(f'Registration failed: {exc}', file=sys.stderr)
         return 1
