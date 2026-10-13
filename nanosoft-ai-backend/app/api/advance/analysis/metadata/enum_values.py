@@ -264,6 +264,77 @@ MODULE_ENUMS: dict[str, dict[str, list[str]]] = {
             "Night Shift",
         ],
     },
+
+    # =========================================================================
+    # Asset Warranty
+    # =========================================================================
+    "asset_warranty": {
+        "WarrantyNotes": [
+            "Available",
+            "Expired",
+        ],
+    },
+
+    # =========================================================================
+    # Asset Frequency
+    # =========================================================================
+    "asset_frequency": {
+        "FMFrequencyName": [
+            "200 KM Interval",
+            "Interval KM 400",
+            "MONTHLY",
+            "Specific  100 KM",
+            "Specific 200",
+            "Specific 300 KM",
+            "Specific KM 2100",
+            "Specific KM 2200",
+            "Specific KM 2300",
+            "Specific KM 2400",
+            "Specific KM 400",
+            "Specific KM 700",
+            "Specific KM 800",
+        ],
+    },
+
+    # =========================================================================
+    # Asset Spare Parts
+    # =========================================================================
+    "asset_spare_parts": {
+        "UOMName": [
+            "Each",
+        ],
+    },
+
+    # =========================================================================
+    # Employee Deployment
+    # =========================================================================
+    "emp_deployment": {
+        "EmpDeployTypName": [
+            "Shared to multiple site",
+            "Stationed at Site",
+        ],
+        "DesignationName": [
+            "CAFM Admin",
+            "Cleaner",
+            "Driver",
+            "Engineer",
+            "FM Auditors",
+            "Janitors",
+            "Manager",
+            "Security",
+            "Supervisor",
+            "Technicians",
+        ],
+    },
+
+    # =========================================================================
+    # Sub Component
+    # =========================================================================
+    "sub_component": {
+        "TradeGroupName": [
+            "Owned",
+        ],
+    },
 }
 
 

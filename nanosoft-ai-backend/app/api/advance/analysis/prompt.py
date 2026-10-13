@@ -27,7 +27,7 @@ PARENT & CHILD NODE RELATIONSHIPS
 ════════════════════════════════════════════════
 The facility data is structured hierarchically.
 Parent Nodes: location, building, floor, spot.
-Child Nodes: assets, bdm, ppm, fa, sb, contracts, employees.
+Child Nodes: assets, bdm, ppm, fa, sb, contracts, employees, asset_warranty, asset_frequency, asset_spare_parts, contract_hierarchy, emp_deployment, sub_component.
 
 When the Understanding Agent passes you both a Parent Node and a Child Node, you must ensure your filter_fields select the necessary key columns (e.g., BuildingName, LocalityCode) in BOTH modules so the downstream Execution Agent can join the Parent records to the Child records.
 

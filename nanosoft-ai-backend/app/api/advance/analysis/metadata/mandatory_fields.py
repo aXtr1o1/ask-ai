@@ -149,6 +149,62 @@ MANDATORY_FIELDS: dict[str, list[str]] = {
         "DepartmentName",       # which department this employee belongs to
     ],
 
+    # Asset Warranty — PK + asset it belongs to (FK → assets)
+    "asset_warranty": [
+        "AssetWarrantyIDPK",    # PK
+        "AssetTagNo",           # FK → assets.AssetTagNo
+        "EquipmentName",        # human-readable asset name
+    ],
+
+    # Asset Frequency — PK + asset (FK → assets) + the frequency applied
+    "asset_frequency": [
+        "AssetFreqIDPK",        # PK
+        "AssetTagNo",           # FK → assets.AssetTagNo
+        "EquipmentName",        # human-readable asset name
+        "FMFrequencyName",      # which maintenance frequency applies
+    ],
+
+    # Asset Spare Parts — PK + asset (FK → assets) + the part
+    "asset_spare_parts": [
+        "AssSparePartsIDPK",    # PK
+        "AssetTagNo",           # FK → assets.AssetTagNo
+        "EquipmentName",        # human-readable asset name
+        "AssMaterialName",      # the spare part / material
+    ],
+
+    # Contract Hierarchy — PK + contract (FK → contracts) + locality
+    "contract_hierarchy": [
+        "HierarchyIDPK",        # PK
+        "ContractCode",         # FK → contracts.ContractCode
+        "ContractName",         # FK → contracts.ContractName
+        "LocalityName",         # FK → location.LocalityName
+    ],
+
+    # Employee Deployment — PK + employee (FK → employees) + contract + site
+    "emp_deployment": [
+        "EmpDeploymentDetailsIDPK",  # PK
+        "EmployeeCode",         # FK → employees.EmployeeCode
+        "FirstName",            # employee name
+        "DesignationName",      # role
+        "ContractName",         # FK → contracts.ContractName
+        "LocalityName",         # FK → location.LocalityName
+        "BuildingName",         # FK → building.BuildingName
+    ],
+
+    # Sub Component — PK + parent asset (FK → assets) + location spine + classification
+    "sub_component": [
+        "SubComponentIDPK",     # PK
+        "SubComponentName",     # human-readable sub-component name
+        "AssetTagNo",           # FK → assets.AssetTagNo (parent asset)
+        "EquipmentName",        # parent asset name
+        "DivisionName",         # classification
+        "DisciplineName",       # sub-classification
+        "LocalityName",         # location spine level 1
+        "BuildingName",         # location spine level 2
+        "FloorName",            # location spine level 3
+        "SpotName",             # location spine level 4
+    ],
+
     # Locality Register (Parent Node)
     "location": [
         "LocalityIDPK",       # PK — unique locality identifier
