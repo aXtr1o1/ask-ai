@@ -68,6 +68,286 @@ class AssetRequest(BaseModel):
     aggregate_function: Optional[str] = Field(default=None)
 
 
+class AssetWarrantyRequest(BaseModel):
+    """Request schema for asset_warranty endpoint — every column on
+    public."AssetWarranty" is filterable; we can't predict which one a user
+    will ask about."""
+    user_id: Optional[str] = None
+    user_name: Optional[str] = None
+    asset_warranty_idpk: Optional[int] = None
+    asset_warranty_code: Optional[str] = None
+    asset_tag_no: Optional[str] = None
+    asset_barcode: Optional[str] = None
+    equipment_name: Optional[str] = None
+    equipment_ref_no: Optional[str] = None
+    sub_component_name: Optional[str] = None
+    purchase_date: Optional[str] = None
+    expiry_date: Optional[str] = None
+    no_of_yrs_warr: Optional[int] = None
+    remaining_period: Optional[int] = None
+    warranty_notes: Optional[str] = None
+    remarks: Optional[str] = None
+    asset_id: Optional[int] = None
+    sub_component_id: Optional[int] = None
+    created_user_id: Optional[int] = None
+    is_warranty_status: Optional[bool] = None
+    is_warranty_p1: Optional[bool] = None
+    is_default: Optional[bool] = None
+    is_draft: Optional[bool] = None
+    is_active: Optional[bool] = None
+    dele_stat: Optional[bool] = None
+    keyword: Optional[str] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+    limit: Optional[int] = None
+    offset: int = Field(default=0, ge=0)
+    is_aggregate: Optional[bool] = Field(default=False)
+    group_by_columns: Optional[List[str]] = Field(default=None)
+    aggregate_function: Optional[str] = Field(default=None)
+
+
+class AssetFrequencyRequest(BaseModel):
+    """Request schema for asset_frequency endpoint — every column on
+    public."AssetFrequency" is filterable; we can't predict which one a user
+    will ask about."""
+    user_id: Optional[str] = None
+    user_name: Optional[str] = None
+    asset_freq_idpk: Optional[int] = None
+    asset_freq_code: Optional[str] = None
+    asset_freq_narration: Optional[str] = None
+    is_draft: Optional[bool] = None
+    remarks: Optional[str] = None
+    asset_id: Optional[int] = None
+    fm_frequency_id: Optional[int] = None
+    is_active: Optional[bool] = None
+    dele_stat: Optional[bool] = None
+    created_user_id: Optional[int] = None
+    equipment_name: Optional[str] = None
+    equipment_ref_no: Optional[str] = None
+    asset_barcode: Optional[str] = None
+    asset_tag_no: Optional[str] = None
+    fm_frequency_code: Optional[str] = None
+    fm_frequency_name: Optional[str] = None
+    keyword: Optional[str] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+    limit: Optional[int] = None
+    offset: int = Field(default=0, ge=0)
+    is_aggregate: Optional[bool] = Field(default=False)
+    group_by_columns: Optional[List[str]] = Field(default=None)
+    aggregate_function: Optional[str] = Field(default=None)
+
+
+class AssetSparePartsRequest(BaseModel):
+    """Request schema for asset_spare_parts endpoint — every column on
+    public."AssetSpareParts" is filterable; we can't predict which one a user
+    will ask about."""
+    user_id: Optional[str] = None
+    user_name: Optional[str] = None
+    ass_spare_parts_idpk: Optional[int] = None
+    ass_spare_parts_code: Optional[str] = None
+    ass_material_code: Optional[str] = None
+    ass_material_name: Optional[str] = None
+    ass_qty: Optional[float] = None
+    ass_split_qty: Optional[float] = None
+    is_default: Optional[bool] = None
+    is_draft: Optional[bool] = None
+    remarks: Optional[str] = None
+    asset_id: Optional[int] = None
+    ass_spare_parts_group_id: Optional[int] = None
+    material_id: Optional[int] = None
+    is_active: Optional[bool] = None
+    dele_stat: Optional[bool] = None
+    created_user_id: Optional[int] = None
+    equipment_name: Optional[str] = None
+    equipment_ref_no: Optional[str] = None
+    asset_barcode: Optional[str] = None
+    asset_tag_no: Optional[str] = None
+    ass_spare_parts_group_code: Optional[str] = None
+    spare_part_group_name: Optional[str] = None
+    uom_name: Optional[str] = None
+    keyword: Optional[str] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+    limit: Optional[int] = None
+    offset: int = Field(default=0, ge=0)
+    is_aggregate: Optional[bool] = Field(default=False)
+    group_by_columns: Optional[List[str]] = Field(default=None)
+    aggregate_function: Optional[str] = Field(default=None)
+
+
+class ContractHierarchyRequest(BaseModel):
+    """Request schema for contract_hierarchy endpoint — every column on
+    public."ContractHierarchy" is filterable; we can't predict which one a user
+    will ask about."""
+    user_id: Optional[str] = None
+    user_name: Optional[str] = None
+    hierarchy_idpk: Optional[int] = None
+    hier_code: Optional[str] = None
+    hier_name: Optional[str] = None
+    is_enable_value: Optional[bool] = None
+    is_draft: Optional[bool] = None
+    remarks: Optional[str] = None
+    contract_id: Optional[int] = None
+    locality_id: Optional[int] = None
+    menu_id: Optional[int] = None
+    division_id: Optional[int] = None
+    building_id: Optional[int] = None
+    is_active: Optional[bool] = None
+    dele_stat: Optional[bool] = None
+    created_user_id: Optional[int] = None
+    contract_code: Optional[str] = None
+    contract_name: Optional[str] = None
+    locality_code: Optional[str] = None
+    locality_name: Optional[str] = None
+    import_ico_ref: Optional[str] = None
+    menu_code: Optional[str] = None
+    menu_display_name: Optional[str] = None
+    menu_icon_font: Optional[str] = None
+    menu_order: Optional[int] = None
+    menu_ref: Optional[int] = None
+    keyword: Optional[str] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+    limit: Optional[int] = None
+    offset: int = Field(default=0, ge=0)
+    is_aggregate: Optional[bool] = Field(default=False)
+    group_by_columns: Optional[List[str]] = Field(default=None)
+    aggregate_function: Optional[str] = Field(default=None)
+
+
+class EmpDeploymentRequest(BaseModel):
+    """Request schema for emp_deployment endpoint — every column on
+    public."EmpDeployment" is filterable; we can't predict which one a user
+    will ask about."""
+    user_id: Optional[str] = None
+    user_name: Optional[str] = None
+    emp_deployment_details_idpk: Optional[int] = None
+    emp_deployment_details_code: Optional[str] = None
+    emp_dep_start_date: Optional[str] = None
+    emp_dep_end_date: Optional[str] = None
+    no_of_days: Optional[int] = None
+    is_default: Optional[bool] = None
+    is_ppm: Optional[bool] = None
+    is_bdm: Optional[bool] = None
+    emp_rate: Optional[float] = None
+    is_draft: Optional[bool] = None
+    remarks: Optional[str] = None
+    contract_id: Optional[int] = None
+    locality_id: Optional[int] = None
+    employee_id: Optional[int] = None
+    emp_deployment_typ_id: Optional[int] = None
+    building_id: Optional[int] = None
+    is_active: Optional[bool] = None
+    dele_stat: Optional[bool] = None
+    created_user_id: Optional[int] = None
+    contract_code: Optional[str] = None
+    contract_name: Optional[str] = None
+    locality_code: Optional[str] = None
+    locality_name: Optional[str] = None
+    employee_code: Optional[str] = None
+    first_name: Optional[str] = None
+    emp_contact_no1: Optional[str] = None
+    emp_email_official: Optional[str] = None
+    emp_deploy_typ_code: Optional[str] = None
+    emp_deploy_typ_name: Optional[str] = None
+    building_code: Optional[str] = None
+    building_name: Optional[str] = None
+    locality_group_name: Optional[str] = None
+    designation_name: Optional[str] = None
+    keyword: Optional[str] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+    limit: Optional[int] = None
+    offset: int = Field(default=0, ge=0)
+    is_aggregate: Optional[bool] = Field(default=False)
+    group_by_columns: Optional[List[str]] = Field(default=None)
+    aggregate_function: Optional[str] = Field(default=None)
+
+
+class SubComponentRequest(BaseModel):
+    """Request schema for sub_component endpoint — every column on
+    public."SubComponent" is filterable; we can't predict which one a user
+    will ask about."""
+    user_id: Optional[str] = None
+    user_name: Optional[str] = None
+    sub_component_idpk: Optional[int] = None
+    sub_component_code: Optional[str] = None
+    sub_tag_no: Optional[str] = None
+    sub_component_name: Optional[str] = None
+    sub_asset_bar_code: Optional[str] = None
+    serial_no: Optional[str] = None
+    tech_spech_name: Optional[str] = None
+    is_enable_ppm: Optional[bool] = None
+    is_enable_bdm: Optional[bool] = None
+    is_enable_bms: Optional[bool] = None
+    is_enable_dsm: Optional[bool] = None
+    is_house_keeping: Optional[bool] = None
+    barcode_stat: Optional[bool] = None
+    asset_sub_serial_no: Optional[int] = None
+    installed_date: Optional[str] = None
+    sub_component_purchase_date: Optional[str] = None
+    life_in_year: Optional[int] = None
+    is_scraped: Optional[bool] = None
+    scrap_date: Optional[str] = None
+    scrap_value: Optional[str] = None
+    longitude: Optional[str] = None
+    latitude: Optional[str] = None
+    is_snagged: Optional[bool] = None
+    snagged_remarks: Optional[str] = None
+    grn_no: Optional[int] = None
+    order_key: Optional[int] = None
+    is_draft: Optional[bool] = None
+    bms_key: Optional[int] = None
+    remarks: Optional[str] = None
+    asset_id: Optional[int] = None
+    locality_id: Optional[int] = None
+    discipline_id: Optional[int] = None
+    division_id: Optional[int] = None
+    building_id: Optional[int] = None
+    spot_id: Optional[int] = None
+    floor_id: Optional[int] = None
+    service_area_id: Optional[int] = None
+    make_id: Optional[int] = None
+    model_id: Optional[int] = None
+    trade_group_id: Optional[int] = None
+    is_active: Optional[bool] = None
+    dele_stat: Optional[bool] = None
+    created_user_id: Optional[int] = None
+    equipment_name: Optional[str] = None
+    equipment_ref_no: Optional[str] = None
+    asset_barcode: Optional[str] = None
+    asset_tag_no: Optional[str] = None
+    locality_code: Optional[str] = None
+    locality_name: Optional[str] = None
+    discipline_code: Optional[str] = None
+    discipline_name: Optional[str] = None
+    division_code: Optional[str] = None
+    division_name: Optional[str] = None
+    building_code: Optional[str] = None
+    building_name: Optional[str] = None
+    spot_code: Optional[str] = None
+    spot_name: Optional[str] = None
+    floor_code: Optional[str] = None
+    floor_name: Optional[str] = None
+    service_area_code: Optional[str] = None
+    service_area_name: Optional[str] = None
+    make_code: Optional[str] = None
+    make_name: Optional[str] = None
+    model_code: Optional[str] = None
+    model_name: Optional[str] = None
+    trade_group_code: Optional[str] = None
+    trade_group_name: Optional[str] = None
+    keyword: Optional[str] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+    limit: Optional[int] = None
+    offset: int = Field(default=0, ge=0)
+    is_aggregate: Optional[bool] = Field(default=False)
+    group_by_columns: Optional[List[str]] = Field(default=None)
+    aggregate_function: Optional[str] = Field(default=None)
+
+
 class PPMRequest(BaseModel):
     """Request schema for PPM (planned preventive maintenance) endpoint"""
     user_id: Optional[str] = None
