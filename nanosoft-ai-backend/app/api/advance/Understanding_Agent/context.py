@@ -3,7 +3,7 @@ Understanding Agent — Module Relationship Context
 
 Purpose:
     Provides a ready-to-inject prompt block that describes the exact
-    relationships between the 11 FM modules.
+    relationships between the FM modules.
 
     The Understanding Agent uses this to understand how data from one module
     connects to data from another, enabling it to correctly select all required
@@ -26,7 +26,7 @@ MODULE_RELATIONSHIP_CONTEXT = """\
 ════════════════════════════════════════════════
 FM MODULE RELATIONSHIPS — MODULE SELECTION POLICY
 ════════════════════════════════════════════════
-The FM system has 11 modules. This section is a routing policy, not a
+The FM system has several modules. This section is a routing policy, not a
 catalog — its purpose is to tell you when a related module should and
 should not be selected. Read it as reasoning to apply, not facts to recite.
 
@@ -45,6 +45,15 @@ should not be selected. Read it as reasoning to apply, not facts to recite.
   sb        : Schedule Bookings — pre-scheduled housekeeping and service bookings.
   contracts : Maintenance Contracts Register — all contracts and service agreements.
   employees : Employee / Workforce Register — all staff, technicians, supervisors.
+
+  (Asset and contract detail modules — each describes one facet of an asset,
+   a sub-component, a contract or an employee, rather than a business event)
+  asset_warranty     : Warranty coverage of an asset or sub-component.
+  asset_frequency    : The maintenance frequency schedule an asset follows.
+  asset_spare_parts  : Spare parts and materials associated with an asset.
+  sub_component      : Parts attached to a parent asset, with their own lifecycle and classification.
+  contract_hierarchy : How a contract is organised across localities, divisions and buildings.
+  emp_deployment     : Where, under which contract and for how long an employee is deployed.
 
 ── THE CORE PRINCIPLE ────────────────────────────────────────────────────────
 
@@ -122,6 +131,14 @@ decide, every time.
   sb  → contracts   : Schedule bookings can belong to a contract.
   bdm, ppm, fa, sb → employees : Maintenance and audit tasks are assigned to
     and executed by employees/technicians.
+  asset_warranty, asset_frequency, asset_spare_parts, sub_component → assets :
+    Each of these describes a facet of a physical asset (for sub_component, its
+    parent asset). A question about the asset itself does not need them; a
+    question about the warranty, frequency, parts or sub-components does.
+  emp_deployment → employees, contracts : A deployment ties an employee to a
+    contract and a site for a period.
+  contract_hierarchy → contracts : Describes the structure of a contract across
+    localities, divisions and buildings.
 
 ── MULTI-HOP REASONING ───────────────────────────────────────────────────────
 

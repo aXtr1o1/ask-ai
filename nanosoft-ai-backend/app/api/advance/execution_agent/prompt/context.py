@@ -3,7 +3,7 @@ Execution Agent — Module Relationship Context
 
 Purpose:
     Provides a ready-to-inject prompt block that describes the exact
-    relationships between the 11 FM modules.
+    relationships between the FM modules.
 
     The Execution Agent uses this to understand how data from one module
     connects to data from another — so it can reason across modules,
@@ -24,7 +24,7 @@ MODULE_RELATIONSHIP_CONTEXT = """\
 ════════════════════════════════════════════════
 FM MODULE RELATIONSHIPS
 ════════════════════════════════════════════════
-The FM system has 11 modules. Understanding how they relate to each other
+The FM system has several modules. Understanding how they relate to each other
 is essential for interpreting data correctly across multiple modules.
 
 ── MODULES OVERVIEW ──────────────────────────────────────────────────────────
@@ -42,6 +42,14 @@ is essential for interpreting data correctly across multiple modules.
   sb        : Schedule Bookings — pre-scheduled housekeeping and service bookings.
   contracts : Maintenance Contracts Register — all contracts and service agreements.
   employees : Employee / Workforce Register — all staff, technicians, supervisors.
+
+  (Asset and contract detail modules)
+  asset_warranty     : Warranty coverage of an asset or sub-component (purchase/expiry, remaining period, status).
+  asset_frequency    : The maintenance frequency schedule assigned to an asset.
+  asset_spare_parts  : Spare parts/materials associated with an asset, with quantities and groups.
+  sub_component      : Parts attached to a parent asset, with their own lifecycle, location and classification.
+  contract_hierarchy : How a contract is organised across localities, divisions and buildings.
+  emp_deployment     : Deployment of an employee to a contract and site, with duration and rate.
 
 ── CROSS-MODULE RELATIONSHIPS ─────────────────────────────────────────────────
 
@@ -95,6 +103,25 @@ is essential for interpreting data correctly across multiple modules.
 
   [sb → employees]
     Link: sb.SBTechName ≈ employees.EmployeeFullName
+
+  [asset_warranty / asset_frequency / asset_spare_parts / sub_component → assets]
+    Each record belongs to one physical asset and carries that asset's own
+    identifiers (tag, barcode, reference number, name), which are the same
+    identifiers the assets module holds. For sub_component the asset is the
+    parent; the sub-component itself has its own name and code.
+    sub_component also carries the location hierarchy names, like assets do.
+
+  [emp_deployment → employees / contracts / location / building]
+    A deployment record carries the employee's identifying details, the
+    contract it falls under and the locality/building it applies to, using the
+    same codes and names those modules hold.
+
+  [contract_hierarchy → contracts / location]
+    A hierarchy record carries the contract's code and name and the locality
+    it covers, using the same values the contracts and location modules hold.
+
+  When joining any of these, choose the join fields from the field lists of the
+  modules involved — prefer the identifier shared by both over a descriptive name.
 
 ── ASSET CAPABILITY FLAGS (on assets module) ─────────────────────────────────
   assets.IsEnablePPM = true  → PPM work orders can be created for this asset.

@@ -2,6 +2,16 @@ import logging
 import itertools
 
 from app.api.models.schemas import AssetRequest, BDMRequest, PPMRequest, FARequest, SBRequest, ContractRequest, EmployeeRequest, LocationRequest, BuildingRequest, FloorRequest, SpotRequest
+from app.api.models.schemas import (
+    AssetWarrantyRequest, AssetFrequencyRequest, AssetSparePartsRequest,
+    ContractHierarchyRequest, EmpDeploymentRequest, SubComponentRequest,
+)
+from app.api.routes.asset_warranty     import get_asset_warranty
+from app.api.routes.asset_frequency    import get_asset_frequency
+from app.api.routes.asset_spare_parts  import get_asset_spare_parts
+from app.api.routes.contract_hierarchy import get_contract_hierarchy
+from app.api.routes.emp_deployment     import get_emp_deployment
+from app.api.routes.sub_component      import get_sub_component
 from app.api.routes.assets    import get_assets
 from app.api.routes.bdm       import get_bdm
 from app.api.routes.ppm       import get_ppm
@@ -30,6 +40,12 @@ MODULE_ROUTER_MAP = {
     "building":  (BuildingRequest, get_building),
     "floor":     (FloorRequest,    get_floor),
     "spot":      (SpotRequest,     get_spot),
+    "asset_warranty":     (AssetWarrantyRequest,     get_asset_warranty),
+    "asset_frequency":    (AssetFrequencyRequest,    get_asset_frequency),
+    "asset_spare_parts":  (AssetSparePartsRequest,   get_asset_spare_parts),
+    "contract_hierarchy": (ContractHierarchyRequest, get_contract_hierarchy),
+    "emp_deployment":     (EmpDeploymentRequest,     get_emp_deployment),
+    "sub_component":      (SubComponentRequest,      get_sub_component),
 }
 
 

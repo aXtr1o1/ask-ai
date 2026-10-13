@@ -76,7 +76,7 @@ export default function AdvanceChatUI({
             >
               <span className="advance-mode-option-label">
                 <IconMessageChatbot size={18} stroke={1.6} aria-hidden="true" />
-                <span>Advance AI</span>
+                <span>Advance Iqqra</span>
               </span>
               {isAdvanceAskAI && (
                 <span className="advance-mode-indicator" aria-hidden="true" />
@@ -96,11 +96,11 @@ export default function AdvanceChatUI({
             onClick={() => {
               if (!isChatStarted) setIsAdvanceAskAI(false);
             }}
-            title={isChatStarted ? "Advance AI is active for this chat" : "Click to exit Advance AI mode"}
-            aria-label={isChatStarted ? "Advance AI is active for this chat" : "Exit Advance AI mode"}
+            title={isChatStarted ? "Advance Iqqra is active for this chat" : "Click to exit Advance Iqqra mode"}
+            aria-label={isChatStarted ? "Advance Iqqra is active for this chat" : "Exit Advance Iqqra mode"}
           >
             <IconMessageChatbot size={15} stroke={1.7} aria-hidden="true" />
-            <span>Advance AI</span>
+            <span>Advance Iqqra</span>
             <span className="advance-mode-indicator" aria-hidden="true" />
           </button>
         </div>
@@ -769,7 +769,14 @@ export async function sendAdvanceQuery(
   ws?: WebSocket | null,
   sessionId?: string,
   userName?: string,
-  userId?: string | number
+  userId?: string | number,
+  onActivity?: (activity: {
+    status: "tool_started" | "tool_completed" | "activity";
+    stage?: string;
+    tool?: string;
+    message?: string;
+    success?: boolean;
+  }) => void
 ) {
   try {
     // Only include user fields if they are non-empty — passing empty string
@@ -835,6 +842,13 @@ export async function sendAdvanceQuery(
 
           } else if (evt.status === "running_end") {
             onEnd(evt.stage);
+
+          } else if (
+            evt.status === "tool_started" ||
+            evt.status === "tool_completed" ||
+            evt.status === "activity"
+          ) {
+            onActivity?.(evt);
 
           } else if (evt.status === "complete") {
             onComplete(evt.result);
@@ -988,6 +1002,19 @@ export function renderCharToDom(ch: string, stageName?: string) {
   }
 }
 
+function friendlyHermesToolName(tool?: string): string {
+  const name = (tool || "database tool").split("__").pop() || "database tool";
+  const labels: Record<string, string> = {
+    search_schema: "Searching the data schema",
+    list_schemas: "Checking available schemas",
+    list_tables: "Checking available tables",
+    describe_table: "Reading table structure",
+    get_relationships: "Checking related data",
+    postgres_query: "Running database query",
+  };
+  return labels[name] || name.replace(/[_-]+/g, " ").replace(/\b\w/g, ch => ch.toUpperCase());
+}
+
 export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?: boolean }) {
   const stages = msg.stages || [];
   // For the header, we can just show the name of the currently active stage
@@ -999,7 +1026,7 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
       {msg.streaming && (
         <div style={{ display: "flex", flexDirection: "column", gap: "12px", width: "100%" }}>
           {/* Initial Thinking Button (Only before any stream content starts) */}
-          {!msg.streamContent ? (
+          {!msg.streamContent && !(msg.advanceActivities?.length) ? (
             <button 
               style={{
                 display: "flex", alignItems: "center", gap: "8px", background: "var(--color-primary-soft)",
@@ -1016,9 +1043,14 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
               {/* Single Terminal For All Stages */}
               <div style={{ display: "flex", flexDirection: "column", gap: "8px", paddingLeft: "12px", borderLeft: "2px solid var(--stream-border)", marginLeft: "4px" }}>
                 {/* Stage Header */}
-                <div style={{ display: "flex", alignItems: "center", gap: "7px", fontSize: "12px", fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: "var(--stream-stage)", padding: "2px 0" }}>
-                  <Loader variant="classic" size={14} />
-                  <span>{currentStageName}</span>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "7px", fontSize: "12px", fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: "var(--stream-stage)", padding: "2px 0 4px" }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: "7px" }}>
+                    <Loader variant="classic" size={14} />
+                    <span>{currentStageName === "hermes" ? "Hermes" : currentStageName}</span>
+                  </span>
+                  <span style={{ color: "var(--stream-muted)", fontSize: "10px", fontWeight: 600, letterSpacing: "0.08em" }}>
+                    LIVE
+                  </span>
                 </div>
 
                 {/* Terminal Output Container */}
@@ -1033,9 +1065,73 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
                     maxHeight: "180px",
                     overflowY: "auto",
                     display: "flex",
-                    flexDirection: "column"
+                    flexDirection: "column",
+                    gap: "7px",
                   }}
                 >
+                  {msg.advanceActivities?.map((
+                    activity: {
+                      status: "tool_started" | "tool_completed" | "activity";
+                      tool?: string;
+                      message?: string;
+                      success?: boolean;
+                    },
+                    index: number,
+                  ) => {
+                    const toolName = friendlyHermesToolName(activity.tool);
+                    const message = activity.message || (
+                      activity.status === "tool_started"
+                        ? toolName
+                        : activity.status === "tool_completed"
+                          ? toolName
+                          : ""
+                    );
+                    return message ? (
+                      <div
+                        key={`${activity.status}-${index}`}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "9px",
+                          minHeight: "24px",
+                          color: activity.status === "tool_completed"
+                            ? "var(--stream-muted)"
+                            : "var(--stream-text)",
+                          fontFamily: "var(--font-sans, 'Manrope', sans-serif)",
+                          fontSize: "12px",
+                        }}
+                      >
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            width: "18px",
+                            height: "18px",
+                            borderRadius: "50%",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            flex: "0 0 18px",
+                            background: activity.status === "tool_completed"
+                              ? "rgba(74, 222, 128, 0.14)"
+                              : "rgba(212, 175, 55, 0.14)",
+                            color: activity.status === "tool_completed"
+                              ? "#4ade80"
+                              : "var(--stream-stage)",
+                            fontSize: "11px",
+                            fontWeight: 800,
+                          }}
+                        >
+                          {activity.status === "tool_completed" ? "✓" : "•"}
+                        </span>
+                        <span style={{ flex: 1 }}>{message}</span>
+                        <span style={{ color: "var(--stream-muted)", fontSize: "10px", whiteSpace: "nowrap" }}>
+                          {activity.status === "tool_completed"
+                            ? activity.success === false ? "failed" : "done"
+                            : "working"}
+                        </span>
+                      </div>
+                    ) : null;
+                  })}
                   <span 
                     className="active-stream-line"
                     style={{
