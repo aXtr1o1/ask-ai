@@ -92,3 +92,11 @@ nanosoft-ai-backend/app/api/advance/execution_agent/queue/__pycache__/*
 nanosoft-ai-backend/app/api/advance/execution_agent/output/__pycache__/*
 nanosoft-ai-backend/app/api/advance/Formatting_agent/__pycache__/*
 nanosoft-ai-backend/app/api/advance/execution_agent/recovery/__pycache__/*
+
+# hermes-agent __pycache__ entries
+hermes-agent/adapters/__pycache__/*
+hermes-agent/agent/__pycache__/*
+hermes-agent/app/__pycache__/*
+hermes-agent/config/__pycache__/*
+hermes-agent/tests/__pycache__/*
+hermes-agent/tools/__pycache__/*

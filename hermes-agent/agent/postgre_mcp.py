@@ -16,12 +16,13 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 import yaml
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
 ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(ROOT / '.env')
+load_dotenv(ROOT / '.env',override=False)
 TOOLS_CONFIG = ROOT / 'config' / 'tools.yaml'
 AGENT_CONFIG = ROOT / 'config' / 'agent.yaml'
 with TOOLS_CONFIG.open(encoding='utf-8') as fh:
@@ -42,9 +43,25 @@ if not 1 <= MAX_ROWS <= 1000 or not 1 <= TIMEOUT <= 120:
 ENV_NAME = (entry.get('connection') or {}).get('database_url_env', 'DATABASE_URL')
 if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', ENV_NAME):
     raise RuntimeError('database_url_env must name an environment variable')
-DATABASE_URL = os.getenv(ENV_NAME)
+DATABASE_URL = os.environ.get(ENV_NAME, "").strip()
+EXPECTED_USER_ID = os.environ.get("ASKAI_USER_ID", "").strip()
+
+if not EXPECTED_USER_ID.isdecimal() or int(EXPECTED_USER_ID) <= 0:
+    raise RuntimeError("ASKAI_USER_ID is missing or invalid")
+
+EXPECTED_ROLE = f"hermes_user_{int(EXPECTED_USER_ID)}"
+ALLOWED_SCHEMA = f"hermes_user_{int(EXPECTED_USER_ID)}_access"
+
 if not DATABASE_URL:
-    raise RuntimeError(f'Missing {ENV_NAME} in environment or .env')
+    raise RuntimeError("Tenant DATABASE_URL is missing")
+
+connection_role = conninfo_to_dict(DATABASE_URL).get("user")
+
+if connection_role != EXPECTED_ROLE:
+    raise RuntimeError(
+        f"MCP tenant mismatch: expected {EXPECTED_ROLE}, "
+        f"configured {connection_role}"
+    )
 
 mcp = FastMCP('ask-ai-postgres')
 
@@ -179,13 +196,14 @@ def register_with_hermes(profile_name: str | None = None) -> int:
         f'PYTHONPATH={ROOT}',
         '--connect-timeout', '30',
         '--args', '-m', 'agent.postgre_mcp',
+        
     ]
     env = os.environ.copy()
     env['PYTHONPATH'] = os.pathsep.join(p for p in (str(ROOT), env.get('PYTHONPATH', '')) if p)
     env['PROJECT_HOME'] = str(ROOT)
     print('Registering MCP server with six tools for profile:', target_profile)
     try:
-        subprocess.run(cmd, cwd=ROOT, env=env, check=True)
+        subprocess.run(cmd, cwd=ROOT, env=env, check=True,input="y\n")
     except (OSError, subprocess.CalledProcessError) as exc:
         print(f'Registration failed: {exc}', file=sys.stderr)
         return 1

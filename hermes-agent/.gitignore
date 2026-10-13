@@ -1,3 +1,26 @@
+# Python bytecode caches for every hermes-agent folder (app, agent, config, adapters, tests, ...)
+__pycache__/
+*.py[cod]
+
+# Virtualenv, tool caches, build output
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Machine-specific runtime state (pid, logs, setup status) — regenerated on every run
+.runtime/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+
 # nanosof-ai-frontend .gitignore
 nanosoft-ai-frontend/node_modules
 nanosoft-ai-frontend/.pnp
@@ -7,14 +30,18 @@ nanosoft-ai-frontend/DIGIRETT-LAYOUT-IMPLEMENTATION-PHASES.md
 # testing
 nanosoft-ai-frontend/coverage
 .env
-.env.example
+# the template must stay committed (README: copy .env.example to .env)
+!.env.example
 # next.js
 nanosoft-ai-frontend/.next/
 nanosoft-ai-frontend/out/
 
 # production
 nanosoft-ai-frontend/build
-
+hermes-agent/agent/__pycache__/
+hermes-agent/app/__pycache__/
+hermes-agent/config/__pycache__/
+hermes-agent/__pycache__/
 # misc
 nanosoft-ai-frontend/.DS_Store
 nanosoft-ai-frontend/*.pem
@@ -70,3 +97,10 @@ nanosoft-ai-backend/tests/api/routes/__pycache__/
 nanosoft-ai-backend/tests/services/__pycache__/
 nanosoft-ai-backend/tests/tools/__pycache__/
 nanosoft-ai-backend/app/services/sync/__pycache__/*
+# hermes-agent __pycache__ folders (paths relative to this file)
+adapters/__pycache__/*
+agent/__pycache__/*
+app/__pycache__/*
+config/__pycache__/*
+tests/__pycache__/*
+tools/__pycache__/*

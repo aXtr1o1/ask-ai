@@ -8,6 +8,7 @@ dependencies = [
     "fastapi",
     "requests",
     "uvicorn[standard]",
+    "openai",
     "tenacity",
     "sqlalchemy[asyncio]>=2.0",
     "asyncpg",

@@ -41,7 +41,7 @@ def hermes_executable() -> str | None:
 
 
 def validate() -> tuple[dict, dict, dict[str, str]]:
-    load_dotenv(ROOT / '.env')
+    load_dotenv(ROOT / '.env', override=False)
     agent_path = ROOT / 'config' / 'agent.yaml'
     tools_path = ROOT / 'config' / 'tools.yaml'
     for path in (ROOT / '.env', agent_path, tools_path):
@@ -135,6 +135,11 @@ def register_mcp(executable: str, profile: str, env: dict[str, str]) -> None:
         )
 
     print(check.stdout.strip())
+    for variable in ("DATABASE_URL", "ASKAI_USER_ID"):
+        if not env.get(variable):
+            raise RuntimeError(
+                f"{variable} must be set before registering the tenant MCP server"
+            )
 
     command = [
         executable,
@@ -145,6 +150,13 @@ def register_mcp(executable: str, profile: str, env: dict[str, str]) -> None:
         "postgres-query",
         "--command",
         python_executable,
+        "--env",
+        f"PROJECT_HOME={ROOT}",
+        f"PYTHONPATH={ROOT}",
+        f"DATABASE_URL={env['DATABASE_URL']}",
+        f"ASKAI_USER_ID={env['ASKAI_USER_ID']}",
+        "--connect-timeout",
+        "30",
         "--args",
         "-m",
         "agent.postgre_mcp",
@@ -152,10 +164,14 @@ def register_mcp(executable: str, profile: str, env: dict[str, str]) -> None:
 
     # Inherit the terminal so Hermes can display diagnostics and prompts.
     result = subprocess.run(
-        command,
-        cwd=ROOT,
-        env=env,
-        check=False,
+       command,
+    cwd=ROOT,
+    env=env,
+    input="y\n",
+    text=True,
+    capture_output=True,
+    check=False,
+    timeout=120,
     )
 
     if result.returncode != 0:
@@ -372,6 +388,8 @@ def apply_hermes_configuration(
 
     profile = agent["profile"]
 
+    # Hermes stores profile data under %LOCALAPPDATA%\hermes on Windows, and
+    # under ~/.hermes on Linux/macOS — LOCALAPPDATA simply doesn't exist there.
     local_appdata = os.environ.get("LOCALAPPDATA")
     profile_home = (
         Path(local_appdata) / "hermes" / "profiles" / profile
@@ -408,22 +426,6 @@ def apply_hermes_configuration(
         ],
         env=env,
     )
-    reasoning_effort = (
-    agent.get("model", {})
-    .get("reasoning_effort", "ultra")
-)
-
-    run(
-        [
-            executable,
-            "-p", profile,
-            "config", "set",
-            "agent.reasoning_effort",
-            reasoning_effort,
-        ],
-        env=env,
-    )
-
     working_directory = agent.get(
         "runtime", {}
     ).get("working_directory", str(ROOT))

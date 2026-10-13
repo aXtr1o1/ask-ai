@@ -76,7 +76,7 @@ export default function AdvanceChatUI({
             >
               <span className="advance-mode-option-label">
                 <IconMessageChatbot size={18} stroke={1.6} aria-hidden="true" />
-                <span>Advance AI</span>
+                <span>Advance Iqqra</span>
               </span>
               {isAdvanceAskAI && (
                 <span className="advance-mode-indicator" aria-hidden="true" />
@@ -96,11 +96,11 @@ export default function AdvanceChatUI({
             onClick={() => {
               if (!isChatStarted) setIsAdvanceAskAI(false);
             }}
-            title={isChatStarted ? "Advance AI is active for this chat" : "Click to exit Advance AI mode"}
-            aria-label={isChatStarted ? "Advance AI is active for this chat" : "Exit Advance AI mode"}
+            title={isChatStarted ? "Advance Iqqra is active for this chat" : "Click to exit Advance Iqqra mode"}
+            aria-label={isChatStarted ? "Advance Iqqra is active for this chat" : "Exit Advance Iqqra mode"}
           >
             <IconMessageChatbot size={15} stroke={1.7} aria-hidden="true" />
-            <span>Advance AI</span>
+            <span>Advance Iqqra</span>
             <span className="advance-mode-indicator" aria-hidden="true" />
           </button>
         </div>

@@ -98,7 +98,8 @@ class UnderstandingOutput(BaseModel):
         description=(
             "FM database modules required to answer this query. "
             "Only populate for 'db_query' intent. "
-            "Valid values: assets, bdm, ppm, fa, sb, contracts, employees, location, building, floor, spot. "
+            "Valid values: assets, bdm, ppm, fa, sb, contracts, employees, location, building, floor, spot, "
+            "asset_warranty, asset_frequency, asset_spare_parts, contract_hierarchy, emp_deployment, sub_component. "
             "Leave empty for 'general' and 'web_search' intents."
         )
     )
@@ -170,7 +171,10 @@ class UnderstandingOutput(BaseModel):
             return []
         valid_modules = {
             "assets", "bdm", "ppm", "fa", "sb", "contracts",
-            "employees", "location", "building", "floor", "spot"
+            "employees", "location", "building", "floor", "spot",
+            "asset_warranty",
+            "asset_frequency", "asset_spare_parts", "contract_hierarchy", "emp_deployment",
+            "sub_component",
         }
         result: list[str] = []
         dropped: list[str] = []
