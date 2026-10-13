@@ -365,7 +365,7 @@ const AssetLifeChart = ({ consumed, total }: { consumed: number; total: number }
         </PieChart>
       </ResponsiveContainer>
       <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", pointerEvents: "none" }}>
-        <span style={{ fontSize: 24, fontWeight: 800, color: "var(--color-text)", lineHeight: 1 }}>{Math.round((consumed / total) * 100)}%</span>
+        <span style={{ fontSize: 24, fontWeight: 800, color: "var(--color-text)", lineHeight: 1 }}>{Number(((consumed / total) * 100).toFixed(1))}%</span>
         <span style={{ fontSize: 10, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginTop: 4 }}>Life Consumed</span>
       </div>
     </div>
@@ -633,10 +633,11 @@ function LifecycleDashboard({ data, barcode, onBackToHistory, onNewSearch }: {
   const openWo = woRow?.OpenWo ?? 0;
   const closedWo = woRow?.Closed ?? 0;
 
-  const remainingLife = (lc?.LifeInMonths !== null && lc?.LifeInMonths !== undefined && lc?.AgedInMonths !== null && lc?.AgedInMonths !== undefined)
-    ? Math.max(lc.LifeInMonths - lc.AgedInMonths, 0)
-    : null;
-  const showLifeChart = (lc?.LifeInMonths ?? 0) > 0 && lc?.AgedInMonths != null;
+  // The lifecycle API's LifeInMonths / LifeInYear fields are unreliable (e.g. LifeInMonths=10 and
+  // LifeInYear=120 for a 10-year asset — the units are swapped). AssetEOL is the expected useful
+  // life in months, so Life Consumed % = AgedInMonths / AssetEOL * 100.
+  const expectedLifeMonths = typeof lc?.AssetEOL === "number" && lc.AssetEOL > 0 ? lc.AssetEOL : null;
+  const showLifeChart = expectedLifeMonths !== null && lc?.AgedInMonths != null;
 
   return (
     <div style={{ flex: 1, overflow: "hidden auto", display: "flex", flexDirection: "column", padding: "0 0 24px" }}>
@@ -654,8 +655,7 @@ function LifecycleDashboard({ data, barcode, onBackToHistory, onNewSearch }: {
             <div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10, marginBottom: 14 }}>
                 <StatCard label="Asset Age" value={lc?.AgedInMonths !== null && lc?.AgedInMonths !== undefined ? lc.AgedInMonths + " months" : "N/A"} accent />
-                <StatCard label="Expected Life" value={lc?.LifeInYear !== null && lc?.LifeInYear !== undefined ? lc.LifeInYear + " years" : "N/A"} accent />
-                <StatCard label="Remaining Life" value={remainingLife !== null ? remainingLife + " months" : "N/A"} color="var(--color-primary)" />
+                <StatCard label="Expected Life" value={expectedLifeMonths !== null ? Number((expectedLifeMonths / 12).toFixed(1)) + " years" : "N/A"} accent />
                 <StatCard label="Purchase Date" value={fmt(lc?.AssetPurchaseDate)} />
                 <StatCard label="Installation Date" value={fmt(lc?.AssetInstalledDate)} />
                 <StatCard label="Book Value" value={fmtCurrency(lc?.AssetBookValue)} color="var(--color-primary)" />
@@ -668,7 +668,7 @@ function LifecycleDashboard({ data, barcode, onBackToHistory, onNewSearch }: {
             {showLifeChart && (
               <div>
                 <div style={{ background: "var(--color-surface-raised)", borderRadius: 12, padding: "12px", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <AssetLifeChart consumed={lc!.AgedInMonths!} total={lc!.LifeInMonths!} />
+                  <AssetLifeChart consumed={lc!.AgedInMonths!} total={expectedLifeMonths!} />
                 </div>
               </div>
             )}
