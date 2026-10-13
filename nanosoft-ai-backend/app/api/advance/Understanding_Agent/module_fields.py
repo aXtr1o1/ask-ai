@@ -210,6 +210,18 @@ MODULE_FIELDS: dict[str, list[str]] = {
         "Remarks", "CreatedUserID", "CreatedTtm", "UpdatedTtm",
     ],
 
+    # Asset Warranty
+    # Tracks warranty coverage, period, and status for assets and sub-components.
+    "asset_warranty": [
+        "AssetWarrantyIDPK", "AssetWarrantyCode", "AssetTagNo", "AssetBarcode",
+        "EquipmentName", "EquipmentRefNo", "SubComponentName",
+        "PurchaseDate", "ExpiryDate", "NoOfYrsWarr", "RemainingPeriod",
+        "WarrantyNotes", "AssetID", "SubComponentID", "CreatedUserID",
+        "IsWarrantyStatus", "IsWarrantyP1", "IsDefault",
+        "IsDraft", "IsActive", "DeleStat",
+        "Remarks",
+    ],
+
     # Spot
     # Tracks individual spaces/spots within floors
     "spot": [
@@ -223,5 +235,73 @@ MODULE_FIELDS: dict[str, list[str]] = {
         "IsActive", "IsDraft", "IsOccupany", "IsParking", "IsAllocated",
         "IsNonContract", "IsDefault", "DeleStat",
         "Remarks", "CreatedUserID", "CreatedTtm", "UpdatedTtm",
+    ],
+
+    # Asset Frequency
+    # Tracks which maintenance frequency schedule applies to which asset.
+    "asset_frequency": [
+        "AssetFreqIDPK", "AssetFreqCode", "AssetFreqNarration", "IsDraft",
+        "Remarks", "AssetID", "FMFrequencyID", "IsActive",
+        "DeleStat", "CreatedUserID", "EquipmentName", "EquipmentRefNo",
+        "AssetBarcode", "AssetTagNo", "FMFrequencyCode", "FMFrequencyName",
+    ],
+
+    # Asset Spare Parts
+    # Tracks spare parts/materials associated with an asset, with quantities and grouping.
+    "asset_spare_parts": [
+        "AssSparePartsIDPK", "AssSparePartsCode", "AssMaterialCode", "AssMaterialName",
+        "AssQty", "AssSplitQty", "IsDefault", "IsDraft",
+        "Remarks", "AssetID", "AssSparePartsGroupID", "MaterialID",
+        "IsActive", "DeleStat", "CreatedUserID", "EquipmentName",
+        "EquipmentRefNo", "AssetBarcode", "AssetTagNo", "AssSparePartsGroupCode",
+        "SparePartGroupName", "UOMName",
+    ],
+
+    # Contract Hierarchy
+    # Tracks the menu/hierarchy structure linking a contract to localities, divisions, and buildings.
+    "contract_hierarchy": [
+        "HierarchyIDPK", "HierCode", "HierName", "IsEnableValue",
+        "IsDraft", "Remarks", "ContractID", "LocalityID",
+        "MenuID", "DivisionID", "BuildingID", "IsActive",
+        "DeleStat", "CreatedUserID", "ContractCode", "ContractName",
+        "LocalityCode", "LocalityName", "ImportIcoRef", "MenuCode",
+        "MenuDisplayName", "MenuIconFont", "MenuOrder", "MenuRef",
+    ],
+
+    # Employee Deployment
+    # Tracks which employee is deployed to which contract/locality/building, for what duration and rate.
+    "emp_deployment": [
+        "EmpDeploymentDetailsIDPK", "EmpDeploymentDetailsCode", "EmpDepStartDate", "EmpDepEndDate",
+        "NoOfDays", "IsDefault", "IsPPM", "IsBDM",
+        "EmpRate", "IsDraft", "Remarks", "ContractID",
+        "LocalityID", "EmployeeID", "EmpDeploymentTypID", "BuildingID",
+        "IsActive", "DeleStat", "CreatedUserID", "ContractCode",
+        "ContractName", "LocalityCode", "LocalityName", "EmployeeCode",
+        "FirstName", "EmpContactNo1", "EmpEmailOfficial", "EmpDeployTypCode",
+        "EmpDeployTypName", "BuildingCode", "BuildingName", "LocalityGroupName",
+        "DesignationName",
+    ],
+
+    # Sub Component
+    # Tracks sub-components/parts attached to a parent asset, with their own lifecycle
+    # (install/purchase/scrap dates, life-in-years), location breakdown, and classification.
+    "sub_component": [
+        "SubComponentIDPK", "SubComponentCode", "SubTagNo", "SubComponentName",
+        "SubAssetBarCode", "SerialNo", "TechSpechName",
+        "IsEnablePPM", "IsEnableBDM", "IsEnableBMS", "IsEnableDSM",
+        "IsHouseKeeping", "BarcodeStat",
+        "AssetSubSerialNo", "InstalledDate", "SubComponentPurchaseDate",
+        "LifeInYear", "IsScraped", "ScrapDate", "ScrapValue",
+        "Longitude", "Latitude", "IsSnagged", "SnaggedRemarks",
+        "GRNNo", "OrderKey", "IsDraft", "BMSKey", "Remarks",
+        "AssetID", "LocalityID", "DisciplineID", "DivisionID", "BuildingID",
+        "SpotID", "FloorID", "ServiceAreaID", "MakeID", "ModelID", "TradeGroupID",
+        "IsActive", "DeleStat", "CreatedUserID",
+        "EquipmentName", "EquipmentRefNo", "AssetBarcode", "AssetTagNo",
+        "LocalityCode", "LocalityName", "DisciplineCode", "DisciplineName",
+        "DivisionCode", "DivisionName", "BuildingCode", "BuildingName",
+        "SpotCode", "SpotName", "FloorCode", "FloorName",
+        "ServiceAreaCode", "ServiceAreaName", "MakeCode", "MakeName",
+        "ModelCode", "ModelName", "TradeGroupCode", "TradeGroupName",
     ],
 }

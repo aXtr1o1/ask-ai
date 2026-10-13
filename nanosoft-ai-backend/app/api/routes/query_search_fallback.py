@@ -12,6 +12,10 @@ ASSET_TEXT_FILTER_FIELDS = (
     "service_area", "status", "condition", "priority", "asset_tag_no", "serial_no",
     "equipment_ref_no", "remarks", "drawing_no", "asset_barcode",
 )
+ASSET_WARRANTY_TEXT_FILTER_FIELDS = (
+    "asset_warranty_code", "asset_tag_no", "asset_barcode", "equipment_name",
+    "equipment_ref_no", "sub_component_name", "warranty_notes", "remarks",
+)
 PPM_TEXT_FILTER_FIELDS = (
     "work_order", "asset_tag_no", "equipment_ref_no", "status", "stage", "frequency",
     "division", "discipline", "locality", "locality_code", "building", "floor", "spot_name",
@@ -76,6 +80,37 @@ SPOT_TEXT_FILTER_FIELDS = (
     "floor_name", "floor_code",
     "building_name", "building_code",
     "locality_name", "locality_code",
+)
+ASSET_FREQUENCY_TEXT_FILTER_FIELDS = (
+    "asset_freq_code", "asset_freq_narration", "equipment_name", "equipment_ref_no",
+    "asset_barcode", "asset_tag_no", "fm_frequency_code", "fm_frequency_name", "remarks",
+)
+ASSET_SPARE_PARTS_TEXT_FILTER_FIELDS = (
+    "ass_spare_parts_code", "ass_material_code", "ass_material_name",
+    "equipment_name", "equipment_ref_no", "asset_barcode", "asset_tag_no",
+    "ass_spare_parts_group_code", "spare_part_group_name", "uom_name", "remarks",
+)
+CONTRACT_HIERARCHY_TEXT_FILTER_FIELDS = (
+    "hier_code", "hier_name", "contract_code", "contract_name",
+    "locality_code", "locality_name", "import_ico_ref",
+    "menu_code", "menu_display_name", "menu_icon_font", "remarks",
+)
+EMP_DEPLOYMENT_TEXT_FILTER_FIELDS = (
+    "emp_deployment_details_code", "contract_code", "contract_name",
+    "locality_code", "locality_name", "employee_code", "first_name",
+    "emp_contact_no1", "emp_email_official", "emp_deploy_typ_code",
+    "emp_deploy_typ_name", "building_code", "building_name",
+    "locality_group_name", "designation_name", "remarks",
+)
+SUB_COMPONENT_TEXT_FILTER_FIELDS = (
+    "sub_component_code", "sub_tag_no", "sub_component_name", "sub_asset_bar_code",
+    "serial_no", "tech_spech_name", "snagged_remarks", "remarks",
+    "equipment_name", "equipment_ref_no", "asset_barcode", "asset_tag_no",
+    "locality_code", "locality_name", "discipline_code", "discipline_name",
+    "division_code", "division_name", "building_code", "building_name",
+    "spot_code", "spot_name", "floor_code", "floor_name",
+    "service_area_code", "service_area_name", "make_code", "make_name",
+    "model_code", "model_name", "trade_group_code", "trade_group_name",
 )
 
 

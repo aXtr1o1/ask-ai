@@ -92,6 +92,12 @@ Module domains for orientation:
   sb         →  schedule bookings, housekeeping visits, pre-planned service appointments
   contracts  →  maintenance contracts and service agreements, contract values, billing periods, contract status, renewal and extension tracking
   employees  →  workforce register, staff details, designations, departments, shifts, attendance configuration
+  asset_warranty →  asset/sub-component warranty coverage, purchase and expiry dates, remaining warranty period, warranty status
+  asset_frequency →  which maintenance frequency schedule (e.g. monthly, quarterly) applies to which asset
+  asset_spare_parts →  spare parts/materials associated with an asset, with quantities and grouping
+  contract_hierarchy →  menu/hierarchy structure linking a contract to localities, divisions, and buildings for navigation/grouping
+  emp_deployment →  which employee is deployed to which contract/locality/building, for what duration, and at what rate
+  sub_component →  sub-components/parts attached to a parent asset, with their own lifecycle (install/purchase/scrap dates, life-in-years), location breakdown, and classification (make/model/trade group)
 
 STRICT RULES FOR MODULE SELECTION:
 1. Your ONLY output for module selection is the module name (e.g. "bdm").

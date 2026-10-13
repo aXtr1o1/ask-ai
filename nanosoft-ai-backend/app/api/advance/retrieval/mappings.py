@@ -434,8 +434,269 @@ SPOT_BOOL_MAPPINGS: dict[str, str] = {
 
 SPOT_NUMERIC_MAPPINGS: dict[str, str] = {}
 
+ASSET_WARRANTY_MAPPINGS: dict[str, str] = {
+    "AssetWarrantyCode": "asset_warranty_code",
+    "AssetTagNo":        "asset_tag_no",
+    "AssetBarcode":       "asset_barcode",
+    "EquipmentName":      "equipment_name",
+    "EquipmentRefNo":     "equipment_ref_no",
+    "SubComponentName":   "sub_component_name",
+    "PurchaseDate":       "purchase_date",
+    "ExpiryDate":         "expiry_date",
+    "WarrantyNotes":      "warranty_notes",
+    "Remarks":            "remarks",
+    "Keyword":            "keyword",
+    "date_from":          "date_from",
+    "date_to":            "date_to",
+}
+
+ASSET_WARRANTY_BOOL_MAPPINGS: dict[str, str] = {
+    "IsWarrantyStatus": "is_warranty_status",
+    "IsWarrantyP1":     "is_warranty_p1",
+    "IsDefault":        "is_default",
+    "IsDraft":          "is_draft",
+    "IsActive":         "is_active",
+    "DeleStat":         "dele_stat",
+}
+
+ASSET_WARRANTY_NUMERIC_MAPPINGS: dict[str, str] = {
+    "AssetWarrantyIDPK":   "asset_warranty_idpk",
+    "NoOfYrsWarr":         "no_of_yrs_warr",
+    "RemainingPeriod":     "remaining_period",
+    "AssetID":             "asset_id",
+    "SubComponentID":      "sub_component_id",
+    "CreatedUserID":       "created_user_id",
+}
+
+ASSET_FREQUENCY_MAPPINGS: dict[str, str] = {
+    "AssetFreqCode": "asset_freq_code",
+    "AssetFreqNarration": "asset_freq_narration",
+    "Remarks": "remarks",
+    "EquipmentName": "equipment_name",
+    "EquipmentRefNo": "equipment_ref_no",
+    "AssetBarcode": "asset_barcode",
+    "AssetTagNo": "asset_tag_no",
+    "FMFrequencyCode": "fm_frequency_code",
+    "FMFrequencyName": "fm_frequency_name",
+    "Keyword": "keyword",
+    "date_from": "date_from",
+    "date_to": "date_to",
+}
+
+ASSET_FREQUENCY_BOOL_MAPPINGS: dict[str, str] = {
+    "IsDraft": "is_draft",
+    "IsActive": "is_active",
+    "DeleStat": "dele_stat",
+}
+
+ASSET_FREQUENCY_NUMERIC_MAPPINGS: dict[str, str] = {
+    "AssetFreqIDPK": "asset_freq_idpk",
+    "AssetID": "asset_id",
+    "FMFrequencyID": "fm_frequency_id",
+    "CreatedUserID": "created_user_id",
+}
+
+
+ASSET_SPARE_PARTS_MAPPINGS: dict[str, str] = {
+    "AssSparePartsCode": "ass_spare_parts_code",
+    "AssMaterialCode": "ass_material_code",
+    "AssMaterialName": "ass_material_name",
+    "Remarks": "remarks",
+    "EquipmentName": "equipment_name",
+    "EquipmentRefNo": "equipment_ref_no",
+    "AssetBarcode": "asset_barcode",
+    "AssetTagNo": "asset_tag_no",
+    "AssSparePartsGroupCode": "ass_spare_parts_group_code",
+    "SparePartGroupName": "spare_part_group_name",
+    "UOMName": "uom_name",
+    "Keyword": "keyword",
+    "date_from": "date_from",
+    "date_to": "date_to",
+}
+
+ASSET_SPARE_PARTS_BOOL_MAPPINGS: dict[str, str] = {
+    "IsDefault": "is_default",
+    "IsDraft": "is_draft",
+    "IsActive": "is_active",
+    "DeleStat": "dele_stat",
+}
+
+ASSET_SPARE_PARTS_NUMERIC_MAPPINGS: dict[str, str] = {
+    "AssSparePartsIDPK": "ass_spare_parts_idpk",
+    "AssQty": "ass_qty",
+    "AssSplitQty": "ass_split_qty",
+    "AssetID": "asset_id",
+    "AssSparePartsGroupID": "ass_spare_parts_group_id",
+    "MaterialID": "material_id",
+    "CreatedUserID": "created_user_id",
+}
+
+
+CONTRACT_HIERARCHY_MAPPINGS: dict[str, str] = {
+    "HierCode": "hier_code",
+    "HierName": "hier_name",
+    "Remarks": "remarks",
+    "ContractCode": "contract_code",
+    "ContractName": "contract_name",
+    "LocalityCode": "locality_code",
+    "LocalityName": "locality_name",
+    "ImportIcoRef": "import_ico_ref",
+    "MenuCode": "menu_code",
+    "MenuDisplayName": "menu_display_name",
+    "MenuIconFont": "menu_icon_font",
+    "Keyword": "keyword",
+    "date_from": "date_from",
+    "date_to": "date_to",
+}
+
+CONTRACT_HIERARCHY_BOOL_MAPPINGS: dict[str, str] = {
+    "IsEnableValue": "is_enable_value",
+    "IsDraft": "is_draft",
+    "IsActive": "is_active",
+    "DeleStat": "dele_stat",
+}
+
+CONTRACT_HIERARCHY_NUMERIC_MAPPINGS: dict[str, str] = {
+    "HierarchyIDPK": "hierarchy_idpk",
+    "ContractID": "contract_id",
+    "LocalityID": "locality_id",
+    "MenuID": "menu_id",
+    "DivisionID": "division_id",
+    "BuildingID": "building_id",
+    "CreatedUserID": "created_user_id",
+    "MenuOrder": "menu_order",
+    "MenuRef": "menu_ref",
+}
+
+
+EMP_DEPLOYMENT_MAPPINGS: dict[str, str] = {
+    "EmpDeploymentDetailsCode": "emp_deployment_details_code",
+    "EmpDepStartDate": "emp_dep_start_date",
+    "EmpDepEndDate": "emp_dep_end_date",
+    "Remarks": "remarks",
+    "ContractCode": "contract_code",
+    "ContractName": "contract_name",
+    "LocalityCode": "locality_code",
+    "LocalityName": "locality_name",
+    "EmployeeCode": "employee_code",
+    "FirstName": "first_name",
+    "EmpContactNo1": "emp_contact_no1",
+    "EmpEmailOfficial": "emp_email_official",
+    "EmpDeployTypCode": "emp_deploy_typ_code",
+    "EmpDeployTypName": "emp_deploy_typ_name",
+    "BuildingCode": "building_code",
+    "BuildingName": "building_name",
+    "LocalityGroupName": "locality_group_name",
+    "DesignationName": "designation_name",
+    "Keyword": "keyword",
+    "date_from": "date_from",
+    "date_to": "date_to",
+}
+
+EMP_DEPLOYMENT_BOOL_MAPPINGS: dict[str, str] = {
+    "IsDefault": "is_default",
+    "IsPPM": "is_ppm",
+    "IsBDM": "is_bdm",
+    "IsDraft": "is_draft",
+    "IsActive": "is_active",
+    "DeleStat": "dele_stat",
+}
+
+EMP_DEPLOYMENT_NUMERIC_MAPPINGS: dict[str, str] = {
+    "EmpDeploymentDetailsIDPK": "emp_deployment_details_idpk",
+    "NoOfDays": "no_of_days",
+    "EmpRate": "emp_rate",
+    "ContractID": "contract_id",
+    "LocalityID": "locality_id",
+    "EmployeeID": "employee_id",
+    "EmpDeploymentTypID": "emp_deployment_typ_id",
+    "BuildingID": "building_id",
+    "CreatedUserID": "created_user_id",
+}
+
+SUB_COMPONENT_MAPPINGS: dict[str, str] = {
+    "SubComponentCode": "sub_component_code",
+    "SubTagNo": "sub_tag_no",
+    "SubComponentName": "sub_component_name",
+    "SubAssetBarCode": "sub_asset_bar_code",
+    "SerialNo": "serial_no",
+    "TechSpechName": "tech_spech_name",
+    "InstalledDate": "installed_date",
+    "SubComponentPurchaseDate": "sub_component_purchase_date",
+    "ScrapDate": "scrap_date",
+    "ScrapValue": "scrap_value",
+    "Longitude": "longitude",
+    "Latitude": "latitude",
+    "SnaggedRemarks": "snagged_remarks",
+    "Remarks": "remarks",
+    "EquipmentName": "equipment_name",
+    "EquipmentRefNo": "equipment_ref_no",
+    "AssetBarcode": "asset_barcode",
+    "AssetTagNo": "asset_tag_no",
+    "LocalityCode": "locality_code",
+    "LocalityName": "locality_name",
+    "DisciplineCode": "discipline_code",
+    "DisciplineName": "discipline_name",
+    "DivisionCode": "division_code",
+    "DivisionName": "division_name",
+    "BuildingCode": "building_code",
+    "BuildingName": "building_name",
+    "SpotCode": "spot_code",
+    "SpotName": "spot_name",
+    "FloorCode": "floor_code",
+    "FloorName": "floor_name",
+    "ServiceAreaCode": "service_area_code",
+    "ServiceAreaName": "service_area_name",
+    "MakeCode": "make_code",
+    "MakeName": "make_name",
+    "ModelCode": "model_code",
+    "ModelName": "model_name",
+    "TradeGroupCode": "trade_group_code",
+    "TradeGroupName": "trade_group_name",
+    "Keyword": "keyword",
+    "date_from": "date_from",
+    "date_to": "date_to",
+}
+
+SUB_COMPONENT_BOOL_MAPPINGS: dict[str, str] = {
+    "IsEnablePPM": "is_enable_ppm",
+    "IsEnableBDM": "is_enable_bdm",
+    "IsEnableBMS": "is_enable_bms",
+    "IsEnableDSM": "is_enable_dsm",
+    "IsHouseKeeping": "is_house_keeping",
+    "BarcodeStat": "barcode_stat",
+    "IsScraped": "is_scraped",
+    "IsSnagged": "is_snagged",
+    "IsDraft": "is_draft",
+    "IsActive": "is_active",
+    "DeleStat": "dele_stat",
+}
+
+SUB_COMPONENT_NUMERIC_MAPPINGS: dict[str, str] = {
+    "SubComponentIDPK": "sub_component_idpk",
+    "AssetSubSerialNo": "asset_sub_serial_no",
+    "LifeInYear": "life_in_year",
+    "GRNNo": "grn_no",
+    "OrderKey": "order_key",
+    "BMSKey": "bms_key",
+    "AssetID": "asset_id",
+    "LocalityID": "locality_id",
+    "DisciplineID": "discipline_id",
+    "DivisionID": "division_id",
+    "BuildingID": "building_id",
+    "SpotID": "spot_id",
+    "FloorID": "floor_id",
+    "ServiceAreaID": "service_area_id",
+    "MakeID": "make_id",
+    "ModelID": "model_id",
+    "TradeGroupID": "trade_group_id",
+    "CreatedUserID": "created_user_id",
+}
+
+
 ALL_MAPPINGS: dict[str, tuple[dict, dict, dict]] = {
     "assets":    (ASSETS_MAPPINGS,    ASSETS_BOOL_MAPPINGS,    ASSETS_NUMERIC_MAPPINGS),
+    "asset_warranty": (ASSET_WARRANTY_MAPPINGS, ASSET_WARRANTY_BOOL_MAPPINGS, ASSET_WARRANTY_NUMERIC_MAPPINGS),
     "bdm":       (BDM_MAPPINGS,       BDM_BOOL_MAPPINGS,       BDM_NUMERIC_MAPPINGS),
     "ppm":       (PPM_MAPPINGS,       PPM_BOOL_MAPPINGS,       PPM_NUMERIC_MAPPINGS),
     "fa":        (FA_MAPPINGS,        FA_BOOL_MAPPINGS,        FA_NUMERIC_MAPPINGS),
@@ -446,4 +707,9 @@ ALL_MAPPINGS: dict[str, tuple[dict, dict, dict]] = {
     "building":  (BUILDING_MAPPINGS,  BUILDING_BOOL_MAPPINGS,  BUILDING_NUMERIC_MAPPINGS),
     "floor":     (FLOOR_MAPPINGS,     FLOOR_BOOL_MAPPINGS,     FLOOR_NUMERIC_MAPPINGS),
     "spot":      (SPOT_MAPPINGS,      SPOT_BOOL_MAPPINGS,      SPOT_NUMERIC_MAPPINGS),
+    "asset_frequency": (ASSET_FREQUENCY_MAPPINGS, ASSET_FREQUENCY_BOOL_MAPPINGS, ASSET_FREQUENCY_NUMERIC_MAPPINGS),
+    "asset_spare_parts": (ASSET_SPARE_PARTS_MAPPINGS, ASSET_SPARE_PARTS_BOOL_MAPPINGS, ASSET_SPARE_PARTS_NUMERIC_MAPPINGS),
+    "contract_hierarchy": (CONTRACT_HIERARCHY_MAPPINGS, CONTRACT_HIERARCHY_BOOL_MAPPINGS, CONTRACT_HIERARCHY_NUMERIC_MAPPINGS),
+    "emp_deployment": (EMP_DEPLOYMENT_MAPPINGS, EMP_DEPLOYMENT_BOOL_MAPPINGS, EMP_DEPLOYMENT_NUMERIC_MAPPINGS),
+    "sub_component": (SUB_COMPONENT_MAPPINGS, SUB_COMPONENT_BOOL_MAPPINGS, SUB_COMPONENT_NUMERIC_MAPPINGS),
 }

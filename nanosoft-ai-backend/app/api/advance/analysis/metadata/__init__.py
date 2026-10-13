@@ -20,6 +20,7 @@ Individual module files:
     employees.py  →  Employee / Workforce Register
 """
 from app.api.advance.analysis.metadata.assets     import ASSETS_SCHEMA
+from app.api.advance.analysis.metadata.asset_warranty import ASSET_WARRANTY_SCHEMA
 from app.api.advance.analysis.metadata.bdm        import BDM_SCHEMA
 from app.api.advance.analysis.metadata.ppm        import PPM_SCHEMA
 from app.api.advance.analysis.metadata.fa         import FA_SCHEMA
@@ -30,10 +31,16 @@ from app.api.advance.analysis.metadata.location   import LOCATION_SCHEMA
 from app.api.advance.analysis.metadata.building   import BUILDING_SCHEMA
 from app.api.advance.analysis.metadata.floor      import FLOOR_SCHEMA
 from app.api.advance.analysis.metadata.spot       import SPOT_SCHEMA
+from app.api.advance.analysis.metadata.asset_frequency   import ASSET_FREQUENCY_SCHEMA
+from app.api.advance.analysis.metadata.asset_spare_parts import ASSET_SPARE_PARTS_SCHEMA
+from app.api.advance.analysis.metadata.contract_hierarchy import CONTRACT_HIERARCHY_SCHEMA
+from app.api.advance.analysis.metadata.emp_deployment    import EMP_DEPLOYMENT_SCHEMA
+from app.api.advance.analysis.metadata.sub_component     import SUB_COMPONENT_SCHEMA
 
 # Registry — maps module name → its schema dict
 _REGISTRY: dict[str, dict[str, str]] = {
     "assets":    ASSETS_SCHEMA,
+    "asset_warranty": ASSET_WARRANTY_SCHEMA,
     "bdm":       BDM_SCHEMA,
     "ppm":       PPM_SCHEMA,
     "fa":        FA_SCHEMA,
@@ -44,6 +51,11 @@ _REGISTRY: dict[str, dict[str, str]] = {
     "building":  BUILDING_SCHEMA,
     "floor":     FLOOR_SCHEMA,
     "spot":      SPOT_SCHEMA,
+    "asset_frequency":   ASSET_FREQUENCY_SCHEMA,
+    "asset_spare_parts": ASSET_SPARE_PARTS_SCHEMA,
+    "contract_hierarchy": CONTRACT_HIERARCHY_SCHEMA,
+    "emp_deployment":    EMP_DEPLOYMENT_SCHEMA,
+    "sub_component":     SUB_COMPONENT_SCHEMA,
 }
 
 

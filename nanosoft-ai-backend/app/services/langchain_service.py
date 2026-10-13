@@ -39,7 +39,10 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage
 
 from app.config import settings
-from app.tools.facility_tools import ASSETS, PPM, BDM, FA, SB, CONTRACT, EMPLOYEE, LOCATION, BUILDING, FLOOR, SPOT
+from app.tools.facility_tools import (
+    ASSETS, ASSET_WARRANTY, PPM, BDM, FA, SB, CONTRACT, EMPLOYEE, LOCATION, BUILDING, FLOOR, SPOT,
+    ASSET_FREQUENCY, ASSET_SPARE_PARTS, CONTRACT_HIERARCHY, EMP_DEPLOYMENT, SUB_COMPONENT,
+)
 from app.services.langchain_tool_paths import LangChainToolPathsMixin
 from app.services.langchain_response_builder import LangChainResponseBuilderMixin
 from app.prompts.system_prompt import get_level_check_prompt, get_payload_prompt
@@ -64,6 +67,7 @@ if not logger.handlers:
 # and calls the matching app/api/routes/*.py function directly. ────────────
 MODULE_TOOL_MAP = {
     "assets":    ASSETS,
+    "asset_warranty": ASSET_WARRANTY,
     "ppm":       PPM,
     "bdm":       BDM,
     "fa":        FA,
@@ -74,10 +78,16 @@ MODULE_TOOL_MAP = {
     "building":  BUILDING,
     "floor":     FLOOR,
     "spot":      SPOT,
+    "asset_frequency":   ASSET_FREQUENCY,
+    "asset_spare_parts": ASSET_SPARE_PARTS,
+    "contract_hierarchy": CONTRACT_HIERARCHY,
+    "emp_deployment":    EMP_DEPLOYMENT,
+    "sub_component":     SUB_COMPONENT,
 }
 
 MODULE_FRIENDLY_NAMES = {
     "assets":    "Assets",
+    "asset_warranty": "Asset Warranty",
     "ppm":       "PPM Work Orders",
     "bdm":       "BDM Complaints",
     "fa":        "Facility Audit Complaints",
@@ -88,6 +98,11 @@ MODULE_FRIENDLY_NAMES = {
     "building":  "Building",
     "floor":     "Floor",
     "spot":      "Spot",
+    "asset_frequency":   "Asset Frequency",
+    "asset_spare_parts": "Asset Spare Parts",
+    "contract_hierarchy": "Contract Hierarchy",
+    "emp_deployment":    "Employee Deployment",
+    "sub_component":     "Sub Component",
 }
 
 # ── Reply keywords for the "which dataset?" clarification prompt ──────────
