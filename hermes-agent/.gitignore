@@ -38,7 +38,10 @@ nanosoft-ai-frontend/out/
 
 # production
 nanosoft-ai-frontend/build
-
+hermes-agent/agent/__pycache__/
+hermes-agent/app/__pycache__/
+hermes-agent/config/__pycache__/
+hermes-agent/__pycache__/
 # misc
 nanosoft-ai-frontend/.DS_Store
 nanosoft-ai-frontend/*.pem

@@ -490,12 +490,16 @@ The NanoSoft backend sends the authenticated Hermes user ID and message to
 its Formatting Agent. Dashboard components are produced by NanoSoft when the
 verified answer contains structured JSON or a Markdown table.
 
-For Advance requests, NanoSoft derives a stable UUID from the authenticated
-user and its session ID, then sends it as `conversation_id`. Hermes creates
-that conversation on the first request and resumes it on later requests. This
-allows repeated or follow-up questions to reuse verified source, date, and
-filter context without repeating schema discovery. Never use a conversation
+For callers that need follow-up context, NanoSoft may send a stable
+`conversation_id` for the authenticated user. Hermes creates that conversation
+on the first request and resumes it on later requests. Never use a conversation
 ID belonging to another user.
+
+The Advance compatibility endpoint treats each request as independent and
+generates a fresh `conversation_id` for it. This prevents simultaneous
+independent requests from sharing history or contending for the same
+conversation lock, so each request can run in its own Hermes subprocess. Use a
+stable conversation ID only when requests intentionally need shared history.
 
 The compatibility endpoint is:
 
@@ -619,10 +623,10 @@ perform only necessary discovery, then finish with `postgres_query`.
 
 ### Repeated schema discovery on follow-up questions
 
-Confirm that the NanoSoft request uses the same stable `conversation_id`.
-Advance requests derive this ID from the NanoSoft session and user. If the
-request sends `conversation_id: null` every time, Hermes starts a new
-conversation and cannot reuse prior verified context. Also create a new
+Confirm that callers use a stable `conversation_id` when follow-up requests
+are expected to share history. Independent Advance requests intentionally use
+a new ID each time, so they can run concurrently without the
+`Conversation already processing a message` conflict. Also create a new
 conversation after changing MCP registration.
 
 ### Timeout and retry behavior
