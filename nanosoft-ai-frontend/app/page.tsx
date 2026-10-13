@@ -5334,7 +5334,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                 <IconMenu2 size={24} />
               </button>
               <div style={{ fontSize: '14px', fontWeight: '500', flex: 1, textAlign: 'center' }}>
-                Ask AI
+                Iqqra
               </div>
               <div style={{ width: '40px' }} />
             </div>
@@ -5437,10 +5437,10 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                     {isSpaceBooking
                       ? "Welcome to Space Booking"
                       : isAdvanceAskAI
-                        ? "Welcome to Advance Ask AI"
+                        ? "Welcome to Advance Iqqra"
                         : selectedGroupName
                           ? `📁 ${selectedGroupName}`
-                          : "Welcome to Ask AI"}
+                          : "Welcome to Iqqra"}
                   </h1>
                   <p className="landing-subtitle">
                     {isSpaceBooking

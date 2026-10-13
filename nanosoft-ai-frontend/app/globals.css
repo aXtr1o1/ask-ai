@@ -5059,6 +5059,12 @@ button.feature-item {
 
 .main-input {
   user-select: text;
+}
+
+/* The ghost-suggestion mirror sits behind the textarea and must use the exact
+   same text metrics, otherwise the suggested text drifts out of line as you type. */
+.main-input,
+.main-input-ghost-mirror {
   font-size: 15px;
   line-height: 1.5;
 }

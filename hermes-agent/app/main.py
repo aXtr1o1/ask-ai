@@ -410,7 +410,7 @@ async def backend_stream(
             "type": "activity.update",
             "run_id": run_id,
             "stage": "provisioning_check",
-            "content": "Checking ASK-AI user environment",
+            "content": "Checking Iqqra user environment",
         })
 
         try:
