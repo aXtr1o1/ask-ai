@@ -32,7 +32,7 @@ class LangChainToolPathsMixin:
 
         if display_count == 0:
             self._last_pending_table = None
-            msg = f"No {friendly_name} found for your request."
+            msg = result.get("empty_date_note") or f"No {friendly_name} found for your request."
             return msg, msg
 
         # A graph requires grouped rows — only honor graph intent on aggregate results.

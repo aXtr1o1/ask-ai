@@ -197,7 +197,11 @@ def _parse_date_value(value):
 
 def _parse_date_series(values: pd.Series) -> pd.Series:
     """Parse mixed ISO and legacy day-first date values consistently."""
-    return values.map(_parse_date_value)
+    # Always return a datetime64 series (never object-of-dates, which pandas
+    # sometimes infers as datetime64 anyway, e.g. when every value is NaT) so
+    # comparisons against a pd.Timestamp target never raise "Invalid
+    # comparison between dtype=datetime64[ns] and date".
+    return pd.to_datetime(values.map(_parse_date_value), errors="coerce")
 
 
 # =============================================================================
@@ -296,7 +300,7 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
             if target is not None:
                 date_col = _parse_date_series(df[actual])
                 if date_col.notna().any():
-                    df = df[date_col == target]
+                    df = df[date_col == pd.Timestamp(target)]
                     continue
 
         if operator in _DATE_OPERATORS:
@@ -332,6 +336,7 @@ def _apply_conditions(df: pd.DataFrame, conditions: list) -> pd.DataFrame:
             # no time component, so "lte 06-10-2026" must mean "on or before
             # that whole day", not "on or before midnight that day" (which
             # would exclude every record with any later time-of-day).
+            target = pd.Timestamp(target)
             if operator == "gt":
                 df = df[date_col > target]
             elif operator == "lt":
@@ -377,7 +382,7 @@ def _safe_apply(df: pd.DataFrame, filters: list) -> tuple:
     """
     try:
         return _apply_conditions(df, filters), None
-    except ValueError as exc:
+    except (ValueError, TypeError) as exc:
         return df.iloc[0:0], _err(str(exc))
 
 
