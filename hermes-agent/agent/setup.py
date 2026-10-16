@@ -449,6 +449,23 @@ def apply_hermes_configuration(
         env=env,
     )
 
+    # 1b. Tool surface: expose postgres_query directly and drop tools this agent never needs.
+    # Runs on every apply, so re-provisioning an existing user re-applies it.
+    hermes_tools = agent.get("hermes_tools") or {}
+    if hermes_tools.get("tool_search"):
+        run(
+            [
+                executable, "-p", profile,
+                "config", "set",
+                "tools.tool_search.enabled", str(hermes_tools["tool_search"]),
+            ],
+            env=env,
+        )
+    for key in ("disabled_toolsets", "disabled_mcp_tools"):
+        names = [str(n) for n in hermes_tools.get(key) or []]
+        if names:
+            run([executable, "-p", profile, "tools", "disable", *names], env=env)
+
     # 2. Save the Gemini key in the profile .env
     api_key_name = model["api_key_env"]
     api_key = os.getenv(api_key_name)

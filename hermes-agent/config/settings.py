@@ -45,7 +45,13 @@ ADMIN_DATABASE_URL = os.getenv('ADMIN_DATABASE_URL', '')
 HERMES_EXECUTABLE = os.getenv('HERMES_EXECUTABLE', 'hermes')
 HERMES_PROFILE = os.getenv('HERMES_PROFILE', 'ask-ai-dev')
 HERMES_RESUME_FLAG = os.getenv('HERMES_RESUME_FLAG', '--resume')
-RUN_TIMEOUT_SECONDS = int(os.getenv('HERMES_TIMEOUT_SECONDS', '120'))
+# Single source of truth for the Hermes run limit, used by app/main.py.
+# RUN_TIMEOUT_SECONDS is the documented name; HERMES_TIMEOUT_SECONDS is accepted as an alias.
+RUN_TIMEOUT_SECONDS = int(os.getenv('RUN_TIMEOUT_SECONDS') or os.getenv('HERMES_TIMEOUT_SECONDS') or '180')
+# A retry restarts the whole run, so it is off by default (see the retry rule in app/main.py).
+HERMES_RETRY_COUNT = int(os.getenv('HERMES_RETRY_COUNT', '0'))
 HERMES_API_KEY = os.getenv('HERMES_API_KEY', '')
 if RUN_TIMEOUT_SECONDS <= 0:
-    raise ValueError('HERMES_TIMEOUT_SECONDS must be positive')
+    raise ValueError('RUN_TIMEOUT_SECONDS must be positive')
+if HERMES_RETRY_COUNT < 0:
+    raise ValueError('HERMES_RETRY_COUNT must not be negative')

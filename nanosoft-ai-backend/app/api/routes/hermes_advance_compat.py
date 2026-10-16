@@ -32,6 +32,7 @@ from app.services.user_profile_service import (
 logger = logging.getLogger("hermes.advance_compat")
 router = APIRouter()
 client = HermesClient()
+KEEPALIVE_SECONDS = 15
 
 
 class HermesAdvanceRequest(BaseModel):
@@ -68,44 +69,67 @@ async def _stream_hermes_response(
 
         chunks: list[str] = []
         completed = ""
-        async for event in client.stream(
+        hermes_events = client.stream(
             user_id=hermes_user_id,
             message=query,
             conversation_id=conversation_id,
-        ):
-            event_type = event.get("type")
-            if event_type == "message.delta":
-                chunks.append(str(event.get("content") or ""))
-                yield _event({
-                    "status": "running_chunk",
-                    "stage": "hermes",
-                    "word": chunks[-1],
-                })
-            elif event_type == "tool.started":
-                yield _event({
-                    "status": "tool_started",
-                    "stage": "hermes",
-                    "tool": str(event.get("tool") or "database tool"),
-                })
-            elif event_type == "tool.completed":
-                yield _event({
-                    "status": "tool_completed",
-                    "stage": "hermes",
-                    "tool": str(event.get("tool") or "database tool"),
-                    "success": event.get("success") is True,
-                })
-            elif event_type == "activity.update":
-                yield _event({
-                    "status": "activity",
-                    "stage": str(event.get("stage") or "hermes"),
-                    "message": str(event.get("content") or ""),
-                })
-            elif event_type == "message.completed":
-                completed = str(event.get("content") or "")
-            elif event_type == "run.error":
-                raise HermesClientError(
-                    str(event.get("message") or "Hermes run failed")
-                )
+        ).__aiter__()
+        next_event = asyncio.ensure_future(hermes_events.__anext__())
+        try:
+            while True:
+                # Hermes can be silent for a long time while the model works. If nothing
+                # arrives, tell the browser the request is still alive so proxies and the
+                # browser do not treat the stream as idle. The UI ignores "keepalive".
+                done, _ = await asyncio.wait({next_event}, timeout=KEEPALIVE_SECONDS)
+                if not done:
+                    yield _event({"status": "keepalive", "stage": "hermes"})
+                    continue
+                try:
+                    event = next_event.result()
+                except StopAsyncIteration:
+                    break
+                next_event = asyncio.ensure_future(hermes_events.__anext__())
+
+                event_type = event.get("type")
+                if event_type == "message.delta":
+                    chunks.append(str(event.get("content") or ""))
+                    yield _event({
+                        "status": "running_chunk",
+                        "stage": "hermes",
+                        "word": chunks[-1],
+                    })
+                elif event_type == "tool.started":
+                    yield _event({
+                        "status": "tool_started",
+                        "stage": "hermes",
+                        "tool": str(event.get("tool") or "database tool"),
+                    })
+                elif event_type == "tool.completed":
+                    yield _event({
+                        "status": "tool_completed",
+                        "stage": "hermes",
+                        "tool": str(event.get("tool") or "database tool"),
+                        "success": event.get("success") is True,
+                    })
+                elif event_type == "activity.update":
+                    if event.get("stage") == "working":
+                        # Hermes liveness ping, not a progress step: forward it as a keepalive
+                        # so the activity list in the UI does not fill with repeated rows.
+                        yield _event({"status": "keepalive", "stage": "hermes"})
+                    else:
+                        yield _event({
+                            "status": "activity",
+                            "stage": str(event.get("stage") or "hermes"),
+                            "message": str(event.get("content") or ""),
+                        })
+                elif event_type == "message.completed":
+                    completed = str(event.get("content") or "")
+                elif event_type == "run.error":
+                    raise HermesClientError(
+                        str(event.get("message") or "Hermes run failed")
+                    )
+        finally:
+            next_event.cancel()
 
         raw_answer = completed or "".join(chunks)
         formatted_result = await asyncio.to_thread(

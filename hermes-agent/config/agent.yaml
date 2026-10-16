@@ -6,8 +6,37 @@ agent:
   model:
     provider: google
     api_key_env: GOOGLE_API_KEY
-    name: google/gemini-3.1-pro-preview
+    name: google/gemini-2.5-flash
   
+
+  # Applied to every profile by agent/setup.py (apply_hermes_configuration), including when an
+  # existing user is re-provisioned.
+  hermes_tools:
+    # Hermes hides MCP tools behind tool_search / tool_describe, which costs extra model steps
+    # before the first query. "off" exposes postgres_query directly.
+    tool_search: "off"
+    # Built-in toolsets this read-only SQL agent does not need. Removing them also keeps the
+    # model away from file, terminal and web access.
+    disabled_toolsets:
+      - web
+      - browser
+      - terminal
+      - file
+      - code_execution
+      - vision
+      - image_gen
+      - tts
+      - session_search
+      - connections
+      - delegation
+      - cronjob
+      - computer_use
+    # Utility tools the PostgreSQL MCP server exposes that this agent never uses.
+    disabled_mcp_tools:
+      - postgres-query:list_prompts
+      - postgres-query:list_resources
+      - postgres-query:read_resource
+      - postgres-query:get_prompt
 
   behavior:
     system_prompt_file: ${PROJECT_HOME}/prompt/system.md
