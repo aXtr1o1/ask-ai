@@ -302,7 +302,16 @@ class LangChainService(LangChainToolPathsMixin, LangChainResponseBuilderMixin):
         needs_python_regroup = is_aggregate and bool(date_filters)
         needs_python_postprocess = bool(date_filters) or bool(sort_by)
 
-        payload = _map_filters_to_tool_args(module, agent_out.get("filters") or {})
+        filters_out = dict(agent_out.get("filters") or {})
+        # Deterministic backstop: the model sometimes drops the complaint-type filter
+        # for phrasings like "assets related complaints" / "general complaints".
+        if module == "bdm" and not filters_out.get("WoTypeName"):
+            type_match = _re.search(r"\b(asset|assets|general)\b(?:\s+related)?\s+complaints?", query_summary or "", _re.IGNORECASE)
+            if type_match:
+                filters_out["WoTypeName"] = "General" if type_match.group(1).lower() == "general" else "Asset"
+                agent_out["filters"] = filters_out
+
+        payload = _map_filters_to_tool_args(module, filters_out)
         payload.update({
             "user_name": user_name,
             "user_id": user_id,
@@ -345,10 +354,16 @@ class LangChainService(LangChainToolPathsMixin, LangChainResponseBuilderMixin):
         # final answer can say so instead of silently presenting the fallback as a direct match.
         search_context = extract_from_tool_response(parsed, entity=friendly_name.lower()) if isinstance(parsed, dict) else None
 
+        empty_date_note = None
         if needs_python_postprocess:
             if date_filters:
                 before_count = len(p_list)
+                unfiltered_list = p_list
                 p_list = _apply_date_filters(p_list, date_filters)  # real date filter, applied post-fetch
+                if not p_list and before_count:
+                    empty_date_note = self._describe_empty_date_result(
+                        friendly_name, unfiltered_list, date_filters, display_count
+                    )
                 logger.info(
                     "📅 [%s] date_filters=%s | before=%s | after=%s",
                     module.upper(), date_filters, before_count, len(p_list),
@@ -376,7 +391,39 @@ class LangChainService(LangChainToolPathsMixin, LangChainResponseBuilderMixin):
             "response_type": response_type,
             "filters": agent_out.get("filters") or {},
             "search_context": search_context,
+            "empty_date_note": empty_date_note,
         }
+
+    @staticmethod
+    def _describe_empty_date_result(friendly_name: str, records: list, date_filters: list, total_count) -> str:
+        """Explain a zero-result date filter: state the window, the total on record and the actual date span."""
+        name = friendly_name.lower()
+        field = next((f.get("field") for f in date_filters if f.get("field")), None)
+        start = next((f.get("value") for f in date_filters if f.get("operator") in ("gte", "gt")), None)
+        end = next((f.get("value") for f in date_filters if f.get("operator") in ("lte", "lt")), None)
+        if start and end:
+            window = f"between {start} and {end}"
+        elif start:
+            window = f"on or after {start}"
+        elif end:
+            window = f"on or before {end}"
+        else:
+            window = "in the requested period"
+
+        try:
+            total = int(total_count)
+        except (TypeError, ValueError):
+            total = len(records)
+        total = max(total, len(records))
+
+        dates = [d for d in (_try_parse_date(r.get(field)) for r in records if isinstance(r, dict)) if d is not None]
+        msg = f"There are no {name} with {field or 'a matching date'} {window}."
+        msg += f" There are {total} {name} in total"
+        if dates:
+            msg += f", with dates ranging from {min(dates).isoformat()} to {max(dates).isoformat()}."
+        else:
+            msg += "."
+        return msg
 
     async def process_query(self, messages: list, user_name: str = None, user_id: str = None, session_id: str = None, is_graph: bool = False, is_after_clarification: bool = False, is_all_datasets: bool = False) -> tuple[str, str, list]:
         try:

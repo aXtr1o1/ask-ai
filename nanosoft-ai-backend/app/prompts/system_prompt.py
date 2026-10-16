@@ -191,6 +191,10 @@ RULES:
   field name. Date constraints never go in "filters" — see DATE FILTER RULES above for "date_filters".
   "Recent"/"latest"/"oldest" wording never goes in "filters" either — see SORT RULES for "sort_by".
 - Only include a filter the user actually implied. Do not guess values.
+- WORK ORDER TYPE (bdm module): when the user says "asset complaints", "assets related complaints",
+  "general complaints", "BMS complaints", "FA complaints" or "PM complaints", the word names the
+  complaint TYPE and MUST be sent as "WoTypeName" with the matching allowed value (e.g. "Asset",
+  "General"). Always include it — never drop it just because the phrasing is loose.
 - "limit": set to an integer ONLY when the user explicitly asked for a specific number of results
   (e.g. "show 5", "top 10"). Otherwise null — this applies even when "sort_by" is set.
 - "is_aggregate": true ONLY when the user asks for a grouped breakdown across a category (e.g. "by division", "per status"). It MUST be false for a plain filtered list or a single total count of records (e.g. "how many X" without "by Y"). If is_aggregate is true, group_by_columns MUST NOT be null (it requires at least one column to group by).
