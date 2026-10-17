@@ -43,13 +43,12 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
   }, []);
 
   const isDark = theme === "dark";
-  const textColor = isDark ? "#ffffff" : "#0f172a";
   const textMuted = isDark ? "rgba(255,255,255,0.7)" : "rgba(15,23,42,0.8)";
   const textFaint = isDark ? "rgba(255,255,255,0.5)" : "rgba(15,23,42,0.6)";
 
   const styles = `
     @keyframes slideInUp {
-      from { opacity: 0; transform: translateY(30px); }
+      from { opacity: 0; transform: translateY(12px); }
       to   { opacity: 1; transform: translateY(0);    }
     }
     @keyframes fadeIn {
@@ -60,10 +59,6 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
       from { width: 0; opacity: 0; }
       to   { opacity: 1; }
     }
-    @keyframes pulse-dot {
-      0%, 100% { opacity: 0.8; transform: scale(1);   }
-      50%       { opacity: 0.4; transform: scale(1.2); }
-    }
   `;
 
   const formatNumber = (num: number) => {
@@ -73,9 +68,9 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
   };
 
   const getStatusInfo = (percentage: number) => {
-    if (percentage >= 80) return { color: "#f87171", status: "Critical", bgColor: "rgba(248,113,113,0.12)" };
-    if (percentage >= 60) return { color: "#fbbf24", status: "Warning",  bgColor: "rgba(251,191,36,0.12)"  };
-    return                       { color: "#d4af37", status: "Healthy",  bgColor: "rgba(212,175,55,0.12)"  };
+    if (percentage >= 80) return { color: "var(--color-error)", status: "Critical", bgColor: "color-mix(in srgb, var(--color-error) 12%, transparent)" };
+    if (percentage >= 60) return { color: "var(--color-primary)", status: "Warning", bgColor: "var(--color-primary-soft)" };
+    return { color: "var(--color-success)", status: "Healthy", bgColor: "var(--color-primary-soft)" };
   };
 
   
@@ -89,7 +84,7 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
             {[0, 1, 2].map(i => (
               <span key={i} style={{
                 display: "inline-block", width: 8, height: 8,
-                borderRadius: "50%", background: "#d4af37",
+                borderRadius: "50%", background: "var(--color-primary-strong)",
                 animation: `bounce 1.2s ease-in-out ${i * 0.2}s infinite`,
               }} />
             ))}
@@ -137,7 +132,6 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
       percentage:    stats.credits_limit > 0
                        ? Math.round((stats.credits_used / stats.credits_limit) * 100)
                        : 0,
-      progressColor: "#c864ff",
     },
     {
       id:            "audio",
@@ -148,7 +142,6 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
       percentage:    stats.audio_limit > 0
                        ? Math.round((stats.audio_seconds / stats.audio_limit) * 100)
                        : 0,
-      progressColor: "#ff9664",
     },
     {
       id:            "graph",
@@ -159,7 +152,6 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
       percentage:    stats.graph_limit > 0
                        ? Math.round((stats.graph_count / stats.graph_limit) * 100)
                        : 0,
-      progressColor: "#ffc864",
     },
         {
       id:            "tokens",
@@ -170,7 +162,6 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
       percentage:    stats.token_limit > 0
                       ? Math.round((stats.tokens_used / stats.token_limit) * 100)
                       : 0,
-      progressColor: "#6496ff",
     },
   ];
 
@@ -183,7 +174,7 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
         gap: "32px",
         background: "transparent",
         color: "var(--manageaccount-text)",
-        border: "1px solid var(--manageaccount-border)",
+        border: "0",
         minHeight: 0,
         width: "100%",
       }}>
@@ -194,40 +185,22 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
         }}>
           {rateLimitMetrics.map((metric, index) => {
             const status = getStatusInfo(metric.percentage);
+            const progressColor = status.status === "Critical" ? "var(--color-error)" : "var(--color-primary)";
             return (
               <div
                 key={metric.id}
+                className="profile-dashboard-card profile-limit-card"
                 style={{
-                  background: `linear-gradient(135deg, rgba(212,175,55,${isDark ? 0.12 : 0.22}) 0%, rgba(255,255,255,0.02) 100%)`,
-                  border: `1.5px solid rgba(212,175,55,${isDark ? 0.35 : 0.30})`,
-                  borderRadius: "18px",
+                  background: "var(--color-surface)",
+                  border: "1px solid var(--color-border)",
+                  borderRadius: "16px",
                   padding: responsive.isMobile ? "18px" : "22px",
-                  backdropFilter: "blur(10px)",
-                  boxShadow: `0 12px 44px rgba(0,0,0,${isDark ? 0.34 : 0.18})`,
+                  boxShadow: isDark ? "0 8px 28px rgba(0,0,0,.24)" : "0 6px 20px rgba(20,20,16,.05)",
                   animation: animated ? `slideInUp 0.6s ease-out ${index * 0.1}s both` : "none",
                   position: "relative",
                   overflow: "hidden",
-                  transition: "all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)",
-                  cursor: "pointer",
-                }}
-                onMouseEnter={(e) => {
-                  const div = e.currentTarget as HTMLElement;
-                  div.style.transform = "translateY(-8px) scale(1.01)";
-                  div.style.boxShadow = `0 24px 56px rgba(212,175,55,0.18)`;
-                }}
-                onMouseLeave={(e) => {
-                  const div = e.currentTarget as HTMLElement;
-                  div.style.transform = "translateY(0) scale(1)";
-                  div.style.boxShadow = `0 12px 44px rgba(0,0,0,${isDark ? 0.34 : 0.18})`;
                 }}
               >
-                {/* Background glow */}
-                <div style={{
-                  position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
-                  background: `radial-gradient(circle at 20% 10%, rgba(212,175,55,0.22) 0%, transparent 55%)`,
-                  pointerEvents: "none",
-                }} />
-
               <div style={{
                 display: "flex",
                 justifyContent: "space-between",
@@ -258,10 +231,9 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
                       width: "7px",
                       height: "7px",
                       borderRadius: "50%",
-                      background: metric.progressColor,
+                      background: progressColor,
                       opacity: 0.8,
-                      boxShadow: `0 0 12px ${metric.progressColor}`,
-                      animation: `pulse-dot 2.5s ease-in-out infinite`,
+                      boxShadow: `0 0 12px ${progressColor}`,
                     }} />
                   </div>
                   <div style={{
@@ -273,13 +245,13 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
                     <p style={{
                       fontSize: "36px",
                       fontWeight: 800,
-                      color: isDark ? "transparent" : "#0f172a",
+                      color: "var(--color-text)",
                       margin: 0,
                       letterSpacing: "-0.5px",
-                      background: isDark ? `linear-gradient(135deg, ${metric.progressColor}, #ffffff)` : "none",
-                      backgroundClip: isDark ? "text" : "unset",
-                      WebkitBackgroundClip: isDark ? "text" : "unset",
-                      WebkitTextFillColor: isDark ? "transparent" : "initial",
+                      background: "none",
+                      backgroundClip: "unset",
+                      WebkitBackgroundClip: "unset",
+                      WebkitTextFillColor: "initial",
                       animation: `fadeIn 1s ease-out ${index * 0.15}s both`,
                     }}>
                       {metric.current}
@@ -309,7 +281,7 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
                   padding: "8px 14px",
                   marginLeft: "16px",
                   backdropFilter: "blur(8px)",
-                  boxShadow: `inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 16px ${status.color}20`,
+                  boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.12)",
                   animation: `fadeIn 1.1s ease-out ${index * 0.15}s both`,
                 }}>
                   <div style={{
@@ -323,7 +295,6 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
                       borderRadius: "50%",
                       background: status.color,
                       boxShadow: `0 0 8px ${status.color}`,
-                      animation: `pulse-dot 2.5s ease-in-out infinite`,
                     }} />
                     <p style={{
                       color: status.color,
@@ -343,22 +314,22 @@ export default function RateLimit({ externalUserId, userId, subUserName }: RateL
                 <div style={{
                   display: "flex", flexDirection: "column", gap: "12px",
                   marginTop: "28px", paddingTop: "24px",
-                  borderTop: `1.5px solid rgba(212,175,55,${isDark ? 0.22 : 0.20})`,
+                  borderTop: "1px solid var(--color-border)",
                   position: "relative", zIndex: 1,
                 }}>
                   <div style={{
                     width: "100%", height: "18px",
-                    background: "rgba(255,255,255,0.06)",
+                    background: "var(--color-surface-raised)",
                     borderRadius: "10px", overflow: "hidden",
-                    border: `1px solid rgba(212,175,55,${isDark ? 0.25 : 0.20})`,
+                    border: "1px solid var(--color-primary-border)",
                   }}>
                     <div style={{
                       height: "100%",
                       width: `${Math.min(metric.percentage, 100)}%`,
-                      background: `linear-gradient(90deg, ${metric.progressColor}, ${metric.progressColor}dd)`,
+                      background: `linear-gradient(90deg, ${progressColor}, ${progressColor})`,
                       borderRadius: "8px",
-                      transition: "width 0.6s cubic-bezier(0.34, 1.56, 0.64, 1)",
-                      boxShadow: `0 0 16px ${metric.progressColor}90, inset 0 1px 0 rgba(255, 255, 255, 0.4)`,
+                      transition: "width 0.6s ease-out",
+                      boxShadow: `0 0 14px color-mix(in srgb, ${progressColor} 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.22)`,
                       position: "relative",
                       animation: animated ? `progressFill 1.2s cubic-bezier(0.34, 1.56, 0.64, 1) ${index * 0.1}s both` : "none",
                     }}

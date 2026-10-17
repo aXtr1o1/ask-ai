@@ -91,7 +91,7 @@ export default function ComplaintsModal({ onClose }: ComplaintsModalProps) {
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "var(--color-primary, #d4af37)",
+              color: "var(--color-primary, var(--color-primary-strong))",
             }}
           >
             <IconMessageReport size={28} />
@@ -108,7 +108,7 @@ export default function ComplaintsModal({ onClose }: ComplaintsModalProps) {
 
         {/* Guide Steps */}
         <div style={{ display: "flex", flexDirection: "column", gap: "16px", margin: "24px 0" }}>
-          <div style={{ fontSize: "13px", fontWeight: 600, color: "var(--tile-label-color, #F7EF8A)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+          <div style={{ fontSize: "13px", fontWeight: 600, color: "var(--tile-label-color, var(--color-primary-strong))", textTransform: "uppercase", letterSpacing: "0.05em" }}>
             Example Prompts:
           </div>
 
@@ -145,7 +145,7 @@ export default function ComplaintsModal({ onClose }: ComplaintsModalProps) {
           onClick={onClose}
           style={{
             width: "100%",
-            background: "var(--color-primary, #d4af37)",
+            background: "var(--color-primary, var(--color-primary-strong))",
             color: "#000000",
             border: "none",
             borderRadius: "10px",

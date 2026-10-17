@@ -64,7 +64,7 @@ const plans: Plan[] = [
       "+4 more features",
     ],
     highlight: true,
-    badgeColor: "#d4af37",
+    badgeColor: "var(--color-primary-strong)",
   },
   {
     id: "max",

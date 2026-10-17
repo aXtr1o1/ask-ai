@@ -45,18 +45,13 @@ export default function Usage({ externalUserId, userId, subUserName }: UsageProp
 
   const styles = `
     @keyframes slideInUp {
-      from { opacity: 0; transform: translateY(30px); }
+      from { opacity: 0; transform: translateY(12px); }
       to   { opacity: 1; transform: translateY(0);    }
     }
     @keyframes fadeIn {
       from { opacity: 0; }
       to   { opacity: 1; }
     }
-    @keyframes pulse-dot {
-      0%, 100% { opacity: 0.8; transform: scale(1);   }
-      50%       { opacity: 0.4; transform: scale(1.2); }
-    }
-
     /* prevent focus outline/box on chart clicks */
     .recharts-wrapper,
     .recharts-wrapper *,
@@ -92,7 +87,7 @@ export default function Usage({ externalUserId, userId, subUserName }: UsageProp
             {[0, 1, 2].map(i => (
               <span key={i} style={{
                 display: "inline-block", width: 8, height: 8,
-                borderRadius: "50%", background: "#d4af37",
+                borderRadius: "50%", background: "var(--color-primary-strong)",
                 animation: `bounce 1.2s ease-in-out ${i * 0.2}s infinite`,
               }} />
             ))}
@@ -175,7 +170,7 @@ export default function Usage({ externalUserId, userId, subUserName }: UsageProp
       value:      formatNumber(stats.graph_count),
       unit:       "operations",
       subtext:    `of ${formatNumber(stats.graph_limit)} limit`,
-      chartColor: "#ffc864",
+      chartColor: "var(--color-primary-strong)",
       data:       graphChartData,
     },
     {
@@ -207,7 +202,7 @@ export default function Usage({ externalUserId, userId, subUserName }: UsageProp
         gap: "32px",
         background: "transparent",
         color: "var(--manageaccount-text)",
-        border: "1px solid var(--manageaccount-border)",
+        border: "0",
         minHeight: 0,
         width: "100%",
       }}>
@@ -222,15 +217,15 @@ export default function Usage({ externalUserId, userId, subUserName }: UsageProp
             {kpiMetrics.map((metric, index) => (
               <div
                 key={metric.id}
+                className="profile-dashboard-card profile-kpi-card"
                 style={{
-                  background: `linear-gradient(135deg, rgba(212,175,55,${isDark ? 0.12 : 0.22}) 0%, rgba(255,255,255,0.02) 100%)`,
-                  border: `1.5px solid rgba(212,175,55,${isDark ? 0.35 : 0.30})`,
-                  borderRadius: "18px",
+                  background: "var(--color-surface)",
+                  border: "1px solid var(--color-border)",
+                  borderRadius: "16px",
                   padding: "16px 16px 14px",
                   position: "relative",
                   overflow: "hidden",
-                  backdropFilter: "blur(10px)",
-                  boxShadow: `0 10px 36px rgba(0,0,0,${isDark ? 0.35 : 0.18})`,
+                  boxShadow: isDark ? "0 8px 24px rgba(0,0,0,.22)" : "0 6px 20px rgba(20,20,16,.045)",
                   animation: animated ? `slideInUp 0.55s ease-out ${index * 0.08}s both` : "none",
                 }}
               >
@@ -302,12 +297,12 @@ export default function Usage({ externalUserId, userId, subUserName }: UsageProp
             {trendMetrics.map((metric, index) => (
               <div
                 key={metric.id + "-trend"}
+                className="profile-dashboard-card profile-chart-card"
                 style={{
-                  background: `linear-gradient(135deg, rgba(212,175,55,${isDark ? 0.10 : 0.20}) 0%, rgba(255,255,255,0.02) 100%)`,
-                  border: `1.5px solid rgba(212,175,55,${isDark ? 0.35 : 0.30})`,
-                  borderRadius: "18px",
+                  background: "var(--color-surface)",
+                  border: "1px solid var(--color-border)",
+                  borderRadius: "16px",
                   padding: "16px",
-                  backdropFilter: "blur(10px)",
                   animation: animated ? `slideInUp 0.6s ease-out ${0.15 + index * 0.12}s both` : "none",
                 }}
               >
@@ -354,7 +349,7 @@ export default function Usage({ externalUserId, userId, subUserName }: UsageProp
                         <Tooltip
                           contentStyle={{
                             backgroundColor: isDark ? "rgba(20,20,25,0.95)" : "rgba(240,240,245,0.95)",
-                            border: `1px solid rgba(212,175,55,${isDark ? 0.40 : 0.35})`,
+                            border: `1px solid rgba(212, 175, 55,${isDark ? 0.40 : 0.35})`,
                             borderRadius: "10px",
                             color: "var(--tile-card-text)",
                           }}
@@ -377,12 +372,11 @@ export default function Usage({ externalUserId, userId, subUserName }: UsageProp
 
           {/* ── Day-by-day Breakdown ──────────────────────────── */}
           <div style={{
-            background: `linear-gradient(135deg, rgba(212,175,55,${isDark ? 0.08 : 0.18}) 0%, rgba(255,255,255,0.02) 100%)`,
-            border: `1.5px solid rgba(212,175,55,${isDark ? 0.35 : 0.30})`,
-            borderRadius: "18px",
+            background: "var(--color-surface)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "16px",
             padding: "16px",
-            backdropFilter: "blur(10px)",
-          }}>
+          }} className="profile-dashboard-card profile-chart-card">
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 12 }}>
               <div>
                 <p style={{ margin: 0, fontSize: 12, fontWeight: 900, color: textMuted, textTransform: "uppercase", letterSpacing: "0.6px" }}>
@@ -407,12 +401,8 @@ export default function Usage({ externalUserId, userId, subUserName }: UsageProp
                 {breakdownMetrics.map((metric) => (
                   <div
                     key={metric.id + "-breakdown"}
-                    style={{
-                      borderRadius: 14,
-                      padding: 12,
-                      border: `1.5px solid rgba(212,175,55,${isDark ? 0.22 : 0.18})`,
-                      background: `linear-gradient(180deg, rgba(0,0,0,${isDark ? 0.08 : 0.04}) 0%, rgba(255,255,255,0.01) 100%)`,
-                    }}
+                    className="profile-dashboard-card profile-breakdown-card"
+                    style={{ borderRadius: 12, padding: 12, border: "1px solid var(--color-border)", background: "var(--color-surface-raised)" }}
                   >
                     <p style={{ margin: 0, fontSize: 12, fontWeight: 900, color: textMuted, textTransform: "uppercase", letterSpacing: "0.55px" }}>
                       {metric.label}

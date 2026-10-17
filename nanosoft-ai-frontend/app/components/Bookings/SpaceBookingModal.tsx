@@ -193,7 +193,7 @@ function CustomTimePicker({
 
   return (
     <div ref={dropdownRef} style={{ display: "flex", flexDirection: "column", gap: "6px", position: "relative", zIndex: isOpen ? 1001 : 1 }}>
-      <label style={{ fontSize: "13px", fontWeight: 600, color: "var(--tile-label-color, #F7EF8A)" }}>
+      <label style={{ fontSize: "13px", fontWeight: 600, color: "var(--tile-label-color, var(--color-primary-strong))" }}>
         {label}
       </label>
 
@@ -202,7 +202,7 @@ function CustomTimePicker({
         onClick={() => setIsOpen(!isOpen)}
         style={{
           background: "rgba(255, 255, 255, 0.05)",
-          border: isOpen ? "1px solid var(--color-primary, #d4af37)" : "1px solid var(--color-border, rgba(255, 255, 255, 0.1))",
+          border: isOpen ? "1px solid var(--color-primary, var(--color-primary-strong))" : "1px solid var(--color-border, rgba(255, 255, 255, 0.1))",
           color: "var(--color-text, #ffffff)",
           borderRadius: "8px",
           padding: "10px 12px",
@@ -292,7 +292,7 @@ function CustomTimePicker({
               color: #ffffff;
             }
             .time-item.active {
-              background: var(--color-primary, #d4af37);
+              background: var(--color-primary, var(--color-primary-strong));
               color: #000000;
               font-weight: 700;
             }
@@ -649,7 +649,7 @@ export default function SpaceBookingModal({
           onClick={() => handleDateClick(dateStr)}
           style={{
             background: isHighlighted
-              ? "var(--color-primary, #d4af37)"
+              ? "var(--color-primary, var(--color-primary-strong))"
               : isInRange
                 ? "rgba(212, 175, 55, 0.2)"
                 : "transparent",
@@ -725,7 +725,7 @@ export default function SpaceBookingModal({
             transition: border-color 0.2s, box-shadow 0.2s;
           }
           .modal-input-field:focus {
-            border-color: var(--color-primary, #d4af37);
+            border-color: var(--color-primary, var(--color-primary-strong));
             box-shadow: 0 0 8px rgba(212, 175, 55, 0.25);
           }
         `}</style>
@@ -741,7 +741,7 @@ export default function SpaceBookingModal({
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "var(--color-primary, #d4af37)",
+              color: "var(--color-primary, var(--color-primary-strong))",
             }}
           >
             <IconCalendar size={20} />
@@ -852,7 +852,7 @@ export default function SpaceBookingModal({
             onClick={handleConfirm}
             style={{
               flex: 2,
-              background: "var(--color-primary, #d4af37)",
+              background: "var(--color-primary, var(--color-primary-strong))",
               color: "#000000",
               border: "none",
               borderRadius: "8px",
@@ -915,7 +915,7 @@ export default function SpaceBookingModal({
           transition: border-color 0.2s, box-shadow 0.2s;
         }
         .modal-input-field:focus {
-          border-color: var(--color-primary, #d4af37);
+          border-color: var(--color-primary, var(--color-primary-strong));
           box-shadow: 0 0 8px rgba(212, 175, 55, 0.25);
         }
         .theme-dark-date-picker::-webkit-calendar-picker-indicator {
@@ -974,7 +974,7 @@ export default function SpaceBookingModal({
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "var(--color-primary, #d4af37)",
+              color: "var(--color-primary, var(--color-primary-strong))",
             }}
           >
             <IconCalendar size={28} />
@@ -1009,7 +1009,7 @@ export default function SpaceBookingModal({
         <div style={{ display: "flex", flexDirection: "column", gap: "16px", margin: "24px 0" }}>
           <div style={{ display: "flex", gap: "16px" }}>
             <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "6px" }}>
-              <label style={{ fontSize: "13px", fontWeight: 600, color: "var(--tile-label-color, #F7EF8A)" }}>
+              <label style={{ fontSize: "13px", fontWeight: 600, color: "var(--tile-label-color, var(--color-primary-strong))" }}>
                 Start Date
               </label>
               <input
@@ -1024,7 +1024,7 @@ export default function SpaceBookingModal({
               />
             </div>
             <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "6px" }}>
-              <label style={{ fontSize: "13px", fontWeight: 600, color: "var(--tile-label-color, #F7EF8A)" }}>
+              <label style={{ fontSize: "13px", fontWeight: 600, color: "var(--tile-label-color, var(--color-primary-strong))" }}>
                 End Date
               </label>
               <input
@@ -1087,7 +1087,7 @@ export default function SpaceBookingModal({
             onClick={handleConfirm}
             style={{
               flex: 2,
-              background: "var(--color-primary, #d4af37)",
+              background: "var(--color-primary, var(--color-primary-strong))",
               color: "#000000",
               border: "none",
               borderRadius: "10px",

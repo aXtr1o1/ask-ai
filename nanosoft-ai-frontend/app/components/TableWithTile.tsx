@@ -217,9 +217,9 @@ const TableWithTile = React.memo(function TableWithTile({
     // Show toast notification
     const isDark = document.documentElement.getAttribute("data-theme") !== "light";
     const bg = isDark ? "rgba(28, 28, 30, 0.97)" : "rgba(255, 255, 255, 0.97)";
-    const border = isDark ? "rgba(212, 175, 55, 0.5)" : "rgba(180, 140, 30, 0.4)";
+    const border = isDark ? "rgba(212, 175, 55, 0.5)" : "rgba(212, 175, 55, 0.4)";
     const textColor = isDark ? "#ffffff" : "#1a1a1a";
-    const accent = isDark ? "#D4AF37" : "#9A7B20";
+    const accent = "var(--color-primary-strong)";
     const shadow = isDark ? "0 8px 32px rgba(0,0,0,0.5)" : "0 8px 32px rgba(0,0,0,0.15)";
 
     const toast = document.createElement("div");
@@ -298,10 +298,10 @@ const TableWithTile = React.memo(function TableWithTile({
                 padding: '4px 8px',
                 borderRadius: '6px',
                 background: viewMode === "table"
-                  ? 'linear-gradient(180deg, #ae8625 0%, #f7ef8a 35%, #d2ac47 65%, #edc967 100%)'
+                  ? 'linear-gradient(180deg, var(--color-primary-strong) 0%, var(--color-primary-strong) 35%, var(--color-primary-strong) 65%, var(--color-primary-strong) 100%)'
                   : 'rgba(174, 134, 37, 0.3)',
                 color: '#1f2937',
-                border: '1px solid #d4af37',
+                border: '1px solid var(--color-primary-strong)',
                 cursor: 'pointer',
                 fontSize: '11px',
                 fontWeight: 600,
@@ -340,10 +340,10 @@ const TableWithTile = React.memo(function TableWithTile({
                 padding: '4px 8px',
                 borderRadius: '6px',
                 background: viewMode === "tile"
-                  ? 'linear-gradient(180deg, #ae8625 0%, #f7ef8a 35%, #d2ac47 65%, #edc967 100%)'
+                  ? 'linear-gradient(180deg, var(--color-primary-strong) 0%, var(--color-primary-strong) 35%, var(--color-primary-strong) 65%, var(--color-primary-strong) 100%)'
                   : 'rgba(174, 134, 37, 0.3)',
                 color: '#1f2937',
-                border: '1px solid #d4af37',
+                border: '1px solid var(--color-primary-strong)',
                 cursor: 'pointer',
                 fontSize: '11px',
                 fontWeight: 600,
@@ -383,7 +383,7 @@ const TableWithTile = React.memo(function TableWithTile({
                 borderRadius: '6px',
                 background: 'rgba(174, 134, 37, 0.3)',
                 color: '#1f2937',
-                border: '1px solid #d4af37',
+                border: '1px solid var(--color-primary-strong)',
                 cursor: 'pointer',
                 fontSize: '11px',
                 fontWeight: 600,
@@ -531,7 +531,7 @@ const TableWithTile = React.memo(function TableWithTile({
                             }
                           }}
                           onMouseEnter={(e) => {
-                            e.currentTarget.style.borderColor = 'var(--color-primary, #d4af37)';
+                            e.currentTarget.style.borderColor = 'var(--color-primary, var(--color-primary-strong))';
                             e.currentTarget.style.transform = 'translateY(-2px)';
                           }}
                           onMouseLeave={(e) => {
@@ -553,7 +553,7 @@ const TableWithTile = React.memo(function TableWithTile({
                                   <li key={col} style={{ display: 'flex', alignItems: 'baseline', gap: '8px', minWidth: 0 }}>
                                     <span style={{
                                       width: '5px', height: '5px', borderRadius: '50%',
-                                      background: 'rgba(212,175,55,0.7)', flexShrink: 0, marginTop: '5px',
+                                      background: 'rgba(212, 175, 55,0.7)', flexShrink: 0, marginTop: '5px',
                                     }} />
                                     <span style={{
                                       fontSize: '11px', fontWeight: 700, textTransform: 'uppercase',
@@ -614,7 +614,7 @@ const TableWithTile = React.memo(function TableWithTile({
                           overflow: 'hidden'
                         }}>
                           {/* Top colored strip */}
-                          <div className="tile-card-header" style={{ height: '4px', width: '100%', background: 'linear-gradient(90deg, #d4af37 0%, #ffd700 100%)', borderRadius: '12px 12px 0 0', opacity: 0.8 }} />
+                          <div className="tile-card-header" style={{ height: '4px', width: '100%', background: 'linear-gradient(90deg, var(--color-primary-strong) 0%, var(--color-primary-strong) 100%)', borderRadius: '12px 12px 0 0', opacity: 0.8 }} />
 
                           {/* Status dot + card content */}
                           <div style={{
@@ -706,15 +706,15 @@ const TableWithTile = React.memo(function TableWithTile({
                       const tileNavBtnStyle = (disabled: boolean) => ({
                         padding: responsive.isMobile ? '4px 8px' : '6px 12px',
                         borderRadius: responsive.isMobile ? 6 : 8,
-                        border: disabled ? '1px solid rgba(212,175,55,0.28)' : '1px solid rgba(212,175,55,0.9)',
+                        border: disabled ? '1px solid rgba(212, 175, 55,0.28)' : '1px solid rgba(212, 175, 55,0.9)',
                         cursor: disabled ? 'not-allowed' : 'pointer',
                         background: disabled
-                          ? 'linear-gradient(180deg, rgba(212,175,55,0.14) 0%, rgba(212,175,55,0.08) 100%)'
-                          : 'linear-gradient(180deg, #ae8625 0%, #f7ef8a 35%, #d2ac47 65%, #edc967 100%)',
+                          ? 'linear-gradient(180deg, rgba(212, 175, 55,0.14) 0%, rgba(212, 175, 55,0.08) 100%)'
+                          : 'linear-gradient(180deg, var(--color-primary-strong) 0%, var(--color-primary-strong) 35%, var(--color-primary-strong) 65%, var(--color-primary-strong) 100%)',
                         color: disabled ? 'rgba(255,255,255,0.4)' : '#1f2937',
                         fontWeight: 700,
                         fontSize: responsive.isMobile ? 12 : 13,
-                        boxShadow: disabled ? 'none' : (isDark ? '0 6px 20px rgba(212,175,55,0.22)' : '0 6px 14px rgba(212,175,55,0.12)'),
+                        boxShadow: disabled ? 'none' : (isDark ? '0 6px 20px rgba(212, 175, 55,0.22)' : '0 6px 14px rgba(212, 175, 55,0.12)'),
                         transition: 'transform 0.08s ease, box-shadow 0.12s ease',
                       } as React.CSSProperties);
                       return (
@@ -753,15 +753,15 @@ const TableWithTile = React.memo(function TableWithTile({
                 const navButtonStyle = (disabled: boolean) => ({
                   padding: responsive.isMobile ? '4px 8px' : responsive.isTablet ? '5px 10px' : '6px 12px',
                   borderRadius: responsive.isMobile ? 6 : 8,
-                  border: disabled ? '1px solid rgba(212,175,55,0.28)' : '1px solid rgba(212,175,55,0.9)',
+                  border: disabled ? '1px solid rgba(212, 175, 55,0.28)' : '1px solid rgba(212, 175, 55,0.9)',
                   cursor: disabled ? 'not-allowed' : 'pointer',
                   background: disabled
-                    ? 'linear-gradient(180deg, rgba(212,175,55,0.14) 0%, rgba(212,175,55,0.08) 100%)'
-                    : 'linear-gradient(180deg, #ae8625 0%, #f7ef8a 35%, #d2ac47 65%, #edc967 100%)',
+                    ? 'linear-gradient(180deg, rgba(212, 175, 55,0.14) 0%, rgba(212, 175, 55,0.08) 100%)'
+                    : 'linear-gradient(180deg, var(--color-primary-strong) 0%, var(--color-primary-strong) 35%, var(--color-primary-strong) 65%, var(--color-primary-strong) 100%)',
                   color: '#ffffff',
                   fontWeight: 700,
                   fontSize: responsive.isMobile ? 12 : 13,
-                  boxShadow: disabled ? 'none' : (isDark ? '0 6px 20px rgba(212,175,55,0.22)' : '0 6px 14px rgba(212,175,55,0.12)'),
+                  boxShadow: disabled ? 'none' : (isDark ? '0 6px 20px rgba(212, 175, 55,0.22)' : '0 6px 14px rgba(212, 175, 55,0.12)'),
                   transition: 'transform 0.08s ease, box-shadow 0.12s ease, opacity 0.12s ease',
                   minWidth: responsive.isMobile ? 56 : undefined,
                 } as React.CSSProperties);

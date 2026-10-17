@@ -11,7 +11,14 @@ export function ThemeToggle() {
   return (
     <button
       type="button"
-      onClick={toggleTheme}
+      onClick={(event) => {
+        const bounds = event.currentTarget.getBoundingClientRect();
+        const isKeyboardActivation = event.detail === 0;
+        toggleTheme({
+          x: isKeyboardActivation ? bounds.left + bounds.width / 2 : event.clientX,
+          y: isKeyboardActivation ? bounds.top + bounds.height / 2 : event.clientY,
+        });
+      }}
       className="theme-toggle-btn"
       aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
     >
