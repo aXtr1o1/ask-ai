@@ -45,8 +45,8 @@ export default function AutoLoginLoading() {
               inset: 0,
               borderRadius: "50%",
               border: "3px solid transparent",
-              borderTopColor: "#d4af37",
-              borderRightColor: "#f5c249",
+              borderTopColor: "var(--color-primary-strong)",
+              borderRightColor: "var(--color-primary-strong)",
               animation: "spin 1s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite",
             }}
           />
@@ -85,7 +85,7 @@ export default function AutoLoginLoading() {
             background: "rgba(212, 175, 55, 0.12)",
             border: "1px solid rgba(212, 175, 55, 0.25)",
             fontSize: "12px",
-            color: "#f5c249",
+            color: "var(--color-primary-strong)",
             fontWeight: 500,
           }}
         >

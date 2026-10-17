@@ -260,7 +260,7 @@ export function FolderListItem({
         display: 'flex',
         alignItems: 'center',
         gap: '8px',
-        color: selectedGroupName === group.name && groupActiveType === 'folder' ? 'var(--color-accent, #c8932a)' : 'var(--color-text-secondary)',
+        color: selectedGroupName === group.name && groupActiveType === 'folder' ? 'var(--color-accent, var(--color-primary-strong))' : 'var(--color-text-secondary)',
         background: selectedGroupName === group.name && groupActiveType === 'folder' ? 'rgba(218, 165, 32, 0.12)' : 'transparent',
         borderRadius: '8px',
         fontWeight: selectedGroupName === group.name && groupActiveType === 'folder' ? 600 : 400,
@@ -445,7 +445,7 @@ export function FolderListItem({
               maxWidth: '400px',
               padding: '24px',
               background: '#151515',
-              border: '1px solid #d4af37', // Gold border
+              border: '1px solid var(--color-primary-strong)', // Gold border
               borderRadius: '12px',
               boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
               fontFamily: 'monospace', // Monospace font
@@ -569,7 +569,7 @@ export function ChatListItem({
         display: 'flex',
         alignItems: 'center',
         gap: '6px',
-        color: s.id === sessionId && groupActiveType === 'chat' ? 'var(--color-accent, #c8932a)' : 'var(--color-text-secondary)',
+        color: s.id === sessionId && groupActiveType === 'chat' ? 'var(--color-accent, var(--color-primary-strong))' : 'var(--color-text-secondary)',
         background: s.id === sessionId && groupActiveType === 'chat' ? 'rgba(218, 165, 32, 0.10)' : 'transparent',
         borderRadius: '8px',
         fontWeight: s.id === sessionId && groupActiveType === 'chat' ? 600 : 400,
@@ -577,7 +577,7 @@ export function ChatListItem({
       }}
     >
       {s.isSpaceBooking ? (
-        <IconCalendar size={12} style={{ color: 'var(--color-primary, #d4af37)' }} />
+        <IconCalendar size={12} style={{ color: 'var(--color-primary, var(--color-primary-strong))' }} />
       ) : (
         <IconChat size={12} />
       )}

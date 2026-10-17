@@ -85,8 +85,8 @@ export default function MigrationLoadingOverlay({
               inset: 0,
               borderRadius: "50%",
               border: "3px solid transparent",
-              borderTopColor: "#d4af37",
-              borderRightColor: "#f5c249",
+              borderTopColor: "var(--color-primary-strong)",
+              borderRightColor: "var(--color-primary-strong)",
               borderBottomColor: "rgba(212, 175, 55, 0.2)",
               animation: "spin 1.2s cubic-bezier(0.5, 0.1, 0.5, 0.9) infinite",
             }}
@@ -103,7 +103,7 @@ export default function MigrationLoadingOverlay({
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "#d4af37",
+              color: "var(--color-primary-strong)",
               boxShadow: "0 4px 12px rgba(0, 0, 0, 0.2)",
             }}
           >
@@ -149,7 +149,7 @@ export default function MigrationLoadingOverlay({
             border: "1px solid rgba(212, 175, 55, 0.4)",
             fontSize: "13px",
             fontWeight: 600,
-            color: isDark ? "#f5c249" : "#a88840",
+            color: isDark ? "var(--color-primary-strong)" : "var(--color-primary-strong)",
             marginBottom: "24px",
           }}
         >
@@ -180,7 +180,7 @@ export default function MigrationLoadingOverlay({
             border: isDark ? "1px solid rgba(255, 255, 255, 0.06)" : "1px solid rgba(0, 0, 0, 0.06)",
           }}
         >
-          <IconLock size={15} stroke={1.8} style={{ color: "#d4af37" }} />
+          <IconLock size={15} stroke={1.8} style={{ color: "var(--color-primary-strong)" }} />
           <span>Chat access will unlock automatically as soon as setup completes</span>
         </div>
       </div>
