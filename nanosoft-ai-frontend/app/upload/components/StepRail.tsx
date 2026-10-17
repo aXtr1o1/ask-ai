@@ -1,8 +1,8 @@
 "use client";
 
 import { IconCheck } from "@tabler/icons-react";
-import { WIZARD_STEPS, type WizardStepKey } from "@/lib/constants";
-import { cx } from "@/lib/utils";
+import { WIZARD_STEPS, type WizardStepKey } from "@/app/upload/lib/constants";
+import { cx } from "@/app/upload/lib/utils";
 
 /** Sticky vertical step rail (collapses to a compact horizontal bar on small screens). */
 export function StepRail({ current }: { current: WizardStepKey }) {

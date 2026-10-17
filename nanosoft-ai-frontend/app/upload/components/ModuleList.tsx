@@ -1,8 +1,8 @@
 "use client";
 
 import { IconTable } from "@tabler/icons-react";
-import type { ModuleMeta } from "@/lib/types";
-import { cx } from "@/lib/utils";
+import type { ModuleMeta } from "@/app/upload/lib/types";
+import { cx } from "@/app/upload/lib/utils";
 import { Toggle } from "./ui";
 
 /** Left-hand list of modules (sheets / endpoints). Optional include toggle for Review 1. */

@@ -1,10 +1,9 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
-import { confirmSemantics, discoverSource, markReviewed, runSemanticAnalysis, saveSource } from "@/lib/api";
-import type { WizardStepKey } from "@/lib/constants";
-import type { Source } from "@/lib/types";
+import { confirmSemantics, discoverSource, markReviewed, runSemanticAnalysis, saveSource } from "@/app/upload/lib/api";
+import type { WizardStepKey } from "@/app/upload/lib/constants";
+import type { Source } from "@/app/upload/lib/types";
 import { ErrorNote, PageHeader } from "../components/ui";
 import { StepRail } from "../components/StepRail";
 import { ConfirmSaveScreen } from "./ConfirmSaveScreen";
@@ -88,14 +87,7 @@ export function NewSourceWizard() {
               <ErrorNote>{error}</ErrorNote>
             </div>
           )}
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={`${step}-${saving}`}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-            >
+          <div key={`${step}-${saving}`} className="schema-step-enter">
               {step === "ingest" && <SourceInputScreen onSubmit={handleIngest} />}
 
               {step === "discover" && (
@@ -120,8 +112,7 @@ export function NewSourceWizard() {
                 ) : (
                   <ConfirmSaveScreen source={source} saved={saved} onSave={handleSave} onBack={() => setStep("review2")} />
                 ))}
-            </motion.div>
-          </AnimatePresence>
+          </div>
         </div>
       </div>
     </>

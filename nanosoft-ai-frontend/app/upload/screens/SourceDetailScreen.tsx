@@ -3,11 +3,11 @@
 import { IconArrowLeft, IconArrowRight, IconCopy } from "@tabler/icons-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { getSource } from "@/lib/api";
-import { STATUS_LABEL, STATUS_TONE } from "@/lib/constants";
-import { findField, moduleName } from "@/lib/sourceEdit";
-import type { Source } from "@/lib/types";
-import { formatDate } from "@/lib/utils";
+import { getSource } from "@/app/upload/lib/api";
+import { STATUS_LABEL, STATUS_TONE } from "@/app/upload/lib/constants";
+import { findField, moduleName } from "@/app/upload/lib/sourceEdit";
+import type { Source } from "@/app/upload/lib/types";
+import { formatDate } from "@/app/upload/lib/utils";
 import { ModuleList } from "../components/ModuleList";
 import { Badge, Button, Card, EmptyState, Input, Label, PageHeader, Tabs } from "../components/ui";
 
@@ -45,7 +45,7 @@ export function SourceDetailScreen({ sourceId }: { sourceId: string }) {
         title="Source not found"
         body="It may have been deleted."
         action={
-          <Link href="/sources">
+          <Link href="/upload">
             <Button>Back to sources</Button>
           </Link>
         }
@@ -87,7 +87,7 @@ export function SourceDetailScreen({ sourceId }: { sourceId: string }) {
 
   return (
     <>
-      <Link href="/sources" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-text">
+      <Link href="/upload" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-text">
         <IconArrowLeft size={15} /> Sources
       </Link>
       <PageHeader

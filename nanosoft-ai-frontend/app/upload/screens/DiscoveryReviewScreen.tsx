@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { DATA_TYPES } from "@/lib/constants";
-import { patchField, patchModule } from "@/lib/sourceEdit";
-import type { DataType, Source } from "@/lib/types";
-import { cx } from "@/lib/utils";
+import { DATA_TYPES } from "@/app/upload/lib/constants";
+import { patchField, patchModule } from "@/app/upload/lib/sourceEdit";
+import type { DataType, Source } from "@/app/upload/lib/types";
+import { cx } from "@/app/upload/lib/utils";
 import { ModuleList, SampleRows } from "../components/ModuleList";
 import { Button, Card, Input, Label, Select, Toggle } from "../components/ui";
 

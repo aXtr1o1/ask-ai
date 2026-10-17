@@ -2,10 +2,10 @@
 
 import { IconArrowRight, IconCheck, IconChevronDown, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
-import { RELATIONSHIP_TYPES, SEMANTIC_TYPES } from "@/lib/constants";
-import { findField, moduleName, patchField, patchModule, patchRelationship } from "@/lib/sourceEdit";
-import type { EnumValue, FieldMeta, RelationshipMeta, RelationshipType, SemanticType, Source } from "@/lib/types";
-import { cx, uid } from "@/lib/utils";
+import { RELATIONSHIP_TYPES, SEMANTIC_TYPES } from "@/app/upload/lib/constants";
+import { findField, moduleName, patchField, patchModule, patchRelationship } from "@/app/upload/lib/sourceEdit";
+import type { EnumValue, FieldMeta, RelationshipMeta, RelationshipType, SemanticType, Source } from "@/app/upload/lib/types";
+import { cx, uid } from "@/app/upload/lib/utils";
 import { ModuleList } from "../components/ModuleList";
 import { AiTag, Badge, Button, Card, EmptyState, Input, Label, Select, Tabs, Textarea, Toggle } from "../components/ui";
 

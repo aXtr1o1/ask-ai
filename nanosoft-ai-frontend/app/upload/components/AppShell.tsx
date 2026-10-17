@@ -4,11 +4,11 @@ import { IconDatabase, IconMoon, IconPlus, IconSun } from "@tabler/icons-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { cx } from "@/lib/utils";
+import { cx } from "@/app/upload/lib/utils";
 
 const NAV = [
-  { href: "/sources", label: "Sources", icon: IconDatabase },
-  { href: "/sources/new", label: "New source", icon: IconPlus },
+  { href: "/upload", label: "Sources", icon: IconDatabase },
+  { href: "/upload/new", label: "New source", icon: IconPlus },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -24,13 +24,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     setTheme(next);
     document.documentElement.setAttribute("data-theme", next);
     try {
-      localStorage.setItem("nanosoft-theme", next);
+      localStorage.setItem("theme", next);
     } catch {
       /* ignore */
     }
   };
 
-  const isActive = (href: string) => (href === "/sources" ? pathname === "/sources" || /^\/sources\/(?!new)/.test(pathname) : pathname === href);
+  const isActive = (href: string) => (href === "/upload" ? pathname === "/upload" || /^\/upload\/(?!new)/.test(pathname) : pathname === href);
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">

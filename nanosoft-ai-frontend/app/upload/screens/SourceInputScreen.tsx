@@ -2,9 +2,9 @@
 
 import { IconApi, IconCloudUpload, IconFileSpreadsheet, IconFileTypeCsv, IconPlugConnected, IconPlus, IconX } from "@tabler/icons-react";
 import { useRef, useState } from "react";
-import { connectApiSource, testApiConnection, uploadFileSource } from "@/lib/api";
-import type { ApiConfig, Source, SourceType } from "@/lib/types";
-import { cx, formatBytes } from "@/lib/utils";
+import { connectApiSource, testApiConnection, uploadFileSource } from "@/app/upload/lib/api";
+import type { ApiConfig, Source, SourceType } from "@/app/upload/lib/types";
+import { cx, formatBytes } from "@/app/upload/lib/utils";
 import { Button, Card, ErrorNote, Input, Label, Select } from "../components/ui";
 
 const TABS: { key: SourceType; label: string; icon: typeof IconApi }[] = [

@@ -2,7 +2,7 @@
 
 import { IconAlertCircle, IconLoader2 } from "@tabler/icons-react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
-import { cx } from "@/lib/utils";
+import { cx } from "@/app/upload/lib/utils";
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return <div className={cx("rounded-xl border bg-surface", className)}>{children}</div>;

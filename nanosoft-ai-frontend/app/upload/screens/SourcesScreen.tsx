@@ -3,11 +3,10 @@
 import { IconApi, IconDatabaseOff, IconFileSpreadsheet, IconFileTypeCsv, IconPlus, IconTrash } from "@tabler/icons-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { motion } from "motion/react";
-import { deleteSource, listSources } from "@/lib/api";
-import { STATUS_LABEL, STATUS_TONE } from "@/lib/constants";
-import type { Source, SourceType } from "@/lib/types";
-import { formatDate } from "@/lib/utils";
+import { deleteSource, listSources } from "@/app/upload/lib/api";
+import { STATUS_LABEL, STATUS_TONE } from "@/app/upload/lib/constants";
+import type { Source, SourceType } from "@/app/upload/lib/types";
+import { formatDate } from "@/app/upload/lib/utils";
 import { Badge, Button, Card, EmptyState, PageHeader } from "../components/ui";
 
 const TYPE_ICON: Record<SourceType, typeof IconApi> = { csv: IconFileTypeCsv, excel: IconFileSpreadsheet, api: IconApi };
@@ -41,7 +40,7 @@ export function SourcesScreen() {
         title="Sources"
         subtitle="Data sources that Ask AI can understand. Each one is described by modules, fields, enums and relationships."
         actions={
-          <Link href="/sources/new">
+          <Link href="/upload/new">
             <Button variant="primary">
               <IconPlus size={16} /> New source
             </Button>
@@ -73,7 +72,7 @@ export function SourcesScreen() {
           title="No sources yet"
           body="Upload a CSV, an Excel workbook or connect a REST API to create your first source."
           action={
-            <Link href="/sources/new">
+            <Link href="/upload/new">
               <Button variant="primary">
                 <IconPlus size={16} /> New source
               </Button>
@@ -88,7 +87,7 @@ export function SourcesScreen() {
             const Icon = TYPE_ICON[s.type];
             const records = s.modules.reduce((n, m) => n + m.recordCount, 0);
             return (
-              <motion.div key={s.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04, duration: 0.25 }}>
+              <div key={s.id} className="schema-source-enter" style={{ animationDelay: `${i * 40}ms` }}>
                 <Card className="group relative flex h-full flex-col p-5 transition-colors hover:border-primary-border">
                   <div className="mb-4 flex items-start justify-between gap-2">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-soft text-primary">
@@ -96,7 +95,7 @@ export function SourcesScreen() {
                     </div>
                     <Badge tone={STATUS_TONE[s.status]}>{STATUS_LABEL[s.status]}</Badge>
                   </div>
-                  <Link href={`/sources/${s.id}`} className="after:absolute after:inset-0">
+                  <Link href={`/upload/${s.id}`} className="after:absolute after:inset-0">
                     <h3 className="text-base font-bold leading-snug">{s.name}</h3>
                   </Link>
                   <p className="mt-0.5 text-xs text-muted">
@@ -115,7 +114,7 @@ export function SourcesScreen() {
                     <IconTrash size={14} /> Delete
                   </button>
                 </Card>
-              </motion.div>
+              </div>
             );
           })}
         </div>

@@ -2,8 +2,8 @@
 
 import { IconCircleCheck } from "@tabler/icons-react";
 import Link from "next/link";
-import { STATUS_LABEL } from "@/lib/constants";
-import type { Source } from "@/lib/types";
+import { STATUS_LABEL } from "@/app/upload/lib/constants";
+import type { Source } from "@/app/upload/lib/types";
 import { Badge, Button, Card } from "../components/ui";
 
 /** Step 6 — summary before persisting, then the success state once saved. */
@@ -40,10 +40,10 @@ export function ConfirmSaveScreen({
           <b>{source.name}</b> is stored with its metadata and records. It is ready for Ask AI once the integration layer is connected.
         </p>
         <div className="mt-6 flex justify-center gap-2">
-          <Link href={`/sources/${source.id}`}>
+          <Link href={`/upload/${source.id}`}>
             <Button variant="primary">View source</Button>
           </Link>
-          <Link href="/sources/new">
+          <Link href="/upload/new">
             <Button>Add another</Button>
           </Link>
         </div>
