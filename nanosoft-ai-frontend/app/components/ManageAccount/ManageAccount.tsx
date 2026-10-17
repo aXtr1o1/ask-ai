@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { IconMenu2 } from "@tabler/icons-react";
+import { IconMenu2, IconChartBar, IconClockHour4, IconUserCircle, IconChevronRight } from "@tabler/icons-react";
 import { useResponsive } from "@/app/hooks/useResponsive";
 import { useTheme } from "@/app/components/useTheme";
 import Usage from "./usage";
@@ -113,115 +113,66 @@ export default function ManageAccount({
 
       {/* Left Sidebar Navigation */}
       {(!responsive.isMobile || showMobileSidebar) && (
-        <div style={{
+        <div className="profile-dashboard-sidebar" style={{
           width: responsive.isTablet ? "200px" : "240px",
           minWidth: responsive.isTablet ? "200px" : "240px",
           height: "100%",
-          background: isDark ? "rgba(0, 0, 0, 0.72)" : "var(--sidebar-bg)",
-          color: "var(--color-text)",
-          borderRight: "1px solid var(--sidebar-border)",
           overflowY: "auto",
-          padding: "24px 0",
           boxSizing: "border-box",
-          display: "flex",
-          flexDirection: "column",
-          gap: "8px",
           position: responsive.isMobile ? "fixed" : "relative",
           left: responsive.isMobile ? 0 : "auto",
           top: responsive.isMobile ? 0 : "auto",
           zIndex: responsive.isMobile ? 1000 : "auto",
-          ...(isDark
-            ? {
-              backdropFilter: "blur(14px)",
-              WebkitBackdropFilter: "blur(14px)",
-            }
-            : null),
         }}>
-          <div style={{ padding: "0 16px 8px" }}>
-            <div
-              style={{
-                fontSize: 20,
-                fontWeight: 900,
-                letterSpacing: 0.8,
-                textTransform: "uppercase",
-                color: "var(--color-primary)",
-                padding: "10px 12px",
-                borderRadius: 10,
-                border: "1.5px solid rgba(var(--color-primary-rgb), 0.7)",
-                background:
-                  "linear-gradient(135deg, rgba(var(--color-primary-rgb), 0.28) 0%, rgba(var(--color-primary-rgb), 0.10) 100%)",
-                display: "inline-flex",
-                alignItems: "center",
-                boxShadow: "0 0 0 1px rgba(0,0,0,0.25), 0 10px 24px rgba(0,0,0,0.35)",
-              }}
-            >
-              Dashboard
+          <div className="profile-dashboard-nav-brand">
+            <div className="profile-dashboard-nav-brand-icon"><IconUserCircle size={19} stroke={1.7} aria-hidden="true" /></div>
+            <div className="profile-dashboard-nav-brand-copy">
+              <span>ACCOUNT</span>
+              <strong>Profile</strong>
             </div>
           </div>
 
-          <div style={{ padding: "0 16px", display: "flex", flexDirection: "column", gap: 10 }}>
+          <nav className="profile-dashboard-nav" aria-label="Profile dashboard">
+            <div className="profile-dashboard-nav-caption">OVERVIEW</div>
             {dashboardMenuItems.map((item) => {
               const isActive =
                 activeSection === "dashboard" && dashboardView === item.id;
+              const ItemIcon = item.id === "usage" ? IconChartBar : IconClockHour4;
               return (
                 <button
                   key={item.id}
                   type="button"
+                  className={`profile-dashboard-nav-item${isActive ? " is-active" : ""}`}
+                  aria-current={isActive ? "page" : undefined}
                   onClick={() => {
                     setActiveSection("dashboard");
                     setDashboardView(item.id);
                     if (responsive.isMobile) setMobileSidebarOpen(false);
                   }}
-                  style={{
-                    padding: "10px 12px",
-                    borderRadius: "8px",
-                    background: isActive
-                      ? "linear-gradient(135deg, rgba(var(--color-primary-rgb), 0.2) 0%, rgba(var(--color-primary-rgb), 0.1) 100%)"
-                      : "transparent",
-                    border: isActive
-                      ? "1.5px solid var(--color-primary)"
-                      : "1px solid transparent",
-                    color: isActive ? "var(--color-primary)" : "var(--color-text)",
-                    cursor: "pointer",
-                    fontSize: "12px",
-                    fontWeight: isActive ? 700 : 500,
-                    textAlign: "left",
-                    width: "100%",
-                    transition: "all 0.3s ease",
-                  }}
                 >
-                  {item.label}
+                  <ItemIcon size={17} stroke={1.7} aria-hidden="true" />
+                  <span>{item.label}</span>
+                  {isActive && <IconChevronRight className="profile-dashboard-nav-current" size={15} stroke={1.8} aria-hidden="true" />}
                 </button>
               );
             })}
 
+            <div className="profile-dashboard-nav-divider" />
+            <div className="profile-dashboard-nav-caption">PREFERENCES</div>
             <button
               type="button"
+              className={`profile-dashboard-nav-item${activeSection === "settings" ? " is-active" : ""}`}
+              aria-current={activeSection === "settings" ? "page" : undefined}
               onClick={() => {
                 setActiveSection("settings");
                 if (responsive.isMobile) setMobileSidebarOpen(false);
               }}
-              style={{
-                padding: "10px 12px",
-                borderRadius: "8px",
-                background: activeSection === "settings"
-                  ? "linear-gradient(135deg, rgba(var(--color-primary-rgb), 0.2) 0%, rgba(var(--color-primary-rgb), 0.1) 100%)"
-                  : "transparent",
-                border: activeSection === "settings"
-                  ? "1.5px solid var(--color-primary)"
-                  : "1px solid transparent",
-                color: activeSection === "settings" ? "var(--color-primary)" : "var(--color-text)",
-                cursor: "pointer",
-                fontSize: "12px",
-                fontWeight: activeSection === "settings" ? 700 : 500,
-                textAlign: "left",
-                width: "100%",
-                transition: "all 0.3s ease",
-              }}
             >
-              Account Info
+              <IconUserCircle size={17} stroke={1.7} aria-hidden="true" />
+              <span>Account Info</span>
+              {activeSection === "settings" && <IconChevronRight className="profile-dashboard-nav-current" size={15} stroke={1.8} aria-hidden="true" />}
             </button>
-          </div>
+          </nav>
         </div>
       )}
 

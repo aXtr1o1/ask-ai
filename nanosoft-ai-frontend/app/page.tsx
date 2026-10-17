@@ -4,11 +4,14 @@ import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 /* changes done by megnathan: Cleaned up unused imports */
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Image from "next/image";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { useResponsive, getResponsivePieChartSize } from "./hooks/useResponsive";
 import BackgroundLayer from "./components/BackgroundLayer";
 import { useTheme } from "./components/useTheme";
+import TechText from "./components/react-bits/tech-text/TechText";
+import LatticeLoader from "./components/react-bits/lattice-loader/LatticeLoader";
 
 import { useVoiceRecorder, RecordingInterface, VoicePreviewBar, VoiceMicButton } from "./components/VoiceRecorder";
 import { parseGraphData, BarChartRenderer, HorizontalBarChartRenderer, LineChartRenderer, PieChartRenderer, ChartType } from "./components/GraphRenderer";
@@ -179,13 +182,13 @@ function formatContextSummary(text: string): string {
       // Check for bullet list
       const bulletMatch = line.match(/^[\s]*([-*•])\s+(.*)/);
       if (bulletMatch) {
-        return `<div style="display:flex;align-items:baseline;gap:8px;margin-left:12px;margin-top:2px;margin-bottom:2px"><span style="color:#D2AC47;font-size:10px;flex-shrink:0">•</span><span style="color:#F3F4F6">${md(bulletMatch[2])}</span></div>`;
+        return `<div style="display:flex;align-items:baseline;gap:8px;margin-left:12px;margin-top:2px;margin-bottom:2px"><span style="color:var(--color-primary-strong);font-size:10px;flex-shrink:0">•</span><span style="color:#F3F4F6">${md(bulletMatch[2])}</span></div>`;
       }
 
       // Check for numbered list
       const numberMatch = line.match(/^[\s]*(\d+[.)])\s+(.*)/);
       if (numberMatch) {
-        return `<div style="display:flex;align-items:baseline;gap:8px;margin-left:12px;margin-top:2px;margin-bottom:2px"><span style="color:#D2AC47;font-size:12px;font-weight:600;flex-shrink:0">${numberMatch[1]}</span><span style="color:#F3F4F6">${md(numberMatch[2])}</span></div>`;
+        return `<div style="display:flex;align-items:baseline;gap:8px;margin-left:12px;margin-top:2px;margin-bottom:2px"><span style="color:var(--color-primary-strong);font-size:12px;font-weight:600;flex-shrink:0">${numberMatch[1]}</span><span style="color:#F3F4F6">${md(numberMatch[2])}</span></div>`;
       }
 
       return `<div style="line-height:1.6;margin:2px 0;color:#F3F4F6">${md(line)}</div>`;
@@ -1114,7 +1117,7 @@ function formatOutput(text: string): string {
     if (headM) {
       const sz = ["20px", "17px", "15px"][headM[1].length - 1];
       const fw = headM[1].length === 1 ? "700" : "600";
-      html += `<div style="font-size:${sz};font-weight:${fw};margin:12px 0 5px;background:linear-gradient(180deg, #AE8625 0%, #F7EF8A 35%, #D2AC47 65%, #EDC967 100%);background-size:200% 200%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">${md(headM[2])}</div>`;
+      html += `<div style="font-size:${sz};font-weight:${fw};margin:12px 0 5px;background:linear-gradient(180deg, var(--color-primary-strong) 0%, var(--color-primary-strong) 35%, var(--color-primary-strong) 65%, var(--color-primary-strong) 100%);background-size:200% 200%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">${md(headM[2])}</div>`;
       i++; continue;
     }
 
@@ -2981,9 +2984,9 @@ const getAdvanceHistoryText = (m: Message): string => {
     if (typeof document === "undefined") return;
     const isDark = document.documentElement.getAttribute("data-theme") !== "light";
     const bg = isDark ? "rgba(28, 28, 30, 0.97)" : "rgba(255, 255, 255, 0.97)";
-    const border = isDark ? "rgba(212, 175, 55, 0.5)" : "rgba(180, 140, 30, 0.4)";
+    const border = isDark ? "rgba(212, 175, 55, 0.5)" : "rgba(212, 175, 55, 0.4)";
     const textColor = isDark ? "#ffffff" : "#1a1a1a";
-    const accent = isDark ? "var(--color-primary-strong)" : "#9A7B20";
+    const accent = isDark ? "var(--color-primary-strong)" : "var(--color-primary-strong)";
     const shadow = isDark ? "0 8px 32px rgba(0,0,0,0.5)" : "0 8px 32px rgba(0,0,0,0.15)";
 
     const toast = document.createElement("div");
@@ -4061,9 +4064,8 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
         // Update the visible UI.
         setMessages(updated);
 
-        // Persist the completed Advanced chat to PostgreSQL.
+        // Keep input locked until this request and its history save are both complete.
         await saveChatHistory(sessionId, updated);
-
         setIsLoading(false);
       },
       (error) => {
@@ -4664,7 +4666,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
             <defs>
               <linearGradient id="infinity-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
                 <stop offset="0%" stopColor="var(--color-primary-strong)" />
-                <stop offset="100%" stopColor="#FFFF00" />
+                <stop offset="100%" stopColor="var(--color-primary-strong)" />
               </linearGradient>
             </defs>
           </svg>
@@ -4710,21 +4712,23 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
             {/* Sidebar Header with Logo */}
             <div className="sidebar-header">
 
-              <div style={{ display: "flex", alignItems: "center", flex: 1 }}>
-                <div
-                  className="brand-box"
-                  style={loginPageClientLogoPath ? { width: "100%", maxWidth: 220, height: "auto", minHeight: 56, maxHeight: 72, padding: 0, border: "none", borderRadius: 0 } : undefined}
-                >
-                  {loginPageClientLogoPath ? (
+              <div className="sidebar-brand-lockup">
+                {loginPageClientLogoPath ? (
+                  <div
+                    className="brand-box"
+                    style={{ width: "100%", maxWidth: 220, height: "auto", minHeight: 56, maxHeight: 72, padding: 0, border: "none", borderRadius: 0 }}
+                  >
                     <img
                       src={loginPageClientLogoPath}
                       alt="Client logo"
                       style={{ width: "100%", maxWidth: 220, height: "auto", maxHeight: 72, objectFit: "contain", display: "block" }}
                     />
-                  ) : (
-                    <Image src="/icon.png" alt="Nanosoft Ask AI" width={20} height={20} style={{ borderRadius: 0 }} />
-                  )}
-                </div>
+                  </div>
+                ) : (
+                    <div className="brand-box">
+                      <Image src="/icon.png" alt="Nanosoft Ask AI" width={20} height={20} style={{ borderRadius: 0 }} />
+                    </div>
+                )}
               </div>
               {/* Close button on mobile */}
               {responsive.isMobile && !showManageAccount && (
@@ -4917,7 +4921,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                       lineHeight: 1,
                       fontWeight: 300,
                     }}
-                    onMouseEnter={(e) => ((e.currentTarget as HTMLElement).style.color = 'var(--color-accent, #c8932a)')}
+                    onMouseEnter={(e) => ((e.currentTarget as HTMLElement).style.color = 'var(--color-accent, var(--color-primary-strong))')}
                     onMouseLeave={(e) => ((e.currentTarget as HTMLElement).style.color = 'var(--color-text-secondary)')}
                   >+</button>
                 )}
@@ -5385,21 +5389,20 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
             />
           )}
 
-          {/* History loading spinner */}
+          {/* Chat history loading */}
           {historyLoading && (
             <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <div style={{ textAlign: "center" }}>
-                <div style={{ display: "flex", gap: 6, justifyContent: "center", marginBottom: 8 }}>
-                  {[0, 1, 2].map(i => (
-                    <span key={i} style={{
-                      display: "inline-block", width: 8, height: 8,
-                      borderRadius: "50%", background: "var(--color-primary-strong)",
-                      animation: `bounce 1.2s ease-in-out ${i * 0.2}s infinite`,
-                    }} />
-                  ))}
-                </div>
-                <span style={{ fontSize: 13, color: "#A0AEC0" }}>Loading chat history…</span>
-              </div>
+              <LatticeLoader
+                label="Loading chat history"
+                color="var(--color-primary-strong)"
+                doneColor="var(--color-primary-strong)"
+                errorColor="var(--color-text-muted)"
+                cellSize={5}
+                gap={2}
+                fontSize={13}
+                showTimer={false}
+                style={{ color: "var(--color-text-muted)" }}
+              />
             </div>
           )}
 
@@ -5414,42 +5417,50 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
             </div>
           )}
 
-          {/* Landing — welcome shifted up; input vertically centered (only before first message) */}
+          {/* Landing — centered welcome with the composer directly below it */}
           {!historyLoading && !isInitialSessionRestorePending && isLanding && !isAssetAnalytics && (activeFeature === 'chat' || activeFeature === 'groups' || activeFeature === 'archived') && (
             <div className="landing-start-column">
               <div className="landing-start-spacer-top" aria-hidden />
               <div className="landing-container landing-container--start">
                 <div className="landing-card">
-                  <h1
-                    style={{
-                      fontSize: 32,
-                      fontWeight: 700,
-                      marginBottom: 16,
-                      background:
-                        "linear-gradient(180deg, #AE8625 0%, #F7EF8A 35%, #D2AC47 65%, #EDC967 100%)",
-                      backgroundSize: "200% 200%",
-                      WebkitBackgroundClip: "text",
-                      backgroundClip: "text",
-                      WebkitTextFillColor: "transparent",
-                      animation: "goldShine 3s ease-in-out infinite",
-                    }}
-                  >
-                    {isSpaceBooking
+                  <h1 className="landing-hero-title">
+                    <TechText
+                      text={isSpaceBooking
                       ? "Welcome to Space Booking"
                       : isAdvanceAskAI
                         ? "Welcome to Advance Iqqra"
                         : selectedGroupName
                           ? `📁 ${selectedGroupName}`
                           : "Welcome to Iqqra"}
+                      className="landing-hero-tech-text"
+                      color="inherit"
+                      accentColor="var(--color-primary-strong)"
+                      fontSize={42}
+                      fontWeight={700}
+                      letterSpacing={-0.045}
+                      align="center"
+                      reveal="letter"
+                      reach={120}
+                      softness={0.9}
+                      specks={0}
+                      selection={false}
+                      labels={false}
+                      draggable={false}
+                      sweep={false}
+                      clickKick={false}
+                      intro="none"
+                      guides={false}
+                      style={{ width: "100%", height: "100%", color: "var(--color-text)" }}
+                    />
                   </h1>
                   <p className="landing-subtitle">
                     {isSpaceBooking
-                      ? "Let's book your space buddy"
+                      ? "Find and book a space"
                       : isAdvanceAskAI
-                        ? "Let's explore advanced analytics buddy"
+                        ? "Explore your data with advanced analytics"
                         : selectedGroupName
                           ? `Start a new chat in ${selectedGroupName}`
-                          : "Let's work together buddy"}
+                          : "Ask questions, explore your data, and uncover insights from the information in your workspace."}
                   </p>
                 </div>
               </div>
@@ -5900,98 +5911,24 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                   });
                 })()}
 
-                {isLoading && !(messages[messages.length - 1]?.role === "ai" && messages[messages.length - 1]?.streaming) && (() => {
-                  const isDarkTheme = typeof window !== 'undefined' ? document.documentElement.getAttribute('data-theme') === 'dark' : (theme === 'dark');
-                  return (
-                    <div className="loading-indicator" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-                      <div className="avatar-box"><IconAI /></div>
-                      {/* Bubble with cycling sliding workflow text */}
-                      <div className="ai-bubble" style={{
-                        background: isDarkTheme ? '#111111' : '#ffffff',
-                        color: isDarkTheme ? 'var(--color-primary-strong)' : '#5c4033',
-                        border: '1px solid var(--color-primary-strong)',
-                        borderRadius: '16px 16px 16px 4px',
-                        padding: '10px 16px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        fontSize: '13px',
-                        position: 'relative',
-                        overflow: 'hidden',
-                        width: 'max-content'
-                      }}>
-                        {/* Invisible element to size the container to the longest text naturally */}
-                        <span style={{ opacity: 0, visibility: 'hidden', whiteSpace: 'nowrap' }}>Rendering Output...</span>
-
-                        {/* Absolute container for the centered animated text */}
-                        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', paddingLeft: '16px' }}>
-                          {["AI Recognized", "Passed Payload", "Fetching DB", "Returning Data", "Rendering Output"].map((text, textIdx) => (
-                            <div key={textIdx} style={{
-                              position: 'absolute',
-                              opacity: 0,
-                              animation: 'cycle-text-5 10s linear',
-                              animationDelay: `${textIdx * 2}s`,
-                              animationFillMode: 'forwards',
-                              whiteSpace: 'nowrap',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '2px'
-                            }}>
-                              <span>{text}</span>
-                              <div style={{ display: 'flex', gap: '2px', alignItems: 'flex-end', height: '10px', paddingBottom: '2px' }}>
-                                {[0, 1, 2].map(i => (
-                                  <span key={i} style={{
-                                    display: "inline-block", width: 3, height: 3,
-                                    borderRadius: "50%", background: "currentColor",
-                                    animation: `bounce 1.2s ease-in-out ${i * 0.2}s infinite`,
-                                  }} />
-                                ))}
-                              </div>
-                            </div>
-                          ))}
-                          {/* Final "Please wait" message that appears after 10s if still loading */}
-                          <div style={{
-                            position: 'absolute',
-                            opacity: 0,
-                            animation: 'fade-in-final 1s ease-out forwards',
-                            animationDelay: '10s',
-                            whiteSpace: 'nowrap',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '2px',
-                            paddingLeft: '16px'
-                          }}>
-                            <span>please wait</span>
-                            <div style={{ display: 'flex', gap: '2px', alignItems: 'flex-end', height: '10px', paddingBottom: '2px' }}>
-                              {[0, 1, 2].map(i => (
-                                <span key={i} style={{
-                                  display: "inline-block", width: 3, height: 3,
-                                  borderRadius: "50%", background: "currentColor",
-                                  animation: `bounce 1.2s ease-in-out ${i * 0.2}s infinite`,
-                                }} />
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                      <style>{`
-                        @keyframes cycle-text-5 {
-                          0% { opacity: 0; transform: translateY(10px); }
-                          5%, 15% { opacity: 1; transform: translateY(0); }
-                          20% { opacity: 0; transform: translateY(-10px); }
-                          100% { opacity: 0; transform: translateY(-10px); }
-                        }
-                        @keyframes fade-in-final {
-                          from { opacity: 0; transform: translateY(10px); }
-                          to { opacity: 1; transform: translateY(0); }
-                        }
-                        @keyframes bounce {
-                          0%, 100% { transform: translateY(0); }
-                          50% { transform: translateY(-3px); }
-                        }
-                      `}</style>
+                {isLoading && !isAdvanceAskAI && !messages[messages.length - 1]?.isAdvanceStream && !(messages[messages.length - 1]?.role === "ai" && messages[messages.length - 1]?.streaming) && (
+                  <div className="loading-indicator">
+                    <div className="avatar-box"><IconAI /></div>
+                    <div className="ai-bubble search-loading-bubble">
+                      <LatticeLoader
+                        label="Searching your data"
+                        color="var(--color-primary-strong)"
+                        doneColor="var(--color-primary-strong)"
+                        errorColor="var(--color-error)"
+                        cellSize={5}
+                        gap={2}
+                        fontSize={13}
+                        showTimer={false}
+                        style={{ color: "var(--color-text)" }}
+                      />
                     </div>
-                  );
-                })()}
+                  </div>
+                )}
                 <div ref={messagesEndRef} />
               </div>
             </div>

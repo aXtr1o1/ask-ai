@@ -1,0 +1,207 @@
+/**
+ * Mock API layer. Every screen talks to the "backend" only through these
+ * functions, so REST or GraphQL can replace this file without touching the UI.
+ * State lives in memory and is mirrored to localStorage for the demo.
+ */
+import { SOURCE_STATUS } from "./constants";
+import { analyzeModules } from "./mockAnalysis";
+import { discoverFromFile } from "./parser";
+import { buildSampleModules } from "./sampleData";
+import type { ApiConfig, ModuleMeta, RelationshipMeta, Source } from "./types";
+import { sleep, uid } from "./utils";
+
+const STORAGE_KEY = "nanosoft-schema-sources-v1";
+const STORED_ROWS_PER_MODULE = 100; // keep localStorage small; real backend stores everything
+
+let store: Source[] | null = null;
+
+function seedSource(): Source {
+  const { modules, relationships } = analyzeModules(buildSampleModules());
+  const now = new Date().toISOString();
+  return {
+    id: uid("src"),
+    name: "Facility Management (Demo)",
+    type: "api",
+    status: SOURCE_STATUS.SAVED,
+    connectionConfig: {
+      url: "https://demo.nanosoft.example/api",
+      method: "GET",
+      authType: "bearer",
+      authValue: "",
+      headers: [],
+      recordsPath: "data",
+    },
+    modules,
+    relationships,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function load(): Source[] {
+  if (store) return store;
+  try {
+    const raw = typeof window !== "undefined" ? window.localStorage.getItem(STORAGE_KEY) : null;
+    if (raw) {
+      store = JSON.parse(raw) as Source[];
+      return store;
+    }
+  } catch {
+    /* fall through to seed */
+  }
+  store = [seedSource()];
+  persist();
+  return store;
+}
+
+function persist() {
+  if (!store || typeof window === "undefined") return;
+  try {
+    const slim = store.map((s) => ({
+      ...s,
+      modules: s.modules.map((m) => ({ ...m, records: m.records.slice(0, STORED_ROWS_PER_MODULE) })),
+    }));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
+  } catch {
+    /* storage full or blocked — in-memory copy still works */
+  }
+}
+
+const clone = <T,>(v: T): T => structuredClone(v);
+
+// ── Sources ────────────────────────────────────────────────────────────────
+
+export async function listSources(): Promise<Source[]> {
+  await sleep(250);
+  return clone(load()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function getSource(id: string): Promise<Source | null> {
+  await sleep(200);
+  const found = load().find((s) => s.id === id);
+  return found ? clone(found) : null;
+}
+
+export async function deleteSource(id: string): Promise<void> {
+  await sleep(150);
+  store = load().filter((s) => s.id !== id);
+  persist();
+}
+
+// ── Ingest + discovery (steps 1–2) ─────────────────────────────────────────
+
+export async function uploadFileSource(file: File, type: "csv" | "excel", name: string): Promise<Source> {
+  await sleep(500); // pretend upload
+  const now = new Date().toISOString();
+  return {
+    id: uid("src"),
+    name: name || file.name,
+    type,
+    status: SOURCE_STATUS.UPLOADED,
+    connectionConfig: { fileName: file.name, sizeBytes: file.size },
+    modules: [],
+    relationships: [],
+    createdAt: now,
+    updatedAt: now,
+    // File kept only for the discovery call below; never serialized.
+    ...({ __file: file } as object),
+  } as Source;
+}
+
+export async function connectApiSource(config: ApiConfig, name: string): Promise<Source> {
+  await sleep(500);
+  const now = new Date().toISOString();
+  return {
+    id: uid("src"),
+    name: name || new URL(config.url).hostname,
+    type: "api",
+    status: SOURCE_STATUS.UPLOADED,
+    connectionConfig: config,
+    modules: [],
+    relationships: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export async function testApiConnection(config: ApiConfig): Promise<{ ok: boolean; message: string; latencyMs: number }> {
+  await sleep(900);
+  try {
+    const u = new URL(config.url);
+    if (!/^https?:$/.test(u.protocol)) throw new Error("bad protocol");
+    return { ok: true, message: `Connected to ${u.hostname} — 3 endpoints detected.`, latencyMs: 120 + Math.floor(Math.random() * 180) };
+  } catch {
+    return { ok: false, message: "Enter a valid http(s) URL to test the connection.", latencyMs: 0 };
+  }
+}
+
+/** Step 2: discover modules, fields, types and sample rows. */
+export async function discoverSource(source: Source): Promise<Source> {
+  await sleep(1400); // pretend backend work
+  let modules: ModuleMeta[];
+  const file = (source as unknown as { __file?: File }).__file;
+  if (source.type === "api") {
+    modules = buildSampleModules();
+  } else if (file) {
+    modules = await discoverFromFile(file, source.type);
+  } else {
+    throw new Error("The uploaded file is no longer available. Please upload it again.");
+  }
+  return { ...source, modules, status: SOURCE_STATUS.DISCOVERED, updatedAt: new Date().toISOString() };
+}
+
+// ── Review 1 → Analyze (steps 3–4) ─────────────────────────────────────────
+
+export async function markReviewed(source: Source): Promise<Source> {
+  await sleep(250);
+  return { ...source, status: SOURCE_STATUS.REVIEWED, updatedAt: new Date().toISOString() };
+}
+
+export type AnalysisProgress = (stage: string, pct: number) => void;
+
+export async function runSemanticAnalysis(source: Source, onProgress: AnalysisProgress): Promise<Source> {
+  const stages = [
+    "Reading module structure",
+    "Generating canonical and semantic names",
+    "Writing field descriptions",
+    "Detecting enum values",
+    "Identifying mandatory fields",
+    "Inferring relationships",
+  ];
+  for (let i = 0; i < stages.length; i += 1) {
+    onProgress(stages[i], Math.round((i / stages.length) * 100));
+    await sleep(700);
+  }
+  onProgress("Done", 100);
+
+  const active = source.modules
+    .filter((m) => m.included)
+    .map((m) => ({ ...m, fields: m.fields.map((f) => ({ ...f })) }));
+  const { modules, relationships } = analyzeModules(active);
+  return { ...source, modules, relationships, status: SOURCE_STATUS.ANALYZED, updatedAt: new Date().toISOString() };
+}
+
+// ── Review 2 → Save (steps 5–6) ────────────────────────────────────────────
+
+export async function confirmSemantics(source: Source): Promise<Source> {
+  await sleep(250);
+  return { ...source, status: SOURCE_STATUS.CONFIRMED, updatedAt: new Date().toISOString() };
+}
+
+export async function saveSource(source: Source, onProgress: (label: string, pct: number) => void): Promise<Source> {
+  const steps = ["Saving source", "Saving module and field metadata", "Saving enums and relationships", "Writing data records"];
+  for (let i = 0; i < steps.length; i += 1) {
+    onProgress(steps[i], Math.round((i / steps.length) * 100));
+    await sleep(650);
+  }
+  onProgress("Done", 100);
+  const { __file: _drop, ...rest } = source as Source & { __file?: File };
+  void _drop;
+  const saved: Source = { ...rest, status: SOURCE_STATUS.SAVED, updatedAt: new Date().toISOString() };
+  const list = load().filter((s) => s.id !== saved.id);
+  store = [saved, ...list];
+  persist();
+  return clone(saved);
+}
+
+export type { RelationshipMeta };

@@ -6,7 +6,7 @@ import {
   IconPlus,
 } from "@tabler/icons-react";
 import DynamicDashboard from "./DynamicDashboard";
-import { Loader } from "../ai-animation/loader";
+import LatticeLoader from "../react-bits/lattice-loader/LatticeLoader";
 
 
 interface AdvanceChatProps {
@@ -1027,17 +1027,20 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
         <div style={{ display: "flex", flexDirection: "column", gap: "12px", width: "100%" }}>
           {/* Initial Thinking Button (Only before any stream content starts) */}
           {!msg.streamContent && !(msg.advanceActivities?.length) ? (
-            <button 
-              style={{
-                display: "flex", alignItems: "center", gap: "8px", background: "var(--color-primary-soft)",
-                border: "1px solid var(--color-border)", borderRadius: "8px", padding: "8px 12px",
-                color: "var(--color-primary-strong)", fontFamily: "inherit", fontSize: "13px",
-                textAlign: "left", outline: "none", width: "fit-content"
-              }}
-            >
-              <Loader variant="classic" size={16} />
-              <span style={{ fontWeight: 500, letterSpacing: "0.3px" }}>Thinking...</span>
-            </button>
+            <div className="ai-bubble search-loading-bubble">
+              <LatticeLoader
+                label="Thinking"
+                doneLabel="Ready"
+                errorLabel="Unable to continue"
+                color="var(--color-primary-strong)"
+                doneColor="var(--color-primary-strong)"
+                errorColor="var(--color-text-muted)"
+                cellSize={5}
+                gap={2}
+                fontSize={13}
+                showTimer={false}
+              />
+            </div>
           ) : (
             <>
               {/* Single Terminal For All Stages */}
@@ -1045,8 +1048,18 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
                 {/* Stage Header */}
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "7px", fontSize: "12px", fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: "var(--stream-stage)", padding: "2px 0 4px" }}>
                   <span style={{ display: "flex", alignItems: "center", gap: "7px" }}>
-                    <Loader variant="classic" size={14} />
-                    <span>{currentStageName === "hermes" ? "Hermes" : currentStageName}</span>
+                    <LatticeLoader
+                      label={currentStageName === "hermes" ? "Hermes" : currentStageName}
+                      doneLabel="Done"
+                      errorLabel="Failed"
+                      color="var(--stream-stage)"
+                      doneColor="var(--color-primary-strong)"
+                      errorColor="var(--color-text-muted)"
+                      cellSize={3}
+                      gap={1}
+                      fontSize={11}
+                      showTimer={false}
+                    />
                   </span>
                   <span style={{ color: "var(--stream-muted)", fontSize: "10px", fontWeight: 600, letterSpacing: "0.08em" }}>
                     LIVE
@@ -1056,6 +1069,7 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
                 {/* Terminal Output Container */}
                 <div 
                   id="active-stream-container"
+                  className="advance-stream-terminal"
                   style={{
                     background: "var(--stream-panel)",
                     border: "1px solid var(--stream-border)",
@@ -1079,6 +1093,11 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
                     index: number,
                   ) => {
                     const toolName = friendlyHermesToolName(activity.tool);
+                    const activityStatus = activity.status === "tool_started"
+                      ? "working"
+                      : activity.status === "tool_completed"
+                        ? activity.success === false ? "error" : "done"
+                        : "working";
                     const message = activity.message || (
                       activity.status === "tool_started"
                         ? toolName
@@ -1101,34 +1120,20 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
                           fontSize: "12px",
                         }}
                       >
-                        <span
-                          aria-hidden="true"
-                          style={{
-                            width: "18px",
-                            height: "18px",
-                            borderRadius: "50%",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            flex: "0 0 18px",
-                            background: activity.status === "tool_completed"
-                              ? "rgba(74, 222, 128, 0.14)"
-                              : "rgba(212, 175, 55, 0.14)",
-                            color: activity.status === "tool_completed"
-                              ? "#4ade80"
-                              : "var(--stream-stage)",
-                            fontSize: "11px",
-                            fontWeight: 800,
-                          }}
-                        >
-                          {activity.status === "tool_completed" ? "✓" : "•"}
-                        </span>
+                        <LatticeLoader
+                          label="Working"
+                          doneLabel="Done"
+                          errorLabel="Failed"
+                          status={activityStatus}
+                          color="var(--stream-stage)"
+                          doneColor="var(--color-primary-strong)"
+                          errorColor="var(--color-text-muted)"
+                          cellSize={3}
+                          gap={1}
+                          fontSize={10}
+                          showTimer={false}
+                        />
                         <span style={{ flex: 1 }}>{message}</span>
-                        <span style={{ color: "var(--stream-muted)", fontSize: "10px", whiteSpace: "nowrap" }}>
-                          {activity.status === "tool_completed"
-                            ? activity.success === false ? "failed" : "done"
-                            : "working"}
-                        </span>
                       </div>
                     ) : null;
                   })}
@@ -1140,6 +1145,10 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
                       color: "var(--stream-text)",
                       lineHeight: "1.65",
                       whiteSpace: "pre-wrap",
+                      overflowWrap: "anywhere",
+                      wordBreak: "break-word",
+                      minWidth: 0,
+                      maxWidth: "100%",
                       display: "block"
                     }}
                   ></span>
