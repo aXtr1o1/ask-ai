@@ -1,0 +1,109 @@
+@import "@fontsource/manrope/400.css";
+@import "@fontsource/manrope/500.css";
+@import "@fontsource/manrope/600.css";
+@import "@fontsource/manrope/700.css";
+@import "@fontsource/manrope/800.css";
+@import "tailwindcss";
+
+/* Tokens mirror nanosoft-ai-frontend (gold + warm off-white), flat — no gradients. */
+@theme {
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+
+  --color-bg: #f7f7f5;
+  --color-surface: #ffffff;
+  --color-raised: #f1f1ee;
+  --color-sidebar: #f2f2ef;
+  --color-border: rgba(25, 25, 22, 0.12);
+  --color-border-strong: rgba(25, 25, 22, 0.22);
+  --color-text: #171715;
+  --color-muted: #666660;
+  --color-primary: #987515;
+  --color-primary-fill: #d4af37;
+  --color-primary-hover: #edc94e;
+  --color-primary-ink: #171715;
+  --color-primary-soft: rgba(190, 145, 25, 0.12);
+  --color-primary-border: rgba(160, 120, 18, 0.38);
+  --color-success: #18794e;
+  --color-success-soft: rgba(24, 121, 78, 0.1);
+  --color-info: #4778c7;
+  --color-info-soft: rgba(71, 120, 199, 0.1);
+  --color-danger: #b3402f;
+  --color-danger-soft: rgba(179, 64, 47, 0.1);
+  --color-ring: rgba(190, 145, 25, 0.35);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #121210;
+  --color-surface: #1a1a17;
+  --color-raised: #23231f;
+  --color-sidebar: #161614;
+  --color-border: rgba(255, 255, 240, 0.1);
+  --color-border-strong: rgba(255, 255, 240, 0.2);
+  --color-text: #ecece6;
+  --color-muted: #9a9a92;
+  --color-primary: #d4af37;
+  --color-primary-fill: #d4af37;
+  --color-primary-hover: #e3c35a;
+  --color-primary-soft: rgba(212, 175, 55, 0.14);
+  --color-primary-border: rgba(212, 175, 55, 0.4);
+  --color-success: #4cc38a;
+  --color-success-soft: rgba(76, 195, 138, 0.12);
+  --color-info: #7ba2e6;
+  --color-info-soft: rgba(123, 162, 230, 0.12);
+  --color-danger: #e0786a;
+  --color-danger-soft: rgba(224, 120, 106, 0.12);
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  border-color: var(--color-border);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary-fill);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 8px;
+  border: 2px solid var(--color-bg);
+}
+
+/* The only decorative motion: a thin gold border that travels around the active drop zone. */
+@property --angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.drop-active {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(var(--color-surface), var(--color-surface)) padding-box,
+    conic-gradient(from var(--angle), transparent 0 70%, var(--color-primary-fill) 85%, transparent 100%) border-box;
+  animation: spin-border 3s linear infinite;
+}
+@keyframes spin-border {
+  to {
+    --angle: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drop-active {
+    animation: none;
+  }
+}
