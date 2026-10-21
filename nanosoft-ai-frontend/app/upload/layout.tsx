@@ -10,7 +10,9 @@ export const metadata: Metadata = {
 
 export default function UploadLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="schema-upload">
+    // The chat's global CSS locks html/body (overflow: hidden), so the upload pages scroll inside
+    // their own full-height container instead of the document.
+    <div className="schema-upload h-screen overflow-y-auto">
       <AppShell>{children}</AppShell>
     </div>
   );

@@ -42,7 +42,8 @@ import {
   IconBooks as TablerBooks, IconShare3 as TablerShare, IconPin as TablerPin,
   IconFileImport as TablerFileImport,
   IconSquare as TablerSquare, IconAlertTriangle as TablerAlert,
-  IconSun as TablerSun, IconSparkles as TablerSparkles
+  IconSun as TablerSun, IconSparkles as TablerSparkles,
+  IconUpload as TablerUpload
 } from "@tabler/icons-react";
 // ─── Types ───────────────────────────────────────────────────────────────────
 type MultiDatasetView = {
@@ -4794,6 +4795,25 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                     >
                       <IconUser size={18} />
                       <span>Manage Account</span>
+                    </button>
+                    {/* Opens the source-upload flow; it returns here (to the chat) when finished. */}
+                    <button
+                      className="profile-dropdown-item profile-action-btn"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setSidebarOpen(false);
+                        router.push("/upload");
+                      }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        color: 'var(--color-primary)',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <TablerUpload size={18} />
+                      <span>Upload source</span>
                     </button>
                   </div>
                 </div>

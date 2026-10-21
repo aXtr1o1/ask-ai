@@ -1,6 +1,6 @@
 "use client";
 
-import { IconDatabase, IconMoon, IconPlus, IconSun } from "@tabler/icons-react";
+import { IconArrowLeft, IconDatabase, IconMoon, IconPlus, IconSun } from "@tabler/icons-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -44,6 +44,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="flex flex-1 gap-1 md:flex-col md:flex-none">
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold text-muted transition-colors hover:bg-raised hover:text-text"
+          >
+            <IconArrowLeft size={17} />
+            Back to chat
+          </Link>
           {NAV.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
