@@ -39,9 +39,12 @@ export function ConfirmSaveScreen({
         <p className="mt-1 text-sm text-muted">
           <b>{source.name}</b> is stored with its metadata and records. It is ready for Ask AI once the integration layer is connected.
         </p>
-        <div className="mt-6 flex justify-center gap-2">
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <Link href="/">
+            <Button variant="primary">Back to chat</Button>
+          </Link>
           <Link href={`/upload/${source.id}`}>
-            <Button variant="primary">View source</Button>
+            <Button>View source</Button>
           </Link>
           <Link href="/upload/new">
             <Button>Add another</Button>

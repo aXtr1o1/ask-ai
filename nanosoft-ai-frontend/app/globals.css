@@ -1833,6 +1833,9 @@ body {
   padding: 0 !important;
   max-width: 100% !important;
   width: 100% !important;
+  /* The bubble is invisible here, but its rounded corners (and overflow: hidden) would still
+     clip the stream box and the LIVE label sitting in the right-hand corners. */
+  border-radius: 0 !important;
 }
 
 .message-bubble.ai.advance-message::before {
