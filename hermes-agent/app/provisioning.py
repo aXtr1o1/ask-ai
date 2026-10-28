@@ -19,6 +19,7 @@ from agent.setup import (
     ensure_profile,
     register_mcp,
     apply_hermes_configuration,
+    apply_mcp_tool_exclusions,
 )
 from config.settings import HERMES_EXECUTABLE
 
@@ -73,6 +74,7 @@ PROTECTED_TABLES = [
     "hermes_user_config",
     "hermes_session",
     "hermes_sessions",
+    "hermes_events",
 ]
 
 
@@ -376,6 +378,8 @@ def provision_user_agent(user_id: int) -> dict[str, Any]:
 
     print("[6/7] Ensuring PostgreSQL MCP")
     register_mcp(HERMES_EXECUTABLE, profile, env)
+    # The server exists now, so its unused tools can be hidden (this cannot be done any earlier).
+    apply_mcp_tool_exclusions(HERMES_EXECUTABLE, agent_config, env)
 
     print("[7/7] Verifying and saving provisioning")
     verification = verify_tenant_agent(
@@ -401,187 +405,6 @@ def provision_user_agent(user_id: int) -> dict[str, Any]:
         "database_verified": verification["database_verified"],
         "mcp_verified": verification["mcp_verified"],
     }
-
-def provision_database_user(user_id: int) -> dict[str, Any]:
-    """
-    Provision a read-only PostgreSQL identity for one ASK-AI user.
-
-    Creates:
-    - hermes_user_<user_id> PostgreSQL role
-    - hermes_user_<user_id>_access schema
-    - one tenant view for every non-protected public relation
-    - user_id filtering for relations that contain that column
-    - SELECT privileges only on the tenant views
-
-    Existing roles are reused and their tenant views are refreshed.
-    """
-    if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
-        raise ValueError("user_id must be a positive integer")
-
-    if not ADMIN_DATABASE_URL:
-        raise RuntimeError("ADMIN_DATABASE_URL is not configured")
-
-    role = f"hermes_user_{user_id}"
-    schema = f"hermes_user_{user_id}_access"
-
-    with psycopg.connect(
-        ADMIN_DATABASE_URL,
-        row_factory=dict_row,
-        connect_timeout=10,
-    ) as conn:
-        with conn.cursor() as cur:
-
-            # Prevent concurrent provisioning for the same user.
-            cur.execute(
-                "SELECT pg_advisory_xact_lock(%s, %s)",
-                (83001, user_id),
-            )
-
-            cur.execute(
-                "SELECT 1 FROM pg_roles WHERE rolname = %s",
-                (role,),
-            )
-
-            if cur.fetchone() is not None:
-                return {
-                    "user_id": user_id,
-                    "postgres_role": role,
-                    "schema": schema,
-                    "status": "already_exists",
-                    "password": None,
-                    "message": (
-                        "Role already exists. No password or "
-                        "permissions were modified."
-                    ),
-                }
-
-            password = generate_password()
-
-            # PostgreSQL CREATE ROLE cannot accept PASSWORD $1.
-            # sql.Literal safely quotes the generated password.
-            cur.execute(
-                sql.SQL("""
-                    CREATE ROLE {}
-                    WITH LOGIN
-                    PASSWORD {}
-                    NOSUPERUSER
-                    NOCREATEDB
-                    NOCREATEROLE
-                    NOREPLICATION
-                    NOBYPASSRLS
-                """).format(
-                    sql.Identifier(role),
-                    sql.Literal(password),
-                )
-            )
-
-            cur.execute(
-                sql.SQL("CREATE SCHEMA {}").format(
-                    sql.Identifier(schema)
-                )
-            )
-
-            # Prevent arbitrary users from accessing this schema.
-            cur.execute(
-                sql.SQL(
-                    "REVOKE ALL ON SCHEMA {} FROM PUBLIC"
-                ).format(sql.Identifier(schema))
-            )
-
-            cur.execute(
-                sql.SQL(
-                    "GRANT USAGE ON SCHEMA {} TO {}"
-                ).format(
-                    sql.Identifier(schema),
-                    sql.Identifier(role),
-                )
-            )
-
-            # This view uses the PostgreSQL administrator as
-            # its owner. The tenant role receives SELECT only.
-            cur.execute(
-                sql.SQL("""
-                    CREATE VIEW {}.assets
-                    WITH (security_barrier = true)
-                    AS
-                    SELECT *
-                    FROM public."Asset"
-                    WHERE user_id = {}
-                """).format(
-                    sql.Identifier(schema),
-                    sql.Literal(user_id),
-                )
-            )
-
-            cur.execute(
-                sql.SQL("""
-                    GRANT SELECT ON {}.assets TO {}
-                """).format(
-                    sql.Identifier(schema),
-                    sql.Identifier(role),
-                )
-            )
-
-            # Verify the role has no direct SELECT privilege
-            # on the original Asset table.
-            cur.execute(
-                """
-                SELECT has_table_privilege(
-                    %s,
-                    'public."Asset"',
-                    'SELECT'
-                ) AS direct_access
-                """,
-                (role,),
-            )
-
-            if cur.fetchone()["direct_access"]:
-                raise RuntimeError(
-                    f"{role} has direct SELECT access to "
-                    'public."Asset". Provisioning rolled back. '
-                    "Review inherited or PUBLIC privileges."
-                )
-
-            cur.execute(
-                """
-                SELECT
-                    has_schema_privilege(
-                        %s, %s, 'USAGE'
-                    ) AS schema_access,
-                    has_table_privilege(
-                        %s, %s, 'SELECT'
-                    ) AS view_access
-                """,
-                (
-                    role,
-                    schema,
-                    role,
-                    f"{schema}.assets",
-                ),
-            )
-
-            verification = cur.fetchone()
-
-            if not (
-                verification["schema_access"]
-                and verification["view_access"]
-            ):
-                raise RuntimeError(
-                    "Tenant schema/view privilege verification failed"
-                )
-
-        # Transaction commits when the connection context exits.
-
-    return {
-        "user_id": user_id,
-        "postgres_role": role,
-        "schema": schema,
-        "view": f"{schema}.assets",
-        "status": "created",
-        "password": password,
-        "message": "Database identity provisioned successfully",
-    }
-
 
 def inspect_database_user(user_id: int) -> dict[str, Any]:
     """Read-only inspection of an existing Hermes database user."""
@@ -651,25 +474,6 @@ def inspect_database_user(user_id: int) -> dict[str, Any]:
         "views": views,
         "rls_policies": policies,
     }
-
-    parser.add_argument(
-        "--inspect",
-        action="store_true",
-        help="Inspect existing role and schema without changes",
-    )
-
-    args = parser.parse_args()
-
-    if args.inspect:
-        result = inspect_database_user(args.user_id)
-    else:
-        result = provision_database_user(args.user_id)
-
-    # Never expose the generated database password in stdout.
-    result.pop("password", None)
-
-    print(json.dumps(result, indent=2, default=str))
-
 
 def provision_database_user(user_id: int) -> dict[str, Any]:
     if type(user_id) is not int or user_id <= 0:

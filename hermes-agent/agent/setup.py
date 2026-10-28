@@ -377,6 +377,17 @@ def start_gateway(
     print("\nHermes host gateway start completed.")
     print(f"Configured profile: {profile}")
 
+def apply_mcp_tool_exclusions(executable: str, agent: dict, env: dict[str, str]) -> None:
+    """Hide the PostgreSQL MCP server's utility tools this agent never uses.
+
+    Must run AFTER register_mcp: Hermes can only disable a server's tools once the server is
+    registered, so doing it in apply_hermes_configuration (which runs first) has no effect.
+    """
+    names = [str(n) for n in (agent.get("hermes_tools") or {}).get("disabled_mcp_tools") or []]
+    if names:
+        run([executable, "-p", agent["profile"], "tools", "disable", *names], env=env)
+
+
 def apply_hermes_configuration(
     executable: str,
     agent: dict,
@@ -448,6 +459,32 @@ def apply_hermes_configuration(
         ],
         env=env,
     )
+
+    # 1b. Tool surface: expose postgres_query directly and drop tools this agent never needs.
+    # Runs on every apply, so re-provisioning an existing user re-applies it.
+    hermes_tools = agent.get("hermes_tools") or {}
+    if hermes_tools.get("tool_search"):
+        run(
+            [
+                executable, "-p", profile,
+                "config", "set",
+                "tools.tool_search.enabled", str(hermes_tools["tool_search"]),
+            ],
+            env=env,
+        )
+    if hermes_tools.get("reasoning_effort"):
+        run(
+            [
+                executable, "-p", profile,
+                "config", "set",
+                "agent.reasoning_effort", str(hermes_tools["reasoning_effort"]),
+            ],
+            env=env,
+        )
+    # (The MCP server's own tools are handled by apply_mcp_tool_exclusions, after the server exists.)
+    names = [str(n) for n in hermes_tools.get("disabled_toolsets") or []]
+    if names:
+        run([executable, "-p", profile, "tools", "disable", *names], env=env)
 
     # 2. Save the Gemini key in the profile .env
     api_key_name = model["api_key_env"]
@@ -548,6 +585,7 @@ def main() -> int:
     ensure_profile(executable, agent['profile'], env)
     apply_hermes_configuration(executable,agent,env,)
     register_mcp(executable, agent['profile'], env)
+    apply_mcp_tool_exclusions(executable, agent, env)
     if not args.no_start:
         start_gateway(executable, agent, env)
         start_server(executable, agent, env)

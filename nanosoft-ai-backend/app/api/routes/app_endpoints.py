@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException
 import logging
 import asyncio
+import time
 import psycopg2
 from app.models.schemas import (
     SessionRequest, 
@@ -12,6 +13,8 @@ from app.services.postgres_service import save_session_to_postgres_service
 from app.state import frontend_saved_sessions
 from app.api.database.postgres_client import get_db_cursor
 from app.services.sync.migrate_user import migrate_user
+from app.services.hermes_client import HermesClient
+from app.config import settings
 from app.services.user_profile_service import (
     get_or_create_user_profile,
     get_user_usage_stats,
@@ -296,6 +299,45 @@ async def get_shared_history(sessionId: str, owner: str = None):
 _active_migrations: dict[tuple[str, int], asyncio.Task] = {}
 _active_migrations_lock = asyncio.Lock()
 
+# Hermes agent preparation runs in the background; keep the tasks referenced until they finish.
+_hermes_prepare_tasks: dict[int, asyncio.Task] = {}
+_hermes_prepared_at: dict[int, float] = {}       # user -> when the agent was last confirmed ready
+_HERMES_PREPARE_RECHECK_SECONDS = 300            # do not ask the gateway again within this time
+
+
+def schedule_hermes_prepare(user_id: int, *, refresh_schema: bool = False) -> None:
+    """Create or verify the user's Hermes agent in the background.
+
+    Called at login (and again once data migration finishes) so the slow first-time setup is
+    done before the user opens Advance ASK-AI. Never raises and never delays the caller: if Hermes
+    is off or unreachable, the first Advance question simply sets the agent up as before.
+    """
+    if not settings.HERMES_ENABLED or not settings.HERMES_API_URL or not settings.HERMES_API_KEY:
+        return
+    hermes_user_id = settings.HERMES_USER_ID_MAP.get(user_id, user_id)
+    running = _hermes_prepare_tasks.get(hermes_user_id)
+    if running is not None and not running.done():
+        return                                      # already being prepared
+    last_ok = _hermes_prepared_at.get(hermes_user_id)
+    if not refresh_schema and last_ok is not None and time.monotonic() - last_ok < _HERMES_PREPARE_RECHECK_SECONDS:
+        return                                      # checked recently; page loads and polling call this often
+
+    async def _run() -> None:
+        try:
+            result = await HermesClient().prepare_user(hermes_user_id, refresh_schema=refresh_schema)
+            _hermes_prepared_at[hermes_user_id] = time.monotonic()
+            logger.info(
+                "🤖 Hermes agent ready | user_id=%s | profile=%s | created=%s | %ss",
+                hermes_user_id, result.get("profile"), result.get("created"), result.get("seconds"),
+            )
+        except Exception as exc:
+            logger.warning(
+                "⚠️ Could not pre-create the Hermes agent for user_id=%s (it will be created on their "
+                "first Advance question instead): %s", hermes_user_id, exc,
+            )
+
+    _hermes_prepare_tasks[hermes_user_id] = asyncio.create_task(_run())
+
 
 def is_migration_in_progress(client_name: str, user_id: int | str) -> bool:
     """Check if an initial data migration is currently running for this client."""
@@ -371,6 +413,11 @@ async def client_insertion(request: ClientInsertionRequest, wait: bool = False):
         )
         raise HTTPException(status_code=500, detail="User profile creation failed")
 
+    # Create the user's Hermes agent now, in the background, so Advance ASK-AI is ready by the
+    # time they send their first question. Runs for new and returning users (it is cheap when the
+    # agent already exists) and never blocks or fails the login.
+    schedule_hermes_prepare(user_id_int)
+
     # ── Old client — already exists ──
     if row:
         logger.info(f"Existing client record found | client={client_name} | user_id={row[2]}")
@@ -444,6 +491,9 @@ async def client_insertion(request: ClientInsertionRequest, wait: bool = False):
                     jwt_token   = token,
                 )
                 logger.info(f"✅ migrate_user completed | client={client_name} | status={res.get('status')}")
+                # The data is in now: have Hermes rebuild its map of this user's data, so it does not
+                # describe the empty tables it may have seen while the migration was still running.
+                schedule_hermes_prepare(user_id_int, refresh_schema=True)
                 return res
             except Exception as ex:
                 logger.error(f"❌ migrate_user failed | client={client_name}| user_id={userId}| error={ex}", exc_info=True)
@@ -500,6 +550,11 @@ async def get_migration_status(client_name: str, user_id: int):
     """Check if initial data migration is currently running, completed, or not started."""
     client_name = client_name.strip()
     key = (client_name, int(user_id))
+
+    # The chat page calls this on every load, including when it is opened with
+    # ?userName=...&clientName=...&userId=... (which never goes through client_insertion). Make
+    # sure the user's Hermes agent exists; it is throttled, so repeated polls cost nothing.
+    schedule_hermes_prepare(int(user_id))
 
     async with _active_migrations_lock:
         is_running = key in _active_migrations

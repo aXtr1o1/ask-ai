@@ -46,6 +46,10 @@ HERMES_ENABLED = os.getenv("HERMES_ENABLED", "true").strip().lower() in {
 HERMES_BYPASS_QUOTA = os.getenv("HERMES_BYPASS_QUOTA", "true").strip().lower() in {
     "1", "true", "yes", "on",
 }
+# Show the model's thought summaries in the live terminal while Hermes works (like the old pipeline).
+HERMES_SHOW_THOUGHTS = os.getenv("HERMES_SHOW_THOUGHTS", "true").strip().lower() in {
+    "1", "true", "yes", "on",
+}
 HERMES_USER_ID_MAP: dict[int, int] = {}
 for _mapping in os.getenv("HERMES_USER_ID_MAP", "").split(","):
     if _mapping.strip():

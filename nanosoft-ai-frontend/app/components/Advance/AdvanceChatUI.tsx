@@ -776,8 +776,10 @@ export async function sendAdvanceQuery(
     tool?: string;
     message?: string;
     success?: boolean;
-  }) => void
+  }) => void,
+  modelChoice?: { model: string; reasoning_budget?: number; reasoning_level?: string } | null
 ) {
+  let finished = false;   // a result or an error has been delivered to the caller
   try {
     // Only include user fields if they are non-empty — passing empty string
     // causes the backend to receive None and fetch ALL users' records (slow).
@@ -787,6 +789,12 @@ export async function sendAdvanceQuery(
     };
     if (userName && String(userName).trim()) body.user_name = String(userName).trim();
     if (userId   && String(userId).trim())   body.user_id   = String(userId).trim();
+    // Per-request model and thinking choice; it never changes the user's saved default.
+    if (modelChoice?.model) {
+      body.model = modelChoice.model;
+      if (modelChoice.reasoning_budget != null) body.reasoning_budget = modelChoice.reasoning_budget;
+      if (modelChoice.reasoning_level) body.reasoning_level = modelChoice.reasoning_level;
+    }
 
     const response = await fetch(`${baseUrl}/api/advance/ask-ai`, {
       method:  "POST",
@@ -851,18 +859,27 @@ export async function sendAdvanceQuery(
             onActivity?.(evt);
 
           } else if (evt.status === "complete") {
+            finished = true;
             onComplete(evt.result);
 
           } else if (evt.status === "error") {
-            throw new Error(evt.message || "Unknown pipeline error");
+            // Reported here, not thrown: the catch below only guards against a bad SSE line, so a
+            // thrown error would be swallowed and the message would stay "streaming" for good.
+            finished = true;
+            reader.cancel().catch(() => {});
+            onError(new Error(evt.message || "Unknown pipeline error"));
+            return;
           }
         } catch (e) {
           console.error("Error processing SSE line:", e, "Payload:", payload);
         }
       }
     }
+    // The stream closed without a result or an error (dropped connection, server restart):
+    // end the response instead of leaving it waiting.
+    if (!finished) onError(new Error("The response ended before it finished. Please try again."));
   } catch (err) {
-    onError(err);
+    if (!finished) onError(err);
   }
 }
 
@@ -880,6 +897,7 @@ export async function sendAdvanceAudioQuery(
   userId?: string | number,
   audioDuration?: number
 ) {
+  let finished = false;   // a result or an error has been delivered to the caller
   try {
     const formData = new FormData();
     const mimeType = audioBlob.type || "audio/ogg";
@@ -940,17 +958,27 @@ export async function sendAdvanceAudioQuery(
           } else if (evt.status === "running_end") {
             onEnd(evt.stage);
           } else if (evt.status === "complete") {
+            finished = true;
             onComplete(evt.result);
+
           } else if (evt.status === "error") {
-            throw new Error(evt.message || "Unknown pipeline error");
+            // Reported here, not thrown: the catch below only guards against a bad SSE line, so a
+            // thrown error would be swallowed and the message would stay "streaming" for good.
+            finished = true;
+            reader.cancel().catch(() => {});
+            onError(new Error(evt.message || "Unknown pipeline error"));
+            return;
           }
         } catch (e) {
           console.error("Error processing SSE line:", e, "Payload:", payload);
         }
       }
     }
+    // The stream closed without a result or an error (dropped connection, server restart):
+    // end the response instead of leaving it waiting.
+    if (!finished) onError(new Error("The response ended before it finished. Please try again."));
   } catch (err) {
-    onError(err);
+    if (!finished) onError(err);
   }
 }
 
@@ -1176,6 +1204,7 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
         // Handles: general intent, web_search intent, and any db_query result
         // where the dashboard list is empty (e.g. old backend, error state).
         return (
+          <div style={{ display: "flex", flexDirection: "column", maxWidth: "100%" }}>
           <div
             className="message-bubble ai ai-bubble"
             style={{ maxWidth: "100%", display: "flex", flexDirection: "column", gap: "12px", width: "fit-content" }}
@@ -1254,6 +1283,7 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
               })())
             }}
           />
+          </div>
         );
       })()}
 

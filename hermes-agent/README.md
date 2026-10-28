@@ -141,9 +141,8 @@ Important runtime variables:
 | --- | --- | --- |
 | `HERMES_EXECUTABLE` | `hermes` | Hermes CLI executable name or path. |
 | `HERMES_RESUME_FLAG` | `--resume` | Resume flag retained for CLI compatibility. |
-| `HERMES_TIMEOUT_SECONDS` | `180` | Configuration validation timeout. |
-| `RUN_TIMEOUT_SECONDS` | `180` | Maximum gateway subprocess runtime. |
-| `HERMES_RETRY_COUNT` | `1` | Number of fresh Hermes retries after a timeout. |
+| `RUN_TIMEOUT_SECONDS` | `180` | Maximum runtime of one Hermes run. Read once in `config/settings.py` and used by `app/main.py`. `HERMES_TIMEOUT_SECONDS` is accepted as an alias when `RUN_TIMEOUT_SECONDS` is not set. |
+| `HERMES_RETRY_COUNT` | `0` | Fresh retries allowed, only when Hermes produced no output and ran no tool (see below). |
 | `HERMES_WORKING_DIR` | `PROJECT_HOME` | Working directory for Hermes CLI runs. |
 | `ASK_AI_CORS_ORIGINS` | `*` | Comma-separated allowed browser origins. Restrict this outside local development. |
 | `HERMES_PROFILE` | `ask-ai-dev` | Single Hermes profile used for all authenticated users. |
@@ -631,16 +630,33 @@ conversation after changing MCP registration.
 
 ### Timeout and retry behavior
 
-The gateway limits one Hermes subprocess to `RUN_TIMEOUT_SECONDS`. If it
-times out, the gateway terminates that process and starts up to
-`HERMES_RETRY_COUNT` fresh attempts using the same prompt and run ID. The user
-message is persisted only once. A final `run.error` is emitted if every
-attempt times out. Keep the NanoSoft HTTP timeout at least as long as the
-gateway's total possible duration:
+The gateway limits one Hermes run to `RUN_TIMEOUT_SECONDS` (default 180).
+When the limit is reached the gateway kills the Hermes process **and its child
+processes** (including the PostgreSQL MCP server) and emits a `run.error`:
+"The model did not finish within N seconds".
 
-```text
-total gateway duration ≈ RUN_TIMEOUT_SECONDS × (HERMES_RETRY_COUNT + 1)
-```
+A retry restarts the whole run, so it is off by default
+(`HERMES_RETRY_COUNT=0`). When set above 0, a fresh attempt happens only if
+the failed attempt produced **no output and ran no tool** (Hermes failed to
+start, exited immediately, or hung before its first event). After any output or
+tool call the run is never retried.
+
+Where the related limits live, so they stay consistent:
+
+| Setting | Where | Value |
+| --- | --- | --- |
+| Run limit | `RUN_TIMEOUT_SECONDS` in `.env` → `config/settings.py` → `app/main.py` | `180` |
+| Profile check cache | `PROFILE_CHECK_TTL_SECONDS` in `app/main.py` | `600` s |
+| Client keepalive | `KEEPALIVE_SECONDS` in `app/main.py` | `12` s |
+| MCP query timeout | `config/tools.yaml` (`connection.timeout_seconds`) | `15` s |
+| `runtime.timeout_seconds` | `config/agent.yaml` | `180` (keep equal to the run limit) |
+| NanoSoft → Hermes HTTP timeout | `HERMES_TIMEOUT_SECONDS` in the **NanoSoft backend** `.env` (default `600`) | must be at least `RUN_TIMEOUT_SECONDS` |
+| NanoSoft → browser keepalive | `KEEPALIVE_SECONDS` in `hermes_advance_compat.py` | `15` s |
+
+During long silent periods the gateway sends an `activity.update` event
+(`stage: "working"`) every `KEEPALIVE_SECONDS` plus an SSE `: heartbeat`
+comment every 0.5 s. NanoSoft forwards the event to the browser as a
+`keepalive` status that the UI ignores, so the connection never looks idle.
 
 ### Assistant response is empty in saved history
 

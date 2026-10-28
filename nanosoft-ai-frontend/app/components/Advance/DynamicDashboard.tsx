@@ -6,7 +6,7 @@
  * adaptive data-size layouts, entrance animations, podium glow effects.
  */
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, LineChart, Line, Legend,
@@ -170,18 +170,68 @@ function SecLabel({label}:{label:string}) {
   );
 }
 
-// ─── Custom Left-Aligned YAxis Tick
-function CustomYTick({ y, payload, yW }: any) {
-  const label = payload.value;
-  const maxChars = Math.floor((yW - 16) / 6.8);
-  const truncated = label && label.length > maxChars ? label.slice(0, maxChars - 1) + "…" : label;
+// ─── Category labels: wrap, never cut ─────────────────────────────────────────
+const LABEL_CHAR_W = 6.4;   // approx. width of one 10.5px character
+const LABEL_LINE_H = 12;
+
+// Break a label into at most `maxLines` lines of about `maxChars` characters, at word boundaries.
+function wrapLabel(label: string, maxChars: number, maxLines: number): string[] {
+  const lines: string[] = [];
+  let current = "";
+  for (const word of label.split(/\s+/).filter(Boolean)) {
+    let w = word;
+    while (w.length > maxChars) {            // a single very long word
+      if (current) { lines.push(current); current = ""; }
+      lines.push(w.slice(0, maxChars));
+      w = w.slice(maxChars);
+    }
+    if (current && (current + " " + w).length > maxChars) { lines.push(current); current = w; }
+    else current = current ? current + " " + w : w;
+  }
+  if (current) lines.push(current);
+  if (lines.length <= maxLines) return lines.length ? lines : [label];
+  const kept = lines.slice(0, maxLines);
+  kept[maxLines - 1] = kept[maxLines - 1].slice(0, Math.max(1, maxChars - 1)) + "…";
+  return kept;
+}
+
+function CustomYTick({ y, payload, yW, lines = 1 }: any) {
+  const label = String(payload.value ?? "");
+  const rows = wrapLabel(label, Math.max(6, Math.floor((yW - 16) / LABEL_CHAR_W)), lines);
   return (
     <g transform={`translate(10,${y})`}>
-      <text x={0} y={4} fill={G.textPrimary} fontSize={10.5} textAnchor="start" fontFamily="inherit">
-        {truncated}
+      <title>{label}</title>
+      <text x={0} y={4 - ((rows.length - 1) * LABEL_LINE_H) / 2} fill={G.textPrimary} fontSize={10.5} textAnchor="start" fontFamily="inherit">
+        {rows.map((r, i) => <tspan key={i} x={0} dy={i === 0 ? 0 : LABEL_LINE_H}>{r}</tspan>)}
       </text>
     </g>
   );
+}
+
+// Measures the card it sits in and sizes the label column to it: the whole name on one line when it
+// fits, otherwise up to three wrapped lines. Children get the label width and line count, and use
+// `lines` to give each row enough height.
+function LabelFit({ names, style, children }: {
+  names: string[];
+  style?: React.CSSProperties;
+  children: (fit: { yW: number; lines: number }) => React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const observer = new ResizeObserver(() => setWidth(el.clientWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const longest = Math.max(1, ...names.map(n => String(n ?? "").length));
+  const oneLine = longest * LABEL_CHAR_W + 18;
+  const cap = Math.max(96, (width || 600) * 0.4);          // labels never take more than 40% of the card
+  const yW = Math.round(Math.min(Math.max(oneLine, 80), cap));
+  const lines = oneLine <= cap ? 1 : Math.min(3, Math.ceil(oneLine / cap));
+  return <div ref={ref} style={{ minWidth: 0, ...style }}>{children({ yW, lines })}</div>;
 }
 
 function PBtn({disabled,onClick,children}:{disabled:boolean;onClick:()=>void;children:React.ReactNode}) {
@@ -380,10 +430,6 @@ function SummaryPanel({comp, activeFilter, toggleFilter}:{comp:SumC; activeFilte
   const isS=total<=6,isM=total>6&&total<=25,isL=total>25;
   const tPages=Math.ceil(total/SPAGE);
   const paged=tPages>1?sorted.slice(page*SPAGE,(page+1)*SPAGE):sorted;
-  const barH=Math.min(Math.max(paged.length*28+40,200),560);
-  
-  const ml=Math.max(...sorted.map(d=>d.name.length), 1);
-  const yW=Math.min(Math.max(ml*7.2,100),260);
   const globalMax=sorted[0]?.value||1;
   const topList = isL ? sorted.slice(0, 15) : sorted.slice(0, 10);
 
@@ -481,12 +527,15 @@ function SummaryPanel({comp, activeFilter, toggleFilter}:{comp:SumC; activeFilte
       {/* Large dataset: chart on left + stats sidebar on right */}
       <div style={{display:"flex",flexDirection:"row",gap:16,alignItems:"flex-start",flexWrap:"wrap"}}>
         {/* Main bar chart */}
-        <div style={{flex:"1 1 0",minWidth:0,height:barH}}>
+        <LabelFit names={paged.map(d=>d.name)} style={{flex:"2 1 340px",minWidth:280}}>{({yW,lines})=>{
+          const barH=Math.min(Math.max(paged.length*(28+(lines-1)*LABEL_LINE_H)+40,200),620);
+          return (
+        <div style={{height:barH}}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={paged} layout="vertical" margin={{top:2,right:16,bottom:4,left:8}}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" horizontal={false}/>
               <XAxis type="number" domain={[0,globalMax]} tick={{fill:G.textMuted,fontSize:10}} axisLine={false} tickLine={false} tickFormatter={(v:number)=>v>=1000?`${(v/1000).toFixed(1)}k`:v.toLocaleString()}/>
-              <YAxis type="category" dataKey="name" width={yW} tick={<CustomYTick yW={yW}/>} axisLine={false} tickLine={false} />
+              <YAxis type="category" dataKey="name" width={yW} tick={<CustomYTick yW={yW} lines={lines}/>} axisLine={false} tickLine={false} />
               <Tooltip content={<Tip/>} cursor={{fill:"var(--chart-surface)"}}/>
               <Bar 
                 dataKey="value" 
@@ -509,8 +558,10 @@ function SummaryPanel({comp, activeFilter, toggleFilter}:{comp:SumC; activeFilte
             </BarChart>
           </ResponsiveContainer>
         </div>
+          );
+        }}</LabelFit>
         {/* Stats sidebar — fills the right horizontal space, pagination anchored bottom */}
-        <div style={{flex:"1 1 180px",minWidth:180,display:"flex",flexDirection:"column",gap:10,minHeight:barH}}>
+        <div style={{flex:"1 1 200px",minWidth:200,display:"flex",flexDirection:"column",gap:10,minHeight:200}}>
           {/* Total — most important stat, shown at top */}
           <div style={{background:G.goldBg,border:`1px solid ${G.goldBorder}`,borderRadius:10,padding:"12px 14px",display:"flex",flexDirection:"column",gap:3}}>
             <span style={{fontSize:9,fontWeight:700,color:G.textMuted,textTransform:"uppercase",letterSpacing:".06em"}}>Total</span>
@@ -716,17 +767,16 @@ function DynBar({comp, activeFilter, toggleFilter}:{comp:BarC; activeFilter: {ke
     : comp.data;
 
   const d=displayData.map(r=>({...r,[comp.y_key]:typeof r[comp.y_key]==="number"?r[comp.y_key]:Number(r[comp.y_key])||0}));
-  const ml=Math.max(...d.map((r:any)=>String(r[comp.x_key]||"").length), 1);
-  const yW=Math.min(Math.max(ml*7.2, 80), 180);
   return (
     <div style={{display:"flex",flexDirection:"column"}}>
       <SecLabel label={comp.title}/>
-      <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",width:"100%",height:Math.min(d.length*28+60,380)}}>
+      <LabelFit names={d.map((r:any)=>String(r[comp.x_key]||""))}>{({yW,lines})=>(
+      <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",width:"100%",height:Math.min(d.length*(28+(lines-1)*LABEL_LINE_H)+60,420)}}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={d} layout="vertical" margin={{top:4,right:20,bottom:4,left:8}}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" horizontal={false}/>
             <XAxis type="number" tick={{fill:G.textMuted,fontSize:10}} axisLine={false} tickLine={false} tickFormatter={(v:number)=>v>=1000?`${(v/1000).toFixed(1)}k`:v.toLocaleString()}/>
-            <YAxis type="category" dataKey={comp.x_key} width={yW} tick={<CustomYTick yW={yW}/>} axisLine={false} tickLine={false} />
+            <YAxis type="category" dataKey={comp.x_key} width={yW} tick={<CustomYTick yW={yW} lines={lines}/>} axisLine={false} tickLine={false} />
             <Tooltip content={<Tip/>} cursor={{fill:"var(--chart-surface)"}}/>
             <Bar 
               dataKey={comp.y_key} 
@@ -754,6 +804,7 @@ function DynBar({comp, activeFilter, toggleFilter}:{comp:BarC; activeFilter: {ke
           </BarChart>
         </ResponsiveContainer>
       </div>
+      )}</LabelFit>
     </div>
   );
 }
@@ -1083,23 +1134,21 @@ function DynGroupedBar({comp, activeFilter, toggleFilter}:{comp:GrpBarC; activeF
   const tPages = Math.ceil(total / GPAGE);
   const paged = d.slice(page * GPAGE, (page + 1) * GPAGE);
 
-  // Spacing: fits 8 clustered bars per row beautifully without overlapping
-  const barH = Math.min(paged.length * (comp.metric_keys.length * 9 + 20) + 60, 580);
-  
-  const ml = Math.max(...d.map((r:any)=>String(r[comp.category_key]).length), 1);
-  const yW = Math.min(Math.max(ml*7.2, 80), 180);
   const GRP_COLORS = CHART_COLORS;
   
   return (
     <div style={{display:"flex",flexDirection:"column",gap:4}}>
       <SecLabel label={comp.title}/>
-      <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",width:"100%",height:barH}}>
+      <LabelFit names={d.map((r:any)=>String(r[comp.category_key]))}>{({yW,lines})=>(
+      <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",width:"100%",
+        // room for every bar of every row, the wrapped label lines and the legend
+        height:Math.min(paged.length * (comp.metric_keys.length * 9 + 20 + (lines-1)*LABEL_LINE_H) + 80, 660)}}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={paged} layout="vertical" margin={{top:4,right:20,bottom:4,left:8}}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" horizontal={false}/>
             <XAxis type="number" tick={{fill:G.textMuted,fontSize:10}} axisLine={false} tickLine={false}
               tickFormatter={(v:number)=>v>=1000?`${(v/1000).toFixed(1)}k`:v.toLocaleString()}/>
-            <YAxis type="category" dataKey={comp.category_key} width={yW} tick={<CustomYTick yW={yW}/>} axisLine={false} tickLine={false} />
+            <YAxis type="category" dataKey={comp.category_key} width={yW} tick={<CustomYTick yW={yW} lines={lines}/>} axisLine={false} tickLine={false} />
             <Tooltip content={<Tip/>} cursor={{fill:"var(--color-primary-soft)"}}/>
             <Legend wrapperStyle={{fontSize:10,color:G.textMuted,paddingTop:6}} formatter={(v:string)=>humanKey(v)}/>
             {comp.metric_keys.map((k,i)=>(
@@ -1133,6 +1182,7 @@ function DynGroupedBar({comp, activeFilter, toggleFilter}:{comp:GrpBarC; activeF
           </BarChart>
         </ResponsiveContainer>
       </div>
+      )}</LabelFit>
       {/* Pagination controls inside dashboard card */}
       {tPages > 1 && (
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:14,borderTop:`1px solid ${G.glassBorder}`,paddingTop:12}}>
