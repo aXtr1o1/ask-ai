@@ -12,20 +12,25 @@ import logging
 import math
 import uuid
 from collections.abc import AsyncIterator
+from typing import Any
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.api.advance.Understanding_Agent.agent import classify_query
 from app.config import settings
 from app.services.audio_service import convert_audio_to_text, get_audio_duration_seconds
 from app.services.chat_websocket_handler import MAX_AUDIO_BYTES
 from app.services.hermes_client import HermesClient, HermesClientError
+from app.services.hermes_run_log import HermesRunLog
 from app.services.response_formatter import format_hermes_result
 from app.services.user_profile_service import (
     consume_audio_seconds_if_available,
     get_credits_remaining,
+    get_model_settings,
     get_profile_name_by_external_user_id,
+    save_model_settings,
     update_daily_history,
 )
 
@@ -40,15 +45,42 @@ class HermesAdvanceRequest(BaseModel):
     session_id: str = Field(min_length=1, max_length=128)
     user_name: str = ""
     user_id: str = ""
+    # Optional choices for THIS request only; they are never saved. The gateway validates them.
+    model: str | None = None
+    reasoning_budget: Any = None      # Gemini 2.5 models: a token budget
+    reasoning_level: Any = None       # Gemini 3 models: a thinking level
 
 
 def _event(payload: dict) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
+NO_DATA_ANSWER_MESSAGE = (
+    "I couldn't check that against your data, so I can't answer it reliably. "
+    "Please rephrase the question or add more detail."
+)
+
+
+async def _general_reply_if_no_data_needed(query: str, session_id: str, hermes_reply: str) -> str | None:
+    """The text to show when `query` needs no facility data (a greeting, thanks, who/what is this),
+    otherwise None. The existing Understanding Agent decides; any failure means "needs data", so
+    nothing is released that the gateway withheld. Hermes's own reply is used when it has one."""
+    try:
+        result = await asyncio.to_thread(classify_query, query, session_id)
+    except Exception:
+        logger.exception("General-message check failed; keeping the answer withheld")
+        return None
+    if result.get("intent") != "general":
+        return None
+    text = hermes_reply.strip() or str(result.get("general_response") or "").strip()
+    return text or None
+
+
 async def _stream_hermes_response(
-    query: str, session_id: str, user_name: str, user_id: str
+    query: str, session_id: str, user_name: str, user_id: str,
+    model: str | None = None, reasoning_budget: Any = None, reasoning_level: Any = None,
 ) -> AsyncIterator[str]:
+    run_log: HermesRunLog | None = None
     try:
         source_id = int(user_id) if user_id.strip() else 1
         hermes_user_id = settings.HERMES_USER_ID_MAP.get(source_id, source_id)
@@ -57,6 +89,8 @@ async def _stream_hermes_response(
         # history. Callers that need follow-up history should use /stream with
         # an explicit stable conversation_id.
         conversation_id = str(uuid.uuid4())
+        run_log = HermesRunLog(conversation_id, hermes_user_id, session_id)
+        run_summary: dict | None = None
 
         logger.info(
             "➡️ Advance compatibility request -> Hermes | source_user_id=%s "
@@ -69,10 +103,17 @@ async def _stream_hermes_response(
 
         chunks: list[str] = []
         completed = ""
+        # The user's saved defaults apply only where the request gives no value of its own.
+        saved_defaults = await asyncio.to_thread(get_model_settings, source_id)
+        run_log.request(query)
         hermes_events = client.stream(
             user_id=hermes_user_id,
             message=query,
             conversation_id=conversation_id,
+            model=model,
+            reasoning_budget=reasoning_budget,
+            reasoning_level=reasoning_level,
+            saved_defaults=saved_defaults,
         ).__aiter__()
         next_event = asyncio.ensure_future(hermes_events.__anext__())
         try:
@@ -91,13 +132,24 @@ async def _stream_hermes_response(
                 next_event = asyncio.ensure_future(hermes_events.__anext__())
 
                 event_type = event.get("type")
-                if event_type == "message.delta":
+                run_log.hermes_event(event)
+                if event_type == "run.summary":
+                    run_summary = event
+                if event_type == "reasoning.delta":
+                    # The model's thought summary: shown in the live terminal while it works. The
+                    # UI types running_chunk text into that terminal, so it needs no change. It is
+                    # never added to the answer.
+                    thought = str(event.get("content") or "").replace("**", "").strip()
+                    if thought and settings.HERMES_SHOW_THOUGHTS:
+                        yield _event({
+                            "status": "running_chunk",
+                            "stage": "hermes",
+                            "word": thought + "\n",
+                        })
+                elif event_type == "message.delta":
+                    # The answer is collected here and shown as one piece in the final `complete`
+                    # event. It is not typed into the live terminal, which is for thoughts only.
                     chunks.append(str(event.get("content") or ""))
-                    yield _event({
-                        "status": "running_chunk",
-                        "stage": "hermes",
-                        "word": chunks[-1],
-                    })
                 elif event_type == "tool.started":
                     yield _event({
                         "status": "tool_started",
@@ -125,6 +177,28 @@ async def _stream_hermes_response(
                 elif event_type == "message.completed":
                     completed = str(event.get("content") or "")
                 elif event_type == "run.error":
+                    if event.get("code") == "no_data_query":
+                        # Hermes finished without running a database query, so the gateway held the
+                        # reply back. That is right for a data question, but a greeting or "what can
+                        # you do?" has no data behind it: check, and answer those normally.
+                        general_reply = await _general_reply_if_no_data_needed(
+                            query, session_id, str(event.get("held_back_reply") or "")
+                        )
+                        if general_reply:
+                            run_log.done()
+                            yield _event({"status": "running_end", "stage": "hermes"})
+                            yield _event({
+                                "status": "complete",
+                                "result": {"formatted_result": {
+                                    "response_type": "plain-response",
+                                    "layout": "PLAIN_TEXT",
+                                    "explanation": general_reply,
+                                    "final_answer": None,
+                                    "dashboard": [],
+                                }},
+                            })
+                            return
+                        raise HermesClientError(NO_DATA_ANSWER_MESSAGE)
                     raise HermesClientError(
                         str(event.get("message") or "Hermes run failed")
                     )
@@ -132,14 +206,38 @@ async def _stream_hermes_response(
             next_event.cancel()
 
         raw_answer = completed or "".join(chunks)
-        formatted_result = await asyncio.to_thread(
-            format_hermes_result, raw_answer, query
-        )
+        # The answer is ready: stop the live stream now (the UI drops any thoughts still waiting
+        # to be typed) instead of letting them run on while the answer is being formatted.
+        yield _event({"status": "running_end", "stage": "hermes"})
+
+        # The Formatting Agent now works on the answer and the data behind it. Its thoughts go to
+        # the live terminal under their own stage, so the wait is visible like Hermes's was.
+        yield _event({"status": "running_start", "stage": "Formatting Agent"})
+        thoughts: asyncio.Queue[str] = asyncio.Queue()
+        loop = asyncio.get_running_loop()
+        formatting = asyncio.ensure_future(asyncio.to_thread(
+            format_hermes_result, raw_answer, query,
+            {"summary": run_summary, "results": (run_summary or {}).get("results") or []},
+            lambda chunk: loop.call_soon_threadsafe(thoughts.put_nowait, chunk),
+        ))
+        while not (formatting.done() and thoughts.empty()):
+            try:
+                chunk = await asyncio.wait_for(thoughts.get(), timeout=0.25)
+            except asyncio.TimeoutError:
+                continue
+            thought = str(chunk).replace("**", "")
+            if thought and settings.HERMES_SHOW_THOUGHTS:
+                yield _event({"status": "running_chunk", "stage": "Formatting Agent", "word": thought})
+        formatted_result = await formatting
+        yield _event({"status": "running_end", "stage": "Formatting Agent"})
+        usage = formatted_result.pop("token_usage", None)
+        formatted_result.pop("formatting_failed", None)
+        run_log.formatting(usage)
+        run_log.done()
         logger.info(
             "✅ Hermes -> Formatting Agent -> Advance UI | chars=%s",
             len(formatted_result.get("explanation", "")),
         )
-        yield _event({"status": "running_end", "stage": "hermes"})
         yield _event({
             "status": "complete",
             "result": {
@@ -148,13 +246,17 @@ async def _stream_hermes_response(
         })
     except HermesClientError as exc:
         logger.exception("Hermes compatibility request failed")
+        if run_log is not None:
+            run_log.error(str(exc), exc.status_code)
         yield _event({
             "status": "error",
             "message": str(exc),
             "status_code": exc.status_code,
         })
-    except Exception:
+    except Exception as exc:
         logger.exception("Hermes compatibility request failed unexpectedly")
+        if run_log is not None:
+            run_log.error(f"{type(exc).__name__}: {exc}")
         yield _event({
             "status": "error",
             "message": "Hermes request failed",
@@ -171,7 +273,8 @@ async def ask_ai(request: HermesAdvanceRequest) -> StreamingResponse:
     )
     return StreamingResponse(
         _stream_hermes_response(
-            request.query.strip(), request.session_id, request.user_name, request.user_id
+            request.query.strip(), request.session_id, request.user_name, request.user_id,
+            request.model, request.reasoning_budget, request.reasoning_level,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
@@ -311,3 +414,51 @@ async def ask_ai_audio(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+class AdvanceSettingsRequest(BaseModel):
+    """A user's saved default model and thinking setting."""
+
+    user_id: str = Field(min_length=1, max_length=20)
+    model: str | None = None
+    reasoning_budget: Any = None
+    reasoning_level: Any = None
+
+
+@router.get("/advance/settings")
+async def get_advance_settings(user_id: str):
+    """What the model controls need: the available models (with the thinking setting each takes)
+    and this user's saved defaults (null if none)."""
+    try:
+        uid = int(user_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="user_id must be a whole number")
+    try:
+        catalog = await client.models()
+    except HermesClientError as exc:
+        raise HTTPException(status_code=exc.status_code or 502, detail=str(exc))
+    saved = await asyncio.to_thread(get_model_settings, uid)
+    return {"catalog": catalog, "saved": saved}
+
+
+@router.put("/advance/settings")
+async def save_advance_settings(request: AdvanceSettingsRequest):
+    """Save the user's defaults. This is the only call that changes them; a per-request choice never does."""
+    try:
+        uid = int(request.user_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="user_id must be a whole number")
+    try:
+        # The gateway holds the rules (which models, which budgets or levels), so it validates.
+        checked = await client.check_settings(request.model, request.reasoning_budget, request.reasoning_level)
+    except HermesClientError as exc:
+        raise HTTPException(status_code=exc.status_code or 502, detail=str(exc))
+    try:
+        found = await asyncio.to_thread(
+            save_model_settings, uid, checked["model"], checked["reasoning_budget"], checked["reasoning_level"],
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    if not found:
+        raise HTTPException(status_code=404, detail="No user profile found for this user")
+    return {"saved": checked}

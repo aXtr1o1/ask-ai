@@ -24,6 +24,7 @@ import SpaceBooking from "./components/Bookings/spacebooking";
 import SpaceBookingModal from "./components/Bookings/SpaceBookingModal";
 import ComplaintsModal from "./components/Bookings/ComplaintsModal";
 import AssetAnalyticsDashboard from "./components/AssetAnalytics/AssetAnalyticsDashboard";
+import ModelSettings, { ModelChoice } from "./components/Advance/ModelSettings";
 import AdvanceChatUI, { sendAdvanceQuery, sendAdvanceAudioQuery, AdvanceStreamMessage, renderCharToDom } from "./components/Advance/AdvanceChatUI";
 import MigrationLoadingOverlay from "./components/MigrationLoadingOverlay";
 
@@ -1225,6 +1226,7 @@ export default function Home() {
   const [isComplaints, setIsComplaints] = useState<boolean>(false);
   const [isAssetAnalytics, setIsAssetAnalytics] = useState<boolean>(false);
   const [isAdvanceAskAI, setIsAdvanceAskAI] = useState<boolean>(false);
+  const advanceModelChoiceRef = useRef<ModelChoice | null>(null); // model + thinking picked for the next Advance request
   const [isComplaintsModalOpen, setIsComplaintsModalOpen] = useState<boolean>(false);
   const [activeBookingBubbleIndex, setActiveBookingBubbleIndex] = useState<number | null>(null);
   const [bookingStartDate, setBookingStartDate] = useState<string>("");
@@ -4061,12 +4063,23 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
         // Update the visible UI.
         setMessages(updated);
 
-        // Persist the completed Advanced chat to PostgreSQL.
-        await saveChatHistory(sessionId, updated);
-
+        // The response is complete: stop the loading state first, so a slow or failing save can
+        // never leave the typing bubble on screen.
         setIsLoading(false);
+
+        // Persist the completed Advanced chat to PostgreSQL.
+        try {
+          await saveChatHistory(sessionId, updated);
+        } catch (e) {
+          console.error("Could not save the Advanced chat:", e);
+        }
       },
       (error) => {
+        // Error or dropped stream: drop whatever the live terminal was still typing.
+        charQueue.length = 0;
+        isFlushing = false;
+        const sc = document.getElementById("active-stream-container");
+        if (sc) sc.innerHTML = "";
         setMessages(prev => {
           const updated = [...prev];
           const last = updated[updated.length - 1];
@@ -4101,7 +4114,8 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
           }
           return updated;
         });
-      }
+      },
+      advanceModelChoiceRef.current
     );
   };
 
@@ -4546,6 +4560,14 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                   rows={1}
                 />
               </div>
+              {isAdvanceAskAI && (
+                <ModelSettings
+                  baseUrl={process.env.NEXT_PUBLIC_API_BASE_URL!}
+                  userId={userIdInt}
+                  disabled={isLoading}
+                  onChange={(choice) => { advanceModelChoiceRef.current = choice; }}
+                />
+              )}
               <VoiceMicButton
                 forwardedRef={voiceRecorder.micButtonRef}
                 onClick={voiceRecorder.toggleRecording}
@@ -5900,7 +5922,8 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
                   });
                 })()}
 
-                {isLoading && !(messages[messages.length - 1]?.role === "ai" && messages[messages.length - 1]?.streaming) && (() => {
+                {/* The "AI Recognized → Rendering Output" steps belong to normal Iqqra. Advance has its own live terminal, so this must never appear while an Advance request is running or just finished. */}
+                {isLoading && !isAdvanceAskAI && !messages[messages.length - 1]?.isAdvanceStream && !(messages[messages.length - 1]?.role === "ai" && messages[messages.length - 1]?.streaming) && (() => {
                   const isDarkTheme = typeof window !== 'undefined' ? document.documentElement.getAttribute('data-theme') === 'dark' : (theme === 'dark');
                   return (
                     <div className="loading-indicator" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>

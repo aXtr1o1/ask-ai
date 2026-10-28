@@ -6,8 +6,23 @@ agent:
   model:
     provider: google
     api_key_env: GOOGLE_API_KEY
-    name: google/gemini-2.5-flash
+    name: google/gemini-3.1-pro-preview
   
+
+  models:
+    available:
+      - id: google/gemini-2.5-flash
+        label: Gemini 2.5 Flash
+        thinking:
+          type: budget
+          allowed: [256, 512, 1028]
+          default: 512
+      - id: google/gemini-3.1-pro-preview
+        label: Gemini 3.1 Pro (preview)
+        thinking:
+          type: level
+          allowed: [low, medium, high]
+          default: low
 
   # Applied to every profile by agent/setup.py (apply_hermes_configuration), including when an
   # existing user is re-provisioned.
@@ -15,6 +30,7 @@ agent:
     # Hermes hides MCP tools behind tool_search / tool_describe, which costs extra model steps
     # before the first query. "off" exposes postgres_query directly.
     tool_search: "off"
+    reasoning_effort: medium
     # Built-in toolsets this read-only SQL agent does not need. Removing them also keeps the
     # model away from file, terminal and web access.
     disabled_toolsets:

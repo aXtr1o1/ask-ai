@@ -19,6 +19,7 @@ from agent.setup import (
     ensure_profile,
     register_mcp,
     apply_hermes_configuration,
+    apply_mcp_tool_exclusions,
 )
 from config.settings import HERMES_EXECUTABLE
 
@@ -377,6 +378,8 @@ def provision_user_agent(user_id: int) -> dict[str, Any]:
 
     print("[6/7] Ensuring PostgreSQL MCP")
     register_mcp(HERMES_EXECUTABLE, profile, env)
+    # The server exists now, so its unused tools can be hidden (this cannot be done any earlier).
+    apply_mcp_tool_exclusions(HERMES_EXECUTABLE, agent_config, env)
 
     print("[7/7] Verifying and saving provisioning")
     verification = verify_tenant_agent(

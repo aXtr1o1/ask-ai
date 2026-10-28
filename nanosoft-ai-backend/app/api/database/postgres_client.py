@@ -43,6 +43,14 @@ def _init_pool() -> ThreadedConnectionPool:
                 dbname=settings.PG_DATABASE,
                 user=settings.PG_USER,
                 password=settings.PG_PASSWORD,
+                connect_timeout=10,
+                # An idle connection to the remote database is silently dropped by routers/NAT
+                # after a few minutes. Keepalive probes keep it open and let a dead one be
+                # noticed within about a minute (the server's own default is 2 hours).
+                keepalives=1,
+                keepalives_idle=30,
+                keepalives_interval=10,
+                keepalives_count=3,
             )
             logger.info("✅ PostgreSQL ThreadedConnectionPool initialized successfully")
     return _pool
@@ -65,13 +73,37 @@ def is_connection_alive(conn: connection) -> bool:
         return False
 
 
+def _get_live_connection(pool: ThreadedConnectionPool) -> connection:
+    """Borrow a connection that actually works.
+
+    After the pool has been idle, all of its connections tend to be dead at once. A dead one is
+    closed and discarded, and the next one is tested too, until a live one is found (the pool
+    opens a fresh connection once its idle ones are used up).
+    """
+    max_attempts = getattr(settings, "PG_POOL_MAX", 30) + 1
+    for _ in range(max_attempts):
+        try:
+            conn = pool.getconn()
+        except PoolError as e:
+            logger.error("❌ Connection pool exhausted: %s", e)
+            raise
+        if is_connection_alive(conn):
+            return conn
+        logger.warning("♻️ Discarding a dead pooled connection")
+        try:
+            pool.putconn(conn, close=True)
+        except Exception:
+            pass
+    raise RuntimeError("Could not obtain a working database connection from the pool")
+
+
 def get_dedicated_connection() -> connection:
     """Acquire a dedicated, independent connection directly from the pool.
 
     Callers must return this connection via release_connection(conn) when finished.
     """
     pool = _init_pool()
-    conn = pool.getconn()
+    conn = _get_live_connection(pool)
     conn.autocommit = False
     return conn
 
@@ -101,19 +133,7 @@ def get_db_cursor(commit: bool = False):
     so a caller can never leak or starve the pool.
     """
     pool = _init_pool()
-    try:
-        conn = pool.getconn()
-    except PoolError as e:
-        logger.error("❌ Connection pool exhausted: %s", e)
-        raise
-
-    dead = not is_connection_alive(conn)
-    if dead:
-        try:
-            pool.putconn(conn, close=True)
-        except Exception:
-            pass
-        conn = pool.getconn()
+    conn = _get_live_connection(pool)
 
     try:
         conn.rollback()  # end the implicit transaction is_connection_alive()'s SELECT 1 opened

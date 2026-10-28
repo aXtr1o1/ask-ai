@@ -8,7 +8,7 @@ UPDATE-only behavior:
 
 import logging
 from decimal import Decimal, ROUND_HALF_UP
-from psycopg2 import InterfaceError, OperationalError
+from psycopg2 import InterfaceError, OperationalError, errors
 
 from app.api.database.postgres_client import get_db_cursor
 
@@ -1062,3 +1062,73 @@ def update_user_limits(
         "updated_at": row[8].isoformat() if row[8] else None,
     }
     
+
+
+# =============================================================================
+# SAVED MODEL SETTINGS (Advance ASK-AI)
+# =============================================================================
+# Three nullable columns on user_profile hold a user's default model and thinking setting:
+#     default_model varchar, reasoning_budget integer, reasoning_level varchar
+# They are only a default: a request can override them without changing what is saved.
+
+_MODEL_SETTINGS_COLUMNS_HINT = (
+    "user_profile has no model-settings columns yet. Run: ALTER TABLE public.user_profile "
+    "ADD COLUMN IF NOT EXISTS default_model varchar(100), "
+    "ADD COLUMN IF NOT EXISTS reasoning_budget integer, "
+    "ADD COLUMN IF NOT EXISTS reasoning_level varchar(20);"
+)
+
+
+def get_model_settings(user_id: int) -> dict | None:
+    """The user's saved {"model", "reasoning_budget", "reasoning_level"}, or None.
+
+    None also covers "the columns have not been added yet", so Advance keeps working with the
+    defaults until the ALTER TABLE has been run.
+    """
+    try:
+        with get_db_cursor() as cur:
+            cur.execute(
+                """
+                SELECT default_model, reasoning_budget, reasoning_level
+                FROM public.user_profile
+                WHERE user_id = %s
+                LIMIT 1
+                """,
+                (user_id,),
+            )
+            row = cur.fetchone()
+    except errors.UndefinedColumn:
+        logger.warning("⚠️ %s", _MODEL_SETTINGS_COLUMNS_HINT)
+        return None
+    if not row or not row[0]:
+        return None
+    return {"model": row[0], "reasoning_budget": row[1], "reasoning_level": row[2]}
+
+
+def save_model_settings(
+    user_id: int,
+    model: str,
+    reasoning_budget: int | None,
+    reasoning_level: str | None,
+) -> bool:
+    """Save the user's defaults (update-only, like the rest of this module).
+
+    Returns False if the user has no profile row. Raises RuntimeError with the SQL to run if the
+    columns have not been added yet.
+    """
+    try:
+        with get_db_cursor(commit=True) as cur:
+            cur.execute(
+                """
+                UPDATE public.user_profile
+                SET default_model = %s,
+                    reasoning_budget = %s,
+                    reasoning_level = %s,
+                    updated_at = NOW()
+                WHERE user_id = %s
+                """,
+                (model, reasoning_budget, reasoning_level, user_id),
+            )
+            return cur.rowcount > 0
+    except errors.UndefinedColumn:
+        raise RuntimeError(_MODEL_SETTINGS_COLUMNS_HINT) from None

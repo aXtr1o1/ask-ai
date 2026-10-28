@@ -24,6 +24,7 @@ import time
 import uuid
 from contextvars import ContextVar
 from pathlib import Path
+from typing import Any
 
 import psycopg
 from psycopg.rows import dict_row
@@ -37,6 +38,8 @@ from app.provisioning import (
     get_user_provisioning,
     provision_user_agent,
 )
+from app.hermes_command import hermes_command
+from app.model_catalog import SettingsError, catalog_payload, resolve_run_settings
 from app.schema_brief import get_schema_brief, invalidate_schema_brief
 from config.settings import (
     ADMIN_DATABASE_URL,
@@ -87,15 +90,13 @@ class RunTimer:
         self.last = now
 
 
-# ── Run journal: a plain-English account of what actually happened in each run ──────────
-# logs/hermes-runs.log (and the console): the question, every tool call with its SQL, what each
-# call returned or why it failed, the answer, and a clear verdict when a run does not finish.
+# ── Run journal ──────────────────────────────────────────────────────────────────────────
+# The per-run story (question, thoughts, total time, tokens, errors) is written to ONE file by
+# NanoSoft: nanosoft-ai-backend/hermes_advance.log. The gateway no longer keeps a second run log;
+# its own errors still go to the application log (logs/hermes-gateway.log).
 journal_log = logging.getLogger("askai.journal")
-_journal_file = logging.handlers.RotatingFileHandler(
-    _LOG_DIR / "hermes-runs.log", maxBytes=5_000_000, backupCount=5, encoding="utf-8"
-)
-_journal_file.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%Y-%m-%d %H:%M:%S"))
-journal_log.addHandler(_journal_file)
+journal_log.addHandler(logging.NullHandler())
+journal_log.propagate = False
 
 
 def _one_line(value: object, limit: int) -> str:
@@ -171,6 +172,8 @@ def journal_raw_event(journal: RunJournal, raw: dict) -> None:
             journal.say(f"TOOL ERROR {name}{took} | {_one_line(raw.get('output') or raw.get('error') or '', 500)}")
         else:
             journal.say(f"TOOL RESULT {name}{took} | {_summarise_tool_output(raw.get('output'))}")
+    elif kind == "reasoning":
+        journal.say("THOUGHT: " + _one_line(raw.get("text") or "", 400))
     elif kind == "result":
         tokens = raw.get("tokens") or {}
         journal.say(
@@ -348,6 +351,10 @@ class ChatRequest(BaseModel):
     user_id: int = Field(ge=1)
     session_id: str | None = None
     message: str = Field(min_length=1, max_length=12000)
+    # Optional per-request model and thinking setting (validated against config/agent.yaml).
+    model: str | None = None
+    reasoning_budget: Any = None     # Gemini 2.5 models: a token budget
+    reasoning_level: Any = None      # Gemini 3 models: a thinking level
 
 
 class BackendStreamRequest(BaseModel):
@@ -356,6 +363,20 @@ class BackendStreamRequest(BaseModel):
     user_id: int = Field(ge=1)
     message: str = Field(min_length=1, max_length=12000)
     conversation_id: uuid.UUID | None = None
+    model: str | None = None
+    reasoning_budget: Any = None
+    reasoning_level: Any = None
+    # The user's saved defaults ({"model", "reasoning_budget", "reasoning_level"}), sent by NanoSoft,
+    # which owns user settings. They apply only where the request itself gives no value.
+    saved_defaults: dict | None = None
+
+
+class SettingsCheckInput(BaseModel):
+    """A model and thinking choice to validate (NanoSoft calls this before saving a user's defaults)."""
+
+    model: str | None = None
+    reasoning_budget: Any = None
+    reasoning_level: Any = None
 
 
 def agent_for(user_id: int):
@@ -536,7 +557,46 @@ def hermes_mcp_registered(profile: str) -> bool:
     return result.returncode == 0 and "postgres-query" in output
 
 
+_prepare_locks: dict[int, threading.Lock] = {}
+_prepare_locks_guard = threading.Lock()
+
+
 def ensure_user_agent(user_id: int) -> dict:
+    """Make sure the user's Hermes agent exists. One caller per user at a time, so a question
+    that arrives while the agent is being prepared in the background waits for it instead of
+    starting a second provisioning."""
+    with _prepare_locks_guard:
+        lock = _prepare_locks.setdefault(user_id, threading.Lock())
+    with lock:
+        result = _ensure_user_agent(user_id)
+        sync_system_prompt(result["profile"])
+        return result
+
+
+def sync_system_prompt(profile: str) -> bool:
+    """Make the profile's SOUL.md match prompt/system.md; returns True when it was updated.
+
+    Hermes reads SOUL.md from the profile, which setup copies from system.md once. Comparing on
+    each request means an edit to system.md reaches every existing agent on its next run, with no
+    restart and no re-provisioning.
+    """
+    local = os.environ.get("LOCALAPPDATA")
+    home = (Path(local) / "hermes" if local else Path.home() / ".hermes") / "profiles" / profile
+    if not home.is_dir():
+        return False
+    wanted = load_system_prompt()
+    soul = home / "SOUL.md"
+    try:
+        if soul.read_text(encoding="utf-8") == wanted:
+            return False
+    except OSError:
+        pass
+    soul.write_text(wanted, encoding="utf-8")
+    log.info("System prompt updated for profile %s", profile)
+    return True
+
+
+def _ensure_user_agent(user_id: int) -> dict:
     existing = get_user_provisioning(user_id)
     expected_profile = f"ask-ai-{user_id}"
 
@@ -570,6 +630,29 @@ def ensure_user_agent(user_id: int) -> dict:
     }
 
 
+def _normal_sql(text: object) -> str:
+    return " ".join(str(text or "").split()).rstrip(";").lower()
+
+
+def collect_run_results(user_id: int, started_at: float, tool_trace: list[dict]) -> list[dict]:
+    """The complete rows of this run's own data queries.
+
+    The MCP server keeps each successful postgres_query result for the user (Hermes's event stream
+    cuts long output). Only entries finished during this run AND whose SQL this run actually
+    issued are returned, so another run of the same user can never leak into this one.
+    """
+    issued = {_normal_sql(t.get("detail")) for t in tool_trace if is_query_tool(t.get("tool"))}
+    try:
+        entries = json.loads((_LOG_DIR / "query-results" / f"{user_id}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [
+        {k: e.get(k) for k in ("sql", "columns", "rows", "row_count", "truncated")}
+        for e in entries
+        if e.get("finished_at", 0) >= started_at - 1 and _normal_sql(e.get("sql")) in issued
+    ]
+
+
 def parse_event(raw: dict, run_id: str) -> dict | None:
     kind = raw.get("type")
     if kind == "system" and raw.get("subtype") == "init":
@@ -588,13 +671,30 @@ def parse_event(raw: dict, run_id: str) -> dict | None:
             and success_value is not False
             and status not in {"error", "failed", "failure"}
         )
-        return {
+        event = {
             "type": "tool.started" if kind == "tool_use" else "tool.completed",
             "run_id": run_id, "tool": name,
             "tool_call_id": raw.get("id") or raw.get("tool_call_id"),
             "success": success,
             "error": raw.get("error") or raw.get("message"),
         }
+        if kind == "tool_use":
+            args = raw.get("input") or {}
+            # The SQL itself for a query, otherwise the arguments (which table, which schema).
+            event["detail"] = (
+                str(args["query"])[:2000] if isinstance(args, dict) and "query" in args
+                else _one_line(json.dumps(args, default=str), 300)
+            )
+        else:
+            event["duration_ms"] = raw.get("duration_ms")
+            event["summary"] = (
+                _one_line(raw.get("output") or raw.get("error") or "", 300) if is_error
+                else _summarise_tool_output(raw.get("output"))
+            )
+        return event
+    if kind == "reasoning":
+        # The model's thought summary (only present when run through agent/hermes_thoughts.py).
+        return {"type": "reasoning.delta", "run_id": run_id, "content": raw.get("text") or ""}
     if kind == "text":
         return {"type": "message.delta", "run_id": run_id, "content": raw.get("text") or ""}
     if kind == "result":
@@ -603,6 +703,8 @@ def parse_event(raw: dict, run_id: str) -> dict | None:
             "content": raw.get("text") or "",
             "session_id": raw.get("session_id"),
             "exit_code": raw.get("exit_code"),
+            "tokens": raw.get("tokens") or {},
+            "duration_ms": raw.get("duration_ms"),
         }
     return None
 
@@ -658,6 +760,16 @@ async def backend_stream(
     body: BackendStreamRequest,
     request: Request,
 ):
+    # Work out this request's model and thinking setting now, so a bad value is a clear 400 before
+    # anything streams: the request's own values, else the user's saved ones (sent by NanoSoft),
+    # else the defaults.
+    try:
+        run_settings = resolve_run_settings(
+            body.model, body.reasoning_budget, body.reasoning_level, body.saved_defaults
+        )
+    except SettingsError as exc:
+        raise HTTPException(400, str(exc))
+
     async def events():
         run_id = str(uuid.uuid4())
         user_id = body.user_id
@@ -735,6 +847,9 @@ async def backend_stream(
             chat_request = ChatRequest(
                 user_id=user_id,
                 message=body.message,
+                model=run_settings.model,
+                reasoning_budget=run_settings.thinking_value if run_settings.thinking_kind == "budget" else None,
+                reasoning_level=run_settings.thinking_value if run_settings.thinking_kind == "level" else None,
             )
             try:
                 response = await stream_message(
@@ -808,6 +923,59 @@ async def backend_stream(
             "X-Accel-Buffering": "no",
         },
     )
+@app.get("/models", dependencies=[Depends(require_token)])
+def list_models():
+    """The models a request may choose and the thinking setting each one accepts."""
+    return catalog_payload()
+
+
+@app.post("/settings/check", dependencies=[Depends(require_token)])
+def check_settings(body: SettingsCheckInput):
+    """Validate a model and thinking choice and return it in its final form.
+
+    NanoSoft calls this before saving a user's defaults, so the rules (which models exist, which
+    budgets or levels each accepts) stay in one place: config/agent.yaml, read by this service.
+    """
+    try:
+        chosen = resolve_run_settings(body.model, body.reasoning_budget, body.reasoning_level)
+    except SettingsError as exc:
+        raise HTTPException(400, str(exc))
+    return {
+        "model": chosen.model,
+        "reasoning_budget": chosen.thinking_value if chosen.thinking_kind == "budget" else None,
+        "reasoning_level": chosen.thinking_value if chosen.thinking_kind == "level" else None,
+    }
+
+
+@app.post("/admin/prepare-user/{user_id}", dependencies=[Depends(require_token)])
+async def prepare_user(user_id: int, refresh_schema: bool = False):
+    """Create or verify a user's Hermes agent ahead of their first question.
+
+    Called by the NanoSoft backend when a user logs in, so the (slow) first-time setup is done
+    before they open Advance. Safe to call repeatedly: an agent that already exists is only
+    verified, and that check is cached. `refresh_schema` drops the cached schema brief; the
+    backend sets it once a user's data migration has finished so the brief reflects real data.
+    """
+    if user_id < 1:
+        raise HTTPException(400, "A positive user_id is required")
+    started = time.monotonic()
+    try:
+        result = await asyncio.to_thread(ensure_user_agent, user_id)
+    except Exception:
+        log.exception("[prepare] could not prepare the Hermes agent for user_id=%s", user_id)
+        raise HTTPException(502, "Could not prepare the user's Hermes agent")
+    if refresh_schema:
+        invalidate_schema_brief(user_id)
+    seconds = round(time.monotonic() - started, 1)
+    log.info(
+        "[prepare] user_id=%s profile=%s created=%s refresh_schema=%s in %.1fs",
+        user_id, result["profile"], result["created"], refresh_schema, seconds,
+    )
+    journal_log.info("prepare user %s | agent %s (%s) in %.1fs",
+                     user_id, result["profile"], "created" if result["created"] else "already existed", seconds)
+    return {"user_id": user_id, "profile": result["profile"], "created": result["created"], "seconds": seconds}
+
+
 @app.put("/admin/user-agents", dependencies=[Depends(require_token)])
 def provision(body: UserAgentInput):
     if not PROFILE_RE.fullmatch(body.hermes_profile):
@@ -869,6 +1037,13 @@ def list_conversations(user_id: int):
 
 @app.post("/conversations/{conversation_id}/messages/stream", dependencies=[Depends(require_token)])
 async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request: Request):
+    # This run's model and thinking setting. It lives only in this request (flags and environment
+    # of its own Hermes process); the shared profile is never changed, so concurrent requests from
+    # different users can use different models safely.
+    try:
+        run_settings = resolve_run_settings(body.model, body.reasoning_budget, body.reasoning_level)
+    except SettingsError as exc:
+        raise HTTPException(400, str(exc))
     if _request_agents.get() is None:
         _request_agents.set({})
     conv = await asyncio.to_thread(conversation_for, conversation_id, body.user_id)
@@ -917,7 +1092,12 @@ async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request:
         result_seen = False
         exit_code = None
         events_seen = 0
+        run_model = run_settings.model       # replaced by the model Hermes reports in its init event
+        run_tokens: dict = {}
+        hermes_ms = None
+        tool_trace: list[dict] = []          # one entry per tool call, for the run summary
         started = time.monotonic()
+        started_at = time.time()             # wall clock, to match the MCP server's saved results
 
         try:
             if not prepared:
@@ -950,10 +1130,11 @@ async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request:
                 raise RuntimeError("Hermes retry prompt was not prepared")
             agent_config = agent_for(body.user_id)
 
-            command = [
-                HERMES_EXECUTABLE, "-p", agent_config["hermes_profile"], "chat",
+            command = hermes_command([
+                "-p", agent_config["hermes_profile"], "chat",
                 "--oneshot", "-q", prompt, "--format", "stream-json",
-            ]
+                *run_settings.hermes_args(),
+            ])
             if conv["hermes_session_id"]:
                 command.extend([HERMES_RESUME_FLAG, conv["hermes_session_id"]])
             if not HERMES_WORKING_DIR.is_dir():
@@ -961,6 +1142,11 @@ async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request:
 
             process_environment = database_environment(body.user_id)
             process_environment.update(model_environment())
+            process_environment.update(run_settings.hermes_env())
+            journal.say(
+                f"Model for this run: {run_settings.model}, thinking {run_settings.thinking_kind} "
+                f"{run_settings.thinking_value}"
+            )
             log.info(
                 "Starting Hermes profile=%s for user_id=%s",
                 conv["hermes_profile"],
@@ -1111,6 +1297,7 @@ async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request:
                 next_silence_log = last_event_at + 20
 
                 if kind == "session.started":
+                    run_model = event.get("model") or run_model
                     timer.mark("hermes_session_started", model=event.get("model"))
                 elif kind == "message.delta" and not first_text_seen and event.get("content"):
                     first_text_seen = True
@@ -1127,6 +1314,18 @@ async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request:
                             tool_s=f"{time.monotonic() - began:.1f}" if began else "?",
                             error=str(event.get("error") or "")[:200] or "-",
                         )
+
+                if kind == "tool.started":
+                    tool_trace.append({"tool": event["tool"], "detail": event.get("detail"),
+                                       "call": str(event.get("tool_call_id") or event["tool"])})
+                elif kind == "tool.completed":
+                    open_call = next(
+                        (t for t in reversed(tool_trace)
+                         if t["call"] == str(event.get("tool_call_id") or event["tool"]) and "ok" not in t),
+                        None)
+                    if open_call is not None:
+                        open_call.update(ok=bool(event.get("success")), ms=event.get("duration_ms"),
+                                         result=event.get("summary"))
 
                 if kind in ("tool.started", "tool.completed"):
                     tool_events.append({
@@ -1171,6 +1370,8 @@ async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request:
                     final_text = event["content"]
                     final_session = event.get("session_id") or final_session
                     exit_code = event.get("exit_code")
+                    run_tokens = event.get("tokens") or {}
+                    hermes_ms = event.get("duration_ms")
                 else:
                     yield sse(event)
 
@@ -1233,6 +1434,11 @@ async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request:
                         "No successful PostgreSQL data-query tool call was observed; "
                         f"answer withheld. Observed tools: {observed_tools[:1000]}"
                     ),
+                    # Lets the caller tell this case apart. The reply that was held back is passed
+                    # along so a caller that decides the message needed no data (a greeting, say)
+                    # can show it; nothing is released from here.
+                    "code": "no_data_query",
+                    "held_back_reply": held_back[:3000],
                 })
                 return
 
@@ -1267,6 +1473,22 @@ async def stream_message(conversation_id: uuid.UUID, body: ChatRequest, request:
                 f"DONE in {time.monotonic() - started:.1f}s with {len(tool_events) // 2} tool call(s); "
                 "the answer is released to the caller"
             )
+            total_ms = round((time.monotonic() - started) * 1000)
+            tokens_in, tokens_out = run_tokens.get("input"), run_tokens.get("output")
+            journal.say(
+                f"SUMMARY model {run_model}, thinking {run_settings.thinking_kind} {run_settings.thinking_value}, "
+                f"tokens in/out {tokens_in}/{tokens_out}, Hermes {hermes_ms} ms of {total_ms} ms total, "
+                f"{len(tool_trace)} tool call(s)"
+            )
+            yield sse({
+                "type": "run.summary", "run_id": rid,
+                "model": run_model,
+                "thinking": {"type": run_settings.thinking_kind, "value": run_settings.thinking_value},
+                "tokens": {"input": tokens_in, "output": tokens_out},
+                "hermes_ms": hermes_ms, "total_ms": total_ms,
+                "tool_calls": [{k: v for k, v in t.items() if k != "call"} for t in tool_trace],
+                "results": await asyncio.to_thread(collect_run_results, body.user_id, started_at, tool_trace),
+            })
             yield sse({
                 "type": "run.completed", "run_id": rid,
                 "db_tool_verified": True,

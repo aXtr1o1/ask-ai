@@ -124,6 +124,36 @@ def _log_sql(query: object) -> None:
         pass   # logging must never break a query
 
 
+_RESULTS_DIR = ROOT / 'logs' / 'query-results'
+_KEEP_RESULTS = 8
+
+
+def _keep_result(query: str, result: dict) -> None:
+    """Keep each successful data query's full result for this user, for the gateway.
+
+    Hermes cuts long tool output in its event stream, so the rows it reports are incomplete. The
+    gateway reads this file after the run, matches the entries to that run's own SQL, and hands
+    the complete rows to the response formatter. Only the latest few results are kept.
+    """
+    if not result.get('success'):
+        return
+    try:
+        _RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        path = _RESULTS_DIR / f'{EXPECTED_USER_ID or "unknown"}.json'
+        try:
+            entries = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            entries = []
+        entries.append({'finished_at': datetime.now().timestamp(), 'sql': query, 'columns': result.get('columns'),
+                        'rows': result.get('rows'), 'row_count': result.get('row_count'),
+                        'truncated': result.get('truncated')})
+        tmp = path.with_suffix('.tmp')
+        tmp.write_text(json.dumps(entries[-_KEEP_RESULTS:], default=str), encoding='utf-8')
+        tmp.replace(path)
+    except Exception:
+        pass   # keeping a copy must never break a query
+
+
 def read_sql(query: str, params: tuple = (), limit: int | None = None) -> dict:
     """Execute one result-returning statement in a read-only transaction.
 
@@ -271,7 +301,9 @@ def postgres_query(query: str) -> dict:
     Usage: pass the full SQL text as `query`; it returns columns, rows, row_count and a `truncated` flag.
     Example: SELECT "StatusName", COUNT(*) AS total FROM <schema>.<view> GROUP BY "StatusName"
     """
-    return read_sql(query)
+    result = read_sql(query)
+    _keep_result(query, result)
+    return result
 
 
 def register_with_hermes(profile_name: str | None = None) -> int:
