@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { connectApiSource, testApiConnection, uploadFileSource } from "@/app/upload/lib/api";
 import type { ApiConfig, Source, SourceType } from "@/app/upload/lib/types";
 import { cx, formatBytes } from "@/app/upload/lib/utils";
-import { Button, Card, ErrorNote, Input, Label, Select } from "../components/ui";
+import { Button, Card, ErrorNote, Input, Label, Select, Textarea } from "../components/ui";
 
 const TABS: { key: SourceType; label: string; icon: typeof IconApi }[] = [
   { key: "csv", label: "CSV file", icon: IconFileTypeCsv },
@@ -15,7 +15,7 @@ const TABS: { key: SourceType; label: string; icon: typeof IconApi }[] = [
 
 const ACCEPT: Record<"csv" | "excel", string> = { csv: ".csv,text/csv", excel: ".xlsx,.xls" };
 
-const EMPTY_API: ApiConfig = { url: "", method: "GET", authType: "none", authValue: "", headers: [], recordsPath: "" };
+const EMPTY_API: ApiConfig = { url: "", method: "POST", authType: "none", authValue: "", headers: [{ key: "", value: "" }], recordsPath: "", body: "" };
 
 /** Step 1 — Ingest. Emits an `uploaded` Source; discovery happens in the next step. */
 export function SourceInputScreen({ onSubmit }: { onSubmit: (source: Source) => void }) {
@@ -53,9 +53,10 @@ export function SourceInputScreen({ onSubmit }: { onSubmit: (source: Source) => 
   const submit = async () => {
     setBusy(true);
     setError("");
+    const cleanApi = { ...api, headers: api.headers.filter((h) => h.key.trim() !== "") };
     try {
       const source =
-        type === "api" ? await connectApiSource(api, name.trim()) : await uploadFileSource(file!, type, name.trim());
+        type === "api" ? await connectApiSource(cleanApi, name.trim()) : await uploadFileSource(file!, type, name.trim());
       onSubmit(source);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create the source.");
@@ -65,7 +66,8 @@ export function SourceInputScreen({ onSubmit }: { onSubmit: (source: Source) => 
 
   const runTest = async () => {
     setTesting(true);
-    setTest(await testApiConnection(api));
+    const cleanApi = { ...api, headers: api.headers.filter((h) => h.key.trim() !== "") };
+    setTest(await testApiConnection(cleanApi));
     setTesting(false);
   };
 
@@ -144,43 +146,14 @@ export function SourceInputScreen({ onSubmit }: { onSubmit: (source: Source) => 
             <div className="grid gap-4 sm:grid-cols-[110px_1fr]">
               <div>
                 <Label>Method</Label>
-                <Select value={api.method} onChange={(e) => setApi({ ...api, method: e.target.value as "GET" | "POST" })} options={["GET", "POST"]} />
+                <Select value={api.method} onChange={(e) => setApi({ ...api, method: e.target.value as "GET" | "POST" })} options={["POST", "GET"]} />
               </div>
               <div>
                 <Label>Endpoint URL</Label>
                 <Input value={api.url} onChange={(e) => setApi({ ...api, url: e.target.value })} placeholder="https://api.example.com/v1/records" />
               </div>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <Label>Authentication</Label>
-                <Select
-                  value={api.authType}
-                  onChange={(e) => setApi({ ...api, authType: e.target.value as ApiConfig["authType"] })}
-                  options={[
-                    { value: "none", label: "None" },
-                    { value: "bearer", label: "Bearer token" },
-                    { value: "api_key", label: "API key" },
-                    { value: "basic", label: "Basic (user:password)" },
-                  ]}
-                />
-              </div>
-              <div>
-                <Label>Credential</Label>
-                <Input
-                  type="password"
-                  disabled={api.authType === "none"}
-                  value={api.authValue}
-                  onChange={(e) => setApi({ ...api, authValue: e.target.value })}
-                  placeholder={api.authType === "none" ? "Not required" : "Paste credential"}
-                />
-              </div>
-            </div>
-            <div>
-              <Label>Records path (optional)</Label>
-              <Input value={api.recordsPath} onChange={(e) => setApi({ ...api, recordsPath: e.target.value })} placeholder="e.g. data.items" />
-            </div>
-            <div>
+                        <div>
               <Label
                 hint={
                   <button onClick={() => setApi({ ...api, headers: [...api.headers, { key: "", value: "" }] })} className="flex items-center gap-1 text-xs font-semibold text-primary">
@@ -203,6 +176,25 @@ export function SourceInputScreen({ onSubmit }: { onSubmit: (source: Source) => 
                 ))}
               </div>
             </div>
+            <div>
+            {api.method === "POST" && (
+              <div className="mb-4">
+                <Label hint={<span className="text-xs text-muted">JSON payload</span>}>Request body (JSON)</Label>
+                <Textarea
+                  rows={4}
+                  value={api.body || ""}
+                  onChange={(e) => setApi({ ...api, body: e.target.value })}
+                  placeholder={'{\n  "data": {\n    "PageIndex": 1,\n    "PageSize": 100\n  }\n}'}
+                  spellCheck={false}
+                  className="font-mono text-xs !resize-none h-28"
+                  style={{ resize: "none" }}
+                />
+              </div>
+            )}
+              <Label>Records path (optional)</Label>
+              <Input value={api.recordsPath} onChange={(e) => setApi({ ...api, recordsPath: e.target.value })} placeholder="e.g. data.items" />
+            </div>
+
             <div className="flex flex-wrap items-center gap-3">
               <Button onClick={runTest} loading={testing} disabled={!api.url.trim()}>
                 <IconPlugConnected size={16} /> Test connection

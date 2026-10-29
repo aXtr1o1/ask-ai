@@ -1,13 +1,13 @@
 "use client";
 
-import { IconArrowRight, IconCheck, IconChevronDown, IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconArrowRight, IconChevronDown, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import { RELATIONSHIP_TYPES, SEMANTIC_TYPES } from "@/app/upload/lib/constants";
 import { findField, moduleName, patchField, patchModule, patchRelationship } from "@/app/upload/lib/sourceEdit";
 import type { EnumValue, FieldMeta, RelationshipMeta, RelationshipType, SemanticType, Source } from "@/app/upload/lib/types";
 import { cx, uid } from "@/app/upload/lib/utils";
 import { ModuleList } from "../components/ModuleList";
-import { AiTag, Badge, Button, Card, EmptyState, Input, Label, Select, Tabs, Textarea, Toggle } from "../components/ui";
+import { Badge, Button, Card, EmptyState, Input, Label, Select, Tabs, Textarea, Toggle } from "../components/ui";
 
 type Tab = "fields" | "relationships";
 
@@ -46,9 +46,7 @@ export function SemanticReviewScreen({
           <h2 className="text-xl font-extrabold">Review semantic metadata</h2>
           <p className="mt-1 text-sm text-muted">AI proposed names, descriptions, enums, mandatory fields and relationships. Edit anything that is wrong.</p>
         </div>
-        <Button size="sm" onClick={acceptAll} disabled={pending === 0}>
-          <IconCheck size={14} /> Accept all ({pending})
-        </Button>
+
       </div>
 
       <div className="mt-5 grid gap-4 md:grid-cols-[250px_1fr]">
@@ -89,16 +87,16 @@ export function SemanticReviewScreen({
           ) : (
             <RelationshipsPanel source={source} onChange={onChange} />
           )}
-        </div>
-      </div>
 
-      <div className="mt-6 flex items-center justify-between gap-3">
-        <Button variant="ghost" onClick={onBack}>
-          Back to structure
-        </Button>
-        <Button variant="primary" onClick={onConfirm}>
-          Confirm metadata
-        </Button>
+          <div className="mt-6 flex items-center justify-between gap-3">
+            <Button variant="ghost" onClick={onBack}>
+              Back to structure
+            </Button>
+            <Button variant="primary" onClick={onConfirm}>
+              Confirm metadata
+            </Button>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -123,7 +121,7 @@ function FieldCard({ field: f, onPatch, onAccept }: { field: FieldMeta; onPatch:
           <p className="mt-0.5 truncate text-xs text-muted">{f.description || "No description"}</p>
         </div>
         <div className="hidden shrink-0 items-center gap-1.5 sm:flex">
-          {f.aiSuggested && <AiTag />}
+          
           {f.mandatory && <Badge tone="danger">Required</Badge>}
           {f.enums.length > 0 && <Badge tone="info">{f.enums.length} enums</Badge>}
           <Badge>{f.semanticType ?? "—"}</Badge>
@@ -134,14 +132,6 @@ function FieldCard({ field: f, onPatch, onAccept }: { field: FieldMeta; onPatch:
       {open && (
         <div className="space-y-4 border-t px-4 py-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label>Canonical name</Label>
-              <Input value={f.canonicalName} onChange={(e) => onPatch({ canonicalName: e.target.value })} className="font-mono" />
-            </div>
-            <div>
-              <Label>Semantic name</Label>
-              <Input value={f.semanticName} onChange={(e) => onPatch({ semanticName: e.target.value })} />
-            </div>
             <div>
               <Label>Semantic type</Label>
               <Select value={f.semanticType ?? ""} options={["", ...SEMANTIC_TYPES]} onChange={(e) => onPatch({ semanticType: (e.target.value || null) as SemanticType | null })} />
@@ -188,9 +178,14 @@ function FieldCard({ field: f, onPatch, onAccept }: { field: FieldMeta; onPatch:
             ) : (
               <div className="space-y-2">
                 {f.enums.map((e) => (
-                  <div key={e.id} className="grid grid-cols-[1fr_2fr_auto] gap-2">
-                    <Input value={e.value} placeholder="Value" onChange={(ev) => setEnum(e.id, { value: ev.target.value })} className="py-1.5" />
-                    <Input value={e.description} placeholder="What this value means" onChange={(ev) => setEnum(e.id, { description: ev.target.value })} className="py-1.5" />
+                  <div key={e.id} className="flex items-center gap-2">
+                    <Input
+                      value={e.value}
+                      placeholder="Value"
+                      onChange={(ev) => setEnum(e.id, { value: ev.target.value })}
+                      className="!w-56 max-w-[220px] py-1.5"
+                      style={{ width: "220px" }}
+                    />
                     <button aria-label="Remove enum value" onClick={() => onPatch({ enums: f.enums.filter((x) => x.id !== e.id) })} className="px-1 text-muted hover:text-danger">
                       <IconTrash size={16} />
                     </button>
@@ -200,13 +195,7 @@ function FieldCard({ field: f, onPatch, onAccept }: { field: FieldMeta; onPatch:
             )}
           </div>
 
-          {f.aiSuggested && (
-            <div className="flex justify-end">
-              <Button size="sm" onClick={onAccept}>
-                <IconCheck size={14} /> Accept suggestion
-              </Button>
-            </div>
-          )}
+
         </div>
       )}
     </Card>
@@ -264,7 +253,7 @@ function RelationshipsPanel({ source, onChange }: { source: Source; onChange: (s
               {moduleName(source, r.toModuleId)}.<span className="font-mono">{findField(source, r.toModuleId, r.toFieldId)?.canonicalName ?? "?"}</span>
             </span>
             <Badge tone="info">{r.type}</Badge>
-            {r.aiSuggested && <AiTag />}
+            
             <button aria-label="Remove relationship" onClick={() => onChange({ ...source, relationships: source.relationships.filter((x) => x.id !== r.id) })} className="ml-auto text-muted hover:text-danger">
               <IconTrash size={16} />
             </button>

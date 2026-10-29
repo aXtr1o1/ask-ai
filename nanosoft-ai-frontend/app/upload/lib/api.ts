@@ -5,7 +5,7 @@
  */
 import { SOURCE_STATUS } from "./constants";
 import { analyzeModules } from "./mockAnalysis";
-import { discoverFromFile } from "./parser";
+import { buildModule, discoverFromFile } from "./parser";
 import { buildSampleModules } from "./sampleData";
 import type { ApiConfig, ModuleMeta, RelationshipMeta, Source } from "./types";
 import { sleep, uid } from "./utils";
@@ -25,7 +25,7 @@ function seedSource(): Source {
     status: SOURCE_STATUS.SAVED,
     connectionConfig: {
       url: "https://demo.nanosoft.example/api",
-      method: "GET",
+      method: "POST",
       authType: "bearer",
       authValue: "",
       headers: [],
@@ -125,23 +125,53 @@ export async function connectApiSource(config: ApiConfig, name: string): Promise
 }
 
 export async function testApiConnection(config: ApiConfig): Promise<{ ok: boolean; message: string; latencyMs: number }> {
-  await sleep(900);
+  if (!config.url?.trim()) {
+    return { ok: false, message: "Enter a valid URL to test.", latencyMs: 0 };
+  }
+  const backendBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
   try {
-    const u = new URL(config.url);
-    if (!/^https?:$/.test(u.protocol)) throw new Error("bad protocol");
-    return { ok: true, message: `Connected to ${u.hostname} — 3 endpoints detected.`, latencyMs: 120 + Math.floor(Math.random() * 180) };
-  } catch {
-    return { ok: false, message: "Enter a valid http(s) URL to test the connection.", latencyMs: 0 };
+    const res = await fetch(`${backendBaseUrl}/api/source/test-connection`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, message: data.message || `HTTP ${res.status}`, latencyMs: 0 };
+    }
+    return data;
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Failed to reach backend connection tester.", latencyMs: 0 };
   }
 }
 
 /** Step 2: discover modules, fields, types and sample rows. */
 export async function discoverSource(source: Source): Promise<Source> {
-  await sleep(1400); // pretend backend work
   let modules: ModuleMeta[];
   const file = (source as unknown as { __file?: File }).__file;
   if (source.type === "api") {
-    modules = buildSampleModules();
+    const apiConfig = source.connectionConfig as ApiConfig;
+    if (apiConfig?.url && process.env.NEXT_PUBLIC_USE_MOCKS !== "true") {
+      const backendBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+      const res = await fetch(`${backendBaseUrl}/api/source/fetch-data`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config: apiConfig }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message || `HTTP ${res.status}: Failed to fetch realtime API records.`);
+      }
+      const records: Record<string, unknown>[] = data.records || [];
+      if (records.length === 0) {
+        throw new Error("Connected to REST API but 0 records were found at the specified endpoint/path.");
+      }
+      const moduleName = source.name || apiConfig.url.split("/").filter(Boolean).pop() || "REST API";
+      modules = data.module && Array.isArray(data.module.fields) ? [data.module] : [buildModule(moduleName, apiConfig.url, records)];
+    } else {
+      await sleep(1000);
+      modules = buildSampleModules();
+    }
   } else if (file) {
     modules = await discoverFromFile(file, source.type);
   } else {
@@ -162,22 +192,43 @@ export type AnalysisProgress = (stage: string, pct: number) => void;
 export async function runSemanticAnalysis(source: Source, onProgress: AnalysisProgress): Promise<Source> {
   const stages = [
     "Reading module structure",
-    "Generating canonical and semantic names",
-    "Writing field descriptions",
+    "Generating canonical and semantic types",
     "Detecting enum values",
     "Identifying mandatory fields",
     "Inferring relationships",
   ];
   for (let i = 0; i < stages.length; i += 1) {
-    onProgress(stages[i], Math.round((i / stages.length) * 100));
-    await sleep(700);
+    onProgress(stages[i], Math.round((i / (stages.length + 1)) * 100));
+    await sleep(400);
   }
-  onProgress("Done", 100);
 
   const active = source.modules
     .filter((m) => m.included)
     .map((m) => ({ ...m, fields: m.fields.map((f) => ({ ...f })) }));
-  const { modules, relationships } = analyzeModules(active);
+  let { modules, relationships } = analyzeModules(active);
+
+  // Invoke backend AI agent to generate dynamic module & field descriptions
+  onProgress("AI Agent: Generating module & field descriptions...", 85);
+  try {
+    const backendBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+    const res = await fetch(`${backendBaseUrl}/api/source/generate-descriptions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ modules }),
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      if (data && Array.isArray(data.modules) && data.modules.length > 0) {
+        modules = data.modules;
+      }
+    }
+  } catch (err) {
+    console.warn("AI description agent not reached, using structural descriptions:", err);
+  }
+
+  onProgress("Finalizing semantic review", 100);
+  await sleep(300);
+
   return { ...source, modules, relationships, status: SOURCE_STATUS.ANALYZED, updatedAt: new Date().toISOString() };
 }
 
