@@ -58,6 +58,7 @@ export interface ApiConfig {
   authValue: string;
   headers: { key: string; value: string }[];
   recordsPath: string;
+  body?: string;
 }
 
 export interface Source {

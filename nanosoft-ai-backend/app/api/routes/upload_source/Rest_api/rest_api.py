@@ -8,6 +8,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from .schema_inference import infer_schema_from_records, extract_entity_name_from_url
+from .Analyze_ai import GenerateDescriptionsRequest, run_description_agent
 
 logger = logging.getLogger("api_source")
 api_source_router = APIRouter(prefix="/source", tags=["upload_source"])
@@ -49,6 +50,19 @@ def _build_headers(cfg: ApiConfigSchema) -> Dict[str, str]:
         k = h.key.strip()
         if k:
             headers[k] = h.value
+
+    # Auto-normalize Bearer prefix if user enters raw JWT token in header
+    for auth_k in list(headers.keys()):
+        if auth_k.lower() in ("x-auth", "authorization"):
+            token_val = headers[auth_k].strip()
+            if token_val.startswith("eyJ") and not token_val.lower().startswith("bearer "):
+                headers[auth_k] = f"Bearer {token_val}"
+
+    # Sync Authorization and x-auth for full endpoint compatibility
+    if "x-auth" in headers and "Authorization" not in headers:
+        headers["Authorization"] = headers["x-auth"]
+    elif "Authorization" in headers and "x-auth" not in headers:
+        headers["x-auth"] = headers["Authorization"]
 
     # For SmartFM endpoints, default userid to 1 if not explicitly provided
     if "smartfm.cloud" in cfg.url.lower() and "userid" not in headers:
@@ -113,31 +127,18 @@ async def test_rest_api_connection(req: TestConnectionRequest):
     req_headers = _build_headers(cfg)
     method = cfg.method.upper() if cfg.method else "POST"
 
-    # Default body: auto-injected for SmartFM endpoints if omitted
-    default_body = None
-    if "smartfm.cloud" in target_url.lower():
-        default_body = {
-            "data": {
-                "PageIndex": 1,
-                "PageSize": 10,
-                "UserID": 1,
-                "DateTime": "",
-            }
-        }
-
-    # Prepare JSON request body
+    # Prepare JSON request body directly from user input (zero hardcoding)
     json_body = None
     if method == "POST":
-        if cfg.body:
+        if cfg.body is not None and str(cfg.body).strip():
             if isinstance(cfg.body, str):
                 try:
                     json_body = json.loads(cfg.body)
-                except Exception:
-                    json_body = default_body
+                except Exception as e:
+                    logger.warning("User body is not valid JSON string: %s", e)
+                    json_body = cfg.body
             else:
                 json_body = cfg.body
-        else:
-            json_body = default_body
 
     logger.info("📡 Outgoing API Request: %s %s", method, target_url)
     logger.info("🔑 Headers: %s", {k: v if k not in ["x-auth", "Authorization"] else (v[:18] + "...") for k, v in req_headers.items()})
@@ -231,30 +232,18 @@ async def fetch_rest_api_data(req: TestConnectionRequest):
     req_headers = _build_headers(cfg)
     method = cfg.method.upper() if cfg.method else "POST"
 
-    # Default body: auto-injected for SmartFM endpoints if omitted
-    default_body = None
-    if "smartfm.cloud" in target_url.lower():
-        default_body = {
-            "data": {
-                "PageIndex": 1,
-                "PageSize": 100,
-                "UserID": 1,
-                "DateTime": "",
-            }
-        }
-
+    # Prepare JSON request body directly from user input (zero hardcoding)
     json_body = None
     if method == "POST":
-        if cfg.body:
+        if cfg.body is not None and str(cfg.body).strip():
             if isinstance(cfg.body, str):
                 try:
                     json_body = json.loads(cfg.body)
-                except Exception:
-                    json_body = default_body
+                except Exception as e:
+                    logger.warning("User body is not valid JSON string: %s", e)
+                    json_body = cfg.body
             else:
                 json_body = cfg.body
-        else:
-            json_body = default_body
 
     start_time = time.time()
     try:
@@ -332,4 +321,8 @@ async def discover_rest_api_schema(req: TestConnectionRequest):
     """Directly fetch records and dynamically discover schema in Python backend."""
     return await fetch_rest_api_data(req)
 
+@api_source_router.post("/generate-descriptions")
+async def generate_descriptions_endpoint(req: GenerateDescriptionsRequest):
+    """Invokes the backend AI agent to generate module and field descriptions."""
+    return await run_description_agent(req.modules)
 

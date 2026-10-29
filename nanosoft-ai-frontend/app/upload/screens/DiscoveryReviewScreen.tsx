@@ -54,7 +54,9 @@ export function DiscoveryReviewScreen({
               </div>
               <div>
                 <Label>Source reference</Label>
-                <Input value={active.sourceRef} readOnly className="text-muted" />
+                <div className="flex h-[38px] items-center rounded-lg border bg-surface px-3 text-sm font-mono text-muted truncate select-text" title={active.sourceRef}>
+                  {active.sourceRef}
+                </div>
               </div>
             </div>
           </Card>
@@ -66,8 +68,7 @@ export function DiscoveryReviewScreen({
                   <tr>
                     <th className="w-14 px-4 py-2.5 font-semibold">Use</th>
                     <th className="px-2 py-2.5 font-semibold">Source column</th>
-                    <th className="px-2 py-2.5 font-semibold">Field name</th>
-                    <th className="w-36 px-2 py-2.5 font-semibold">Type</th>
+                    <th className="w-32 px-2 py-2.5 font-semibold">Type</th>
                     <th className="px-2 py-2.5 font-semibold">Sample values</th>
                   </tr>
                 </thead>
@@ -78,19 +79,12 @@ export function DiscoveryReviewScreen({
                         <Toggle checked={f.included} onChange={(v) => onChange(patchField(source, active.id, f.id, { included: v }))} label={`Include ${f.sourceName}`} />
                       </td>
                       <td className="px-2 py-2 font-mono text-xs text-muted">{f.sourceName}</td>
-                      <td className="px-2 py-2">
-                        <Input
-                          value={f.canonicalName}
-                          onChange={(e) => onChange(patchField(source, active.id, f.id, { canonicalName: e.target.value }))}
-                          className="py-1.5"
-                        />
-                      </td>
-                      <td className="px-2 py-2">
+                      <td className="w-32 px-2 py-2">
                         <Select
                           value={f.dataType}
                           options={DATA_TYPES}
                           onChange={(e) => onChange(patchField(source, active.id, f.id, { dataType: e.target.value as DataType }))}
-                          className="py-1.5"
+                          className="h-8 py-1 px-2.5 text-xs w-28"
                         />
                       </td>
                       <td className="max-w-[220px] truncate px-2 py-2 font-mono text-xs text-muted">{f.samples.join(" · ") || "—"}</td>
@@ -105,20 +99,20 @@ export function DiscoveryReviewScreen({
             <Label>Sample rows</Label>
             <SampleRows module={active} />
           </div>
-        </div>
-      </div>
 
-      <div className="mt-6 flex items-center justify-between gap-3">
-        <Button variant="ghost" onClick={onBack}>
-          Back
-        </Button>
-        <div className="flex items-center gap-3">
-          <span className="hidden text-xs text-muted sm:inline">
-            {includedModules.length} modules · {includedFields} fields selected
-          </span>
-          <Button variant="primary" onClick={onContinue} disabled={includedFields === 0}>
-            Confirm and run AI analysis
-          </Button>
+          <div className="mt-6 flex items-center justify-between gap-3">
+            <Button variant="ghost" onClick={onBack}>
+              Back to source
+            </Button>
+            <div className="flex items-center gap-3">
+              <span className="hidden text-xs text-muted sm:inline">
+                {includedModules.length} modules · {includedFields} fields selected
+              </span>
+              <Button variant="primary" onClick={onContinue} disabled={includedFields === 0}>
+                Confirm and run AI analysis
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

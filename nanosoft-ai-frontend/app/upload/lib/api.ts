@@ -25,7 +25,7 @@ function seedSource(): Source {
     status: SOURCE_STATUS.SAVED,
     connectionConfig: {
       url: "https://demo.nanosoft.example/api",
-      method: "GET",
+      method: "POST",
       authType: "bearer",
       authValue: "",
       headers: [],
@@ -192,22 +192,43 @@ export type AnalysisProgress = (stage: string, pct: number) => void;
 export async function runSemanticAnalysis(source: Source, onProgress: AnalysisProgress): Promise<Source> {
   const stages = [
     "Reading module structure",
-    "Generating canonical and semantic names",
-    "Writing field descriptions",
+    "Generating canonical and semantic types",
     "Detecting enum values",
     "Identifying mandatory fields",
     "Inferring relationships",
   ];
   for (let i = 0; i < stages.length; i += 1) {
-    onProgress(stages[i], Math.round((i / stages.length) * 100));
-    await sleep(700);
+    onProgress(stages[i], Math.round((i / (stages.length + 1)) * 100));
+    await sleep(400);
   }
-  onProgress("Done", 100);
 
   const active = source.modules
     .filter((m) => m.included)
     .map((m) => ({ ...m, fields: m.fields.map((f) => ({ ...f })) }));
-  const { modules, relationships } = analyzeModules(active);
+  let { modules, relationships } = analyzeModules(active);
+
+  // Invoke backend AI agent to generate dynamic module & field descriptions
+  onProgress("AI Agent: Generating module & field descriptions...", 85);
+  try {
+    const backendBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+    const res = await fetch(`${backendBaseUrl}/api/source/generate-descriptions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ modules }),
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      if (data && Array.isArray(data.modules) && data.modules.length > 0) {
+        modules = data.modules;
+      }
+    }
+  } catch (err) {
+    console.warn("AI description agent not reached, using structural descriptions:", err);
+  }
+
+  onProgress("Finalizing semantic review", 100);
+  await sleep(300);
+
   return { ...source, modules, relationships, status: SOURCE_STATUS.ANALYZED, updatedAt: new Date().toISOString() };
 }
 

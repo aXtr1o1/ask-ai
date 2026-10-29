@@ -7,16 +7,15 @@ import { toTitle, uid } from "./utils";
  */
 
 function guessSemanticType(f: FieldMeta, distinct: number, total: number): SemanticType {
-  const n = f.canonicalName;
-  if (f.dataType === "date" || f.dataType === "timestamp") return "date";
-  if (/(^|_)(id|idpk|code|no|number)$/.test(n)) return "identifier";
-  if (/status|state|stage/.test(n)) return "status";
-  if (/(value|amount|cost|price|total|salary)/.test(n)) return "currency";
-  if (/(remark|desc|comment|note)/.test(n)) return "description";
-  if (/(type|category|priority|mode|class|kind)/.test(n)) return "category";
-  if (/name|title/.test(n)) return "name";
-  if (/(qty|quantity|count)/.test(n)) return "quantity";
-  if (f.dataType === "string" && distinct <= 8 && total >= 10) return "category";
+  const n = f.canonicalName.toLowerCase().trim();
+  if (f.dataType === "date" || f.dataType === "timestamp" || /(date|time|timestamp|datetime|year|month|day)/.test(n)) return "date";
+  if (/(^|_)(id|idpk|code|no|barcode|number|uuid|guid)$/.test(n)) return "identifier";
+  if (/(status|state|stage|phase|lifecycle|condition)/.test(n)) return "status";
+  if (/(priority|severity|urgency|tier|level|grade|rank|type|category|classification|kind|mode|class|gender|frequency|role)/.test(n)) return "category";
+  if (/^(building|user|customer|vendor|client|facility|asset|person|employee|site|location)_?(name|title)?$/.test(n) || /(^|_)(name|title|label)$/.test(n)) return "name";
+  if (/(qty|quantity|count|score|weight|height|length|width|size|hour|minute|second|percent|ratio|rating)/.test(n)) return "quantity";
+  if (/(value|amount|cost|price|total|salary|budget|fee|balance)/.test(n)) return "currency";
+  if (/(remark|desc|comment|note|detail|summary|address|message)/.test(n)) return "description";
   return "text";
 }
 
@@ -52,16 +51,16 @@ export function analyzeModules(modules: ModuleMeta[]): { modules: ModuleMeta[]; 
       const values = rows.map((r) => r[f.sourceName]).filter((v) => v !== "" && v !== null && v !== undefined).map(String);
       const distinctVals = Array.from(new Set(values));
       const st = guessSemanticType(f, distinctVals.length, rows.length);
-      const isEnum = (st === "status" || st === "category") && distinctVals.length > 0 && distinctVals.length <= 8;
-      const mandatory = !f.isNullable && (st === "identifier" || st === "name" || st === "status");
+      const hasBackendEnums = Array.isArray(f.enums) && f.enums.length > 0;
+      const isEnum = hasBackendEnums || ((st === "status" || st === "category") && !/^(building|user|customer|vendor|client|facility|asset|person|employee|site|location|contact|patient|city|company)_?(name|title)?$/i.test(f.canonicalName) && !/(qty|quantity|count|amount|cost|price|total|date|time|timestamp|id|pk|fk|uuid)$/i.test(f.canonicalName) && distinctVals.length > 0 && distinctVals.length <= 10);
       return {
         ...f,
-        semanticType: st,
+        semanticType: hasBackendEnums && f.semanticType ? f.semanticType : st,
         semanticName: f.semanticName || toTitle(f.canonicalName),
         description: f.description || describeField(mod.name, f, st),
-        enums: isEnum ? buildEnums(distinctVals.sort()) : f.enums,
-        mandatory,
-        mandatoryReason: mandatory ? `Always present in the sampled records and ${st === "identifier" ? "identifies the record" : "needed to describe it"}.` : "",
+        enums: hasBackendEnums ? f.enums : (isEnum ? buildEnums(distinctVals.sort()) : []),
+        mandatory: false,
+        mandatoryReason: "",
         aiSuggested: true,
       };
     });

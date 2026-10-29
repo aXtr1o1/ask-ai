@@ -3,6 +3,8 @@ import uuid
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
+from .enum_fetch import enrich_fields_with_pandas_enums
+
 
 def infer_data_type(values: List[Any]) -> str:
     """Dynamically infers data type from sample values.
@@ -159,6 +161,13 @@ def infer_schema_from_records(
             "included": True,
             "aiSuggested": False,
         })
+
+    # 3. Enrich fields with pandas-based enum extraction and semantic profiling
+    try:
+        fields = enrich_fields_with_pandas_enums(fields, records)
+    except Exception:
+        # Safe failure posture: retain core fields if pandas profiling encounters edge cases
+        pass
 
     return {
         "id": f"mod_{uuid.uuid4().hex[:10]}",
