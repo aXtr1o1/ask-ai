@@ -363,6 +363,7 @@ class BackendStreamRequest(BaseModel):
     user_id: int = Field(ge=1)
     message: str = Field(min_length=1, max_length=12000)
     conversation_id: uuid.UUID | None = None
+    session_id: str | None = None
     model: str | None = None
     reasoning_budget: Any = None
     reasoning_level: Any = None
@@ -448,6 +449,7 @@ def validate_user_profile(user_id: int, profile: str) -> None:
 def create_conversation_for_user(
     user_id: int,
     conversation_id: uuid.UUID | None = None,
+    session_id: str | None = None,
 ) -> dict:
     agent = agent_for(user_id)
     with db_pooled() as db:
@@ -557,6 +559,8 @@ def hermes_mcp_registered(profile: str) -> bool:
     return result.returncode == 0 and "postgres-query" in output
 
 
+_verified_sessions: dict[str, float] = {}
+SESSION_CHECK_TTL_SECONDS = 7200
 _prepare_locks: dict[int, threading.Lock] = {}
 _prepare_locks_guard = threading.Lock()
 
@@ -783,37 +787,64 @@ async def backend_stream(
             "user_id": user_id,
         })
 
-        yield sse({
-            "type": "activity.update",
-            "run_id": run_id,
-            "stage": "provisioning_check",
-            "content": "Checking Iqqra user environment",
-        })
+        session_key = (body.session_id or "").strip()
+        user_key = f"user:{user_id}"
+        cache_key = f"{user_id}:{session_key}" if session_key else user_key
+        now = time.monotonic()
+        is_session_verified = False
+        if cache_key in _verified_sessions and (now - _verified_sessions[cache_key] < SESSION_CHECK_TTL_SECONDS):
+            is_session_verified = True
+        elif user_key in _verified_sessions and (now - _verified_sessions[user_key] < SESSION_CHECK_TTL_SECONDS):
+            is_session_verified = True
+        elif session_key and session_key in _verified_sessions and (now - _verified_sessions[session_key] < SESSION_CHECK_TTL_SECONDS):
+            is_session_verified = True
 
         try:
-            # Provision before creating the conversation.
-            result = await asyncio.to_thread(
-                ensure_user_agent, user_id
-            )
-            timer.mark("provisioning_checked", created=result["created"], profile=result["profile"])
-
-            if result["created"]:
-                yield sse({
-                    "type": "activity.update",
-                    "run_id": run_id,
-                    "stage": "provisioning_completed",
-                    "content": (
-                        "PostgreSQL role, restricted views, "
-                        "Hermes profile and MCP are ready"
-                    ),
-                })
+            if is_session_verified:
+                expected_profile = f"ask-ai-{user_id}"
+                result = {"created": False, "profile": expected_profile}
+                req_cache = _request_agents.get()
+                if req_cache is not None:
+                    req_cache[user_id] = {
+                        "user_id": user_id,
+                        "hermes_profile": expected_profile,
+                        "postgres_role": f"hermes_user_{user_id}",
+                    }
+                timer.mark("session_cached", session_id=session_key)
             else:
                 yield sse({
                     "type": "activity.update",
                     "run_id": run_id,
-                    "stage": "provisioning_reused",
-                    "content": "Existing ASK-AI agent loaded",
+                    "stage": "provisioning_check",
+                    "content": "Checking Iqqra user environment",
                 })
+                # Provision before creating the conversation.
+                result = await asyncio.to_thread(
+                    ensure_user_agent, user_id
+                )
+                timer.mark("provisioning_checked", created=result["created"], profile=result["profile"])
+
+                if result["created"]:
+                    yield sse({
+                        "type": "activity.update",
+                        "run_id": run_id,
+                        "stage": "provisioning_completed",
+                        "content": (
+                            "PostgreSQL role, restricted views, "
+                            "Hermes profile and MCP are ready"
+                        ),
+                    })
+                else:
+                    yield sse({
+                        "type": "activity.update",
+                        "run_id": run_id,
+                        "stage": "provisioning_reused",
+                        "content": "Existing ASK-AI agent loaded",
+                    })
+                _verified_sessions[cache_key] = now
+                _verified_sessions[user_key] = now
+                if session_key:
+                    _verified_sessions[session_key] = now
 
             if await request.is_disconnected():
                 return

@@ -49,6 +49,7 @@ class HermesClient:
         user_id: int,
         message: str,
         conversation_id: str | None = None,
+        session_id: str | None = None,
         model: str | None = None,
         reasoning_budget: Any = None,
         reasoning_level: Any = None,
@@ -66,6 +67,8 @@ class HermesClient:
         payload: dict[str, Any] = {"user_id": user_id, "message": message}
         if conversation_id:
             payload["conversation_id"] = conversation_id
+        if session_id:
+            payload["session_id"] = session_id
         # Per-request model and thinking choice, plus the user's saved defaults; the gateway
         # validates them and decides which value wins. Omitted when not given.
         for key, value in (

@@ -89,7 +89,7 @@ def test_advance_ask_ai_audio():
         yield {"type": "message.completed", "content": "mocked hermes answer"}
 
     with patch("app.api.routes.hermes_advance_compat.get_audio_duration_seconds", return_value=5), \
-         patch("app.api.routes.hermes_advance_compat.get_profile_name_by_external_user_id", return_value=("test-profile", 586)), \
+         patch("app.api.routes.hermes_advance_compat.resolve_billing_profile", return_value=("testuser", "test-profile", 586)), \
          patch("app.api.routes.hermes_advance_compat.get_credits_remaining", return_value=10), \
          patch("app.api.routes.hermes_advance_compat.consume_audio_seconds_if_available", return_value=True), \
          patch("app.api.routes.hermes_advance_compat.update_daily_history", return_value=True), \
