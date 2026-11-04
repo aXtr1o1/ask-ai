@@ -56,9 +56,11 @@ nanosoft-ai-backend/app/.env
 
 
 nanosoft-ai-backend/migrate_user.log
+nanosoft-ai-backend/hermes_advance.log
+nanosoft-ai-backend/server.log
 
 nanosoft-ai-backend/app/sync_engine.log
 nanosoft-ai-backend/sync_engine.log
 
-
 hermes-agent/.env
+hermes-agent/logs/

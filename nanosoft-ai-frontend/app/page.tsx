@@ -3938,8 +3938,8 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
       }
       isFlushing = true;
 
-      // Steady, natural typing speed (max 2 characters per frame) for word-by-word/char-by-char aesthetic
-      const charsToType = Math.min(2, charQueue.length);
+      // Steady, natural typing speed (up to 8 characters per frame) for fluid thought streaming
+      const charsToType = Math.min(8, charQueue.length);
       for (let i = 0; i < charsToType && charQueue.length > 0; i++) {
         renderCharToDom(charQueue.shift()!);
       }
@@ -3989,6 +3989,7 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
           const last = updated[updated.length - 1];
           if (last && last.role === "ai") {
             last.stage = stage;
+            last.streamContent = "started";
             last.agentStatus = "thinking";
             last.isRetrieving = false;
             if (!last.stages) last.stages = [];
@@ -4029,12 +4030,8 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
         }
       },
       (stage) => {
-        // Stage ended — clear charQueue and terminal so the next agent starts fresh.
-        charQueue.length = 0;           // drain any pending chars from this stage
+        // Stage ended — thoughts remain visible in the terminal while Formatting Agent works
         isFlushing = false;
-        // Clear the live DOM terminal container
-        const sc = document.getElementById("active-stream-container");
-        if (sc) sc.innerHTML = "";
       },
       async (data) => {
         // Complete — finalize the Advanced response and persist the session.
@@ -4084,7 +4081,13 @@ const switchSession = async (targetSid: string, reloadActive = false) => {
           const updated = [...prev];
           const last = updated[updated.length - 1];
           if (last && last.role === "ai") {
-            last.text = `Error: ${error.message}`;
+            let msg = (error.message || "").trim();
+            msg = msg.replace(/^Error:\s*/i, "");
+            msg = msg.replace(/^Hermes request failed:?\s*/i, "");
+            if (!msg || /did not finish within|timed? ?out/i.test(msg)) {
+              msg = "Our AI assistants are currently experiencing high demand. Please try again in a few moments.";
+            }
+            last.text = msg;
             last.streaming = false;
             last.agentStatus = "done";
           }

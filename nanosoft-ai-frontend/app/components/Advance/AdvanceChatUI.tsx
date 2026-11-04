@@ -985,7 +985,8 @@ export async function sendAdvanceAudioQuery(
 
 export function renderCharToDom(ch: string, stageName?: string) {
   // If stageName is provided and is a full word (like a stage header injection), we can append it with styling.
-  const sc = document.getElementById("active-stream-container");
+  const thoughtsContainer = document.getElementById("active-stream-thoughts");
+  const sc = thoughtsContainer || document.getElementById("active-stream-container");
   if (!sc) return;
 
   let line = sc.querySelector(".active-stream-line:last-child") as HTMLElement | null;
@@ -1018,7 +1019,11 @@ export function renderCharToDom(ch: string, stageName?: string) {
 
   line.textContent = (line.textContent || "") + ch;
 
-  // Auto-scroll terminal container & parent chat window (100% matching index.html line 1767)
+  // Auto-scroll terminal container & parent chat window
+  const terminal = document.getElementById("active-stream-container");
+  if (terminal) {
+    terminal.scrollTop = terminal.scrollHeight;
+  }
   sc.scrollTop = sc.scrollHeight;
   let curr: HTMLElement | null = sc.parentElement;
   while (curr) {
@@ -1160,17 +1165,28 @@ export function AdvanceStreamMessage({ msg, isDark = true }: { msg: any; isDark?
                       </div>
                     ) : null;
                   })}
-                  <span 
-                    className="active-stream-line"
+                  {/* Dedicated Thoughts Stream Container */}
+                  <div
+                    id="active-stream-thoughts"
                     style={{
-                      fontFamily: "var(--font-sans, 'Manrope', sans-serif)",
-                      fontSize: "13px",
-                      color: "var(--stream-text)",
-                      lineHeight: "1.65",
-                      whiteSpace: "pre-wrap",
-                      display: "block"
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "4px",
+                      marginTop: msg.advanceActivities && msg.advanceActivities.length > 0 ? "6px" : "0px",
                     }}
-                  ></span>
+                  >
+                    <span 
+                      className="active-stream-line"
+                      style={{
+                        fontFamily: "var(--font-sans, 'Manrope', sans-serif)",
+                        fontSize: "13px",
+                        color: "var(--stream-text)",
+                        lineHeight: "1.65",
+                        whiteSpace: "pre-wrap",
+                        display: "block"
+                      }}
+                    ></span>
+                  </div>
                 </div>
               </div>
             </>

@@ -369,26 +369,8 @@ function KpiGrid({items, activeFilter, allComponents}:{items:KpiC[]; activeFilte
                 </span>
               ) : kpi.subtitle ? (
                 <span style={{fontSize:10,color:G.textFaint}}>{kpi.subtitle}</span>
-              ) : (
-                <span style={{fontSize:10,color:G.textFaint,fontStyle:"italic"}}>—</span>
-              )}
+              ) : null}
             </div>
-            {kpi.definition && (
-              <div style={{marginTop:10,paddingTop:9,borderTop:"1px solid var(--chart-surface-border)"}}>
-                <p style={{margin:0,fontSize:11,lineHeight:1.5,color:G.textMuted}}>{kpi.definition}</p>
-                {(kpi.calculation || kpi.interpretation) && (
-                  <details style={{marginTop:6,fontSize:11,color:G.textPrimary}}>
-                    <summary style={{cursor:"pointer",width:"fit-content",color:"var(--color-primary)",fontWeight:650,outlineColor:"var(--color-primary)"}}>
-                      How to read this KPI
-                    </summary>
-                    <div style={{display:"grid",gap:5,marginTop:7,lineHeight:1.5,color:G.textMuted}}>
-                      {kpi.calculation && <p style={{margin:0}}><strong style={{color:G.textPrimary}}>Calculation:</strong> {kpi.calculation}</p>}
-                      {kpi.interpretation && <p style={{margin:0}}><strong style={{color:G.textPrimary}}>Meaning:</strong> {kpi.interpretation}</p>}
-                    </div>
-                  </details>
-                )}
-              </div>
-            )}
             {/* Bottom accent line */}
             <div style={{position:"absolute",bottom:0,left:0,right:0,height:2,background:`linear-gradient(90deg,transparent,${accentC},transparent)`,opacity:.35}}/>
           </div>

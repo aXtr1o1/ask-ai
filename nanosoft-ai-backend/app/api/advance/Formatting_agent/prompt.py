@@ -305,21 +305,10 @@ def build_formatting_prompt(
             "or raw internal error text."
         )
     elif is_data_heavy and kpi_titles:
-        kpi_title_list = ", ".join(f'"{t}"' for t in kpi_titles)
         prompt += (
-            "Return strict JSON, no markdown fences, no text outside the JSON, in exactly this shape:\n"
-            "{\n"
-            '  "explanation": "<PART 1 paragraph>",\n'
-            '  "kpi_descriptions": {\n'
-            '    "<current kpi title>": {\n'
-            '      "title": "...", "definition": "...", "calculation": "...", "interpretation": "..."\n'
-            "    },\n"
-            "    ...\n"
-            "  }\n"
-            "}\n"
-            "kpi_descriptions MUST have exactly one entry per title listed under DASHBOARD "
-            f"COMPONENTS with type \"kpi\", using that exact CURRENT title text as the key: {kpi_title_list}.\n"
-            "No step numbers, $step references, tool names, or raw error text anywhere in the output."
+            "Write only the final answer. "
+            "Do not include format labels, tags, step numbers, $step references, tool names, "
+            "or raw internal error text."
         )
     elif is_data_heavy and dashboard_summary:
         prompt += (

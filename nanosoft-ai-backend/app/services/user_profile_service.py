@@ -158,6 +158,77 @@ def get_profile_name_by_external_user_id(
     return (row[0], row[1])
 
 
+def resolve_billing_profile(
+    client_or_user: str | None = None,
+    user_id: int | None = None,
+) -> tuple[str, str, int] | None:
+    """
+    Resolve (external_user_id, name, user_id) from public.user_profile.
+
+    Tries to match in this order:
+    1. external_user_id = client_or_user AND user_id = user_id
+    2. name = client_or_user AND user_id = user_id
+    3. user_id = user_id (since user_id is unique across user_profile)
+    """
+    if not user_id and not client_or_user:
+        return None
+
+    query_attempts = []
+    if client_or_user and user_id:
+        query_attempts.append((
+            """
+            SELECT external_user_id, name, user_id
+            FROM public.user_profile
+            WHERE external_user_id = %s AND user_id = %s
+            LIMIT 1
+            """,
+            (client_or_user, user_id),
+        ))
+        query_attempts.append((
+            """
+            SELECT external_user_id, name, user_id
+            FROM public.user_profile
+            WHERE name = %s AND user_id = %s
+            LIMIT 1
+            """,
+            (client_or_user, user_id),
+        ))
+    if user_id:
+        query_attempts.append((
+            """
+            SELECT external_user_id, name, user_id
+            FROM public.user_profile
+            WHERE user_id = %s
+            LIMIT 1
+            """,
+            (user_id,),
+        ))
+
+    for sql, params in query_attempts:
+        for attempt in range(2):
+            try:
+                with get_db_cursor() as cur:
+                    cur.execute(sql, params)
+                    row = cur.fetchone()
+                    if row and len(row) >= 3:
+                        return (str(row[0]), str(row[1]), int(row[2]))
+                break
+            except (OperationalError, InterfaceError):
+                if attempt == 1:
+                    raise
+                logger.warning(
+                    "Profile lookup connection dropped; retrying for params=%s",
+                    params,
+                )
+
+    logger.warning(
+        "⚠️ user_profile missing for client_or_user=%s user_id=%s",
+        client_or_user,
+        user_id,
+    )
+    return None
+
+
 # =============================================================================
 # PROFILE CREATION
 # =============================================================================

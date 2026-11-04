@@ -144,7 +144,7 @@ def format_response(
     # Matches prompt.py's own condition for switching to the JSON
     # {explanation, kpi_descriptions} shape — see build_formatting_prompt.
     kpi_titles = [c.get("title", "") for c in dashboard_summary if c.get("type") == "kpi"]
-    wants_kpi_descriptions = is_data_heavy and bool(kpi_titles)
+    wants_kpi_descriptions = False  # Disabled: keep KPI cards clean and concise
 
     # ── Stream LLM ────────────────────────────────────────────────────────────
     config = types.GenerateContentConfig(
