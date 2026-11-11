@@ -13,6 +13,9 @@ from app.api.routes.asset_analytics_endpoint import asset_analytics_router
 from app.api.advance.routes.router import advance_router
 from app.api.routes.upload_source.Rest_api.rest_api import api_source_router
 from app.api.routes.auth import auth_router
+from app.api.routes.source import source_router
+from app.api.routes.graphql_route import graphql_router
+from app.services.schemabreakdown_handler import schemabreakdown_handler_router
 from app.api.database.postgres_client import init_pool, close_pool
 
 logging.basicConfig(
@@ -57,3 +60,5 @@ chatbot_app.include_router(asset_analytics_router, prefix="/api", tags=["asset_a
 chatbot_app.include_router(advance_router, prefix="/api", tags=["advance"])
 chatbot_app.include_router(api_source_router, prefix="/api", tags=["api_source"])
 chatbot_app.include_router(auth_router, prefix="/api", tags=["auth"])
+chatbot_app.include_router(source_router, prefix="/api", tags=["source"])
+chatbot_app.include_router(schemabreakdown_handler_router, prefix="/api", tags=["schemabreakdown_handler"])
