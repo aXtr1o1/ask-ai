@@ -43,6 +43,10 @@ def _init_pool() -> ThreadedConnectionPool:
                 dbname=settings.PG_DATABASE,
                 user=settings.PG_USER,
                 password=settings.PG_PASSWORD,
+                keepalives=1,
+                keepalives_idle=30,
+                keepalives_interval=10,
+                keepalives_count=5,
             )
             logger.info("✅ PostgreSQL ThreadedConnectionPool initialized successfully")
     return _pool
@@ -71,9 +75,19 @@ def get_dedicated_connection() -> connection:
     Callers must return this connection via release_connection(conn) when finished.
     """
     pool = _init_pool()
-    conn = pool.getconn()
-    conn.autocommit = False
-    return conn
+    max_c = getattr(pool, "maxconn", 30)
+    for _ in range(max_c):
+        c = pool.getconn()
+        if is_connection_alive(c):
+            c.autocommit = False
+            return c
+        try:
+            pool.putconn(c, close=True)
+        except Exception:
+            pass
+    c = pool.getconn()
+    c.autocommit = False
+    return c
 
 
 def release_connection(conn: connection, close: bool = False):
@@ -101,18 +115,25 @@ def get_db_cursor(commit: bool = False):
     so a caller can never leak or starve the pool.
     """
     pool = _init_pool()
-    try:
-        conn = pool.getconn()
-    except PoolError as e:
-        logger.error("❌ Connection pool exhausted: %s", e)
-        raise
-
-    dead = not is_connection_alive(conn)
-    if dead:
+    max_c = getattr(pool, "maxconn", 30)
+    conn = None
+    for _ in range(max_c):
         try:
-            pool.putconn(conn, close=True)
-        except Exception:
-            pass
+            c = pool.getconn()
+        except PoolError as e:
+            logger.error("❌ Connection pool exhausted: %s", e)
+            raise
+
+        if is_connection_alive(c):
+            conn = c
+            break
+        else:
+            try:
+                pool.putconn(c, close=True)
+            except Exception:
+                pass
+
+    if conn is None:
         conn = pool.getconn()
 
     try:

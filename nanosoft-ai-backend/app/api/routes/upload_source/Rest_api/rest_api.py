@@ -127,7 +127,7 @@ async def test_rest_api_connection(req: TestConnectionRequest):
     req_headers = _build_headers(cfg)
     method = cfg.method.upper() if cfg.method else "POST"
 
-    # Prepare JSON request body directly from user input (zero hardcoding)
+    # Prepare JSON request body directly from user input
     json_body = None
     if method == "POST":
         if cfg.body is not None and str(cfg.body).strip():
@@ -232,7 +232,7 @@ async def fetch_rest_api_data(req: TestConnectionRequest):
     req_headers = _build_headers(cfg)
     method = cfg.method.upper() if cfg.method else "POST"
 
-    # Prepare JSON request body directly from user input (zero hardcoding)
+    # Prepare JSON request body directly from user input
     json_body = None
     if method == "POST":
         if cfg.body is not None and str(cfg.body).strip():
@@ -325,4 +325,11 @@ async def discover_rest_api_schema(req: TestConnectionRequest):
 async def generate_descriptions_endpoint(req: GenerateDescriptionsRequest):
     """Invokes the backend AI agent to generate module and field descriptions."""
     return await run_description_agent(req.modules)
+
+
+@api_source_router.get("/db-modules")
+async def get_db_modules_endpoint():
+    """Returns active database modules and their schemas for relationship mapping."""
+    from .relation_Db_fetch import fetch_existing_db_modules
+    return {"ok": True, "modules": fetch_existing_db_modules()}
 

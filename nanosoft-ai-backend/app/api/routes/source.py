@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Query
 from app.api.database.postgres_client import get_db_cursor
@@ -59,59 +60,143 @@ def save_source_endpoint(payload: Dict[str, Any], user_id: Optional[int] = Query
                 semantic_draft=payload.get("relationships") or [],
             )
 
+            client_name = payload.get("client_name") or "poc"
             field_map = {}
             for mod in payload.get("modules", []):
                 if not mod.get("included", True):
                     continue
 
+                mod_name = mod.get("name", "Default Module")
+                service_key = mod.get("id") or mod_name.lower().replace(" ", "_")
+                mod_desc = mod.get("description", "")
+                records = mod.get("records", [])
+
                 module_id = add_module_metadata(
                     cur,
                     source_id=source_id,
-                    name=mod.get("name", "Default Module"),
-                    description=mod.get("description", ""),
+                    name=mod_name,
+                    description=mod_desc,
                     source_ref=mod.get("sourceRef"),
+                )
+
+                # Sync to schemabreakdown.modules
+                cur.execute(
+                    """
+                    INSERT INTO schemabreakdown.modules (client_name, service_key, display_name, description, record_count)
+                    VALUES (%s, %s, %s, %s, %s)
+                    ON CONFLICT (client_name, service_key) DO UPDATE
+                    SET display_name = EXCLUDED.display_name,
+                        description = EXCLUDED.description,
+                        record_count = EXCLUDED.record_count,
+                        updated_at = NOW();
+                    """,
+                    (client_name, service_key, mod_name, mod_desc, len(records)),
                 )
 
                 for fld in mod.get("fields", []):
                     if not fld.get("included", True):
                         continue
 
+                    source_col = fld.get("sourceName") or fld.get("canonicalName") or fld.get("id") or "field"
+                    disp_name = fld.get("canonicalName") or fld.get("semanticName") or source_col
+                    dt = fld.get("dataType", "string")
+                    st = fld.get("semanticType", "other")
+                    fld_desc = fld.get("description", "")
+                    is_null = fld.get("isNullable", True)
+                    is_mand = bool(fld.get("mandatory", False))
+                    mand_reason = fld.get("mandatoryReason", "")
+                    is_ident = st == "identifier" or bool(re.search(r"(tag|code|id|no|barcode|ref)$", source_col, re.I))
+
                     db_fld_id = add_field_metadata(
                         cur,
                         module_id=module_id,
-                        source_name=fld.get("sourceName") or fld.get("canonicalName") or "field",
-                        canonical_name=fld.get("canonicalName") or "field",
-                        data_type=fld.get("dataType", "string"),
-                        semantic_type=fld.get("semanticType", "other"),
-                        description=fld.get("description", ""),
-                        is_nullable=fld.get("isNullable", True),
+                        source_name=source_col,
+                        canonical_name=disp_name,
+                        data_type=dt,
+                        semantic_type=st,
+                        description=fld_desc,
+                        is_nullable=is_null,
                         source_path=fld.get("sourcePath"),
                     )
                     if fld.get("id"):
                         field_map[fld["id"]] = db_fld_id
 
-                    if fld.get("mandatory"):
-                        add_mandatory_field(cur, db_fld_id, fld.get("mandatoryReason", "Required"))
+                    if is_mand:
+                        add_mandatory_field(cur, db_fld_id, mand_reason or "Required")
 
                     if fld.get("enums"):
                         add_enums(cur, db_fld_id, fld.get("enums"))
 
-                records = mod.get("records", [])
+                    # Sync to schemabreakdown.fields (satisfies FK constraint for relationships)
+                    cur.execute(
+                        """
+                        INSERT INTO schemabreakdown.fields (
+                            client_name, service_key, source_column, display_name, data_type,
+                            semantic_type, description, is_nullable, is_identifier, is_mandatory, mandatory_reason
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (client_name, service_key, source_column) DO UPDATE
+                        SET display_name = EXCLUDED.display_name,
+                            data_type = EXCLUDED.data_type,
+                            semantic_type = EXCLUDED.semantic_type,
+                            description = EXCLUDED.description,
+                            is_nullable = EXCLUDED.is_nullable,
+                            is_identifier = EXCLUDED.is_identifier,
+                            is_mandatory = EXCLUDED.is_mandatory,
+                            mandatory_reason = EXCLUDED.mandatory_reason;
+                        """,
+                        (client_name, service_key, source_col, disp_name, dt, st, fld_desc, is_null, is_ident, is_mand, mand_reason),
+                    )
+
                 if records:
                     add_data_records(cur, source_id, module_id, records)
+                    # Sync to schemabreakdown.client_service_data
+                    for r in records:
+                        if isinstance(r, dict):
+                            cur.execute(
+                                """
+                                INSERT INTO schemabreakdown.client_service_data (client_name, service_key, user_id, data)
+                                VALUES (%s, %s, %s, %s);
+                                """,
+                                (client_name, service_key, user_id, json.dumps(r, default=str)),
+                            )
 
+            # Save confirmed relationships to schemabreakdown.relationships in exact DB format
             for rel in payload.get("relationships", []):
-                from_id = field_map.get(rel.get("fromFieldId"))
-                to_id = field_map.get(rel.get("toFieldId"))
-                if from_id and to_id:
-                    add_relationship(
-                        cur,
-                        source_id=source_id,
-                        from_field_id=from_id,
-                        to_field_id=to_id,
-                        rel_type=rel.get("type", "many_to_one"),
-                        description=rel.get("description", ""),
-                    )
+                from_mod = rel.get("fromModuleId") if (not rel.get("fromModuleName") or str(rel.get("fromModuleName", "")).lower().startswith("sheet")) else (rel.get("fromModuleName") or rel.get("fromModuleId") or "")
+                from_col = rel.get("fromFieldName") or rel.get("fromFieldId") or ""
+                to_mod = rel.get("toModuleId") if (not rel.get("toModuleName") or str(rel.get("toModuleName", "")).lower().startswith("sheet")) else (rel.get("toModuleName") or rel.get("toModuleId") or "")
+                to_col = rel.get("toFieldName") or rel.get("toFieldId") or ""
+
+                from_skey = str(from_mod).lower().replace(" ", "_")
+                to_skey = str(to_mod).lower().replace(" ", "_")
+                rel_type = str(rel.get("type", "many_to_one")).replace("-", "_")
+                if rel_type not in ("many_to_one", "one_to_many", "one_to_one"):
+                    rel_type = "many_to_one"
+
+                status_raw = str(rel.get("status", "approved")).lower()
+                rel_status = "approved" if status_raw in ("approved", "confirmed") else ("rejected" if status_raw == "rejected" else "suggested")
+                rel_desc = rel.get("description", "")
+
+                if from_skey and from_col and to_skey and to_col and not (from_skey == to_skey and from_col == to_col):
+                    try:
+                        cur.execute(
+                            """
+                            INSERT INTO schemabreakdown.relationships (
+                                client_name, from_service_key, from_field, to_service_key, to_field,
+                                relation_type, description, status
+                            )
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (client_name, from_service_key, from_field, to_service_key, to_field) DO UPDATE
+                            SET relation_type = EXCLUDED.relation_type,
+                                description = EXCLUDED.description,
+                                status = EXCLUDED.status;
+                            """,
+                            (client_name, from_skey, from_col, to_skey, to_col, rel_type, rel_desc, rel_status),
+                        )
+                        logger.info("Saved relationship: %s.%s -> %s.%s (%s)", from_skey, from_col, to_skey, to_col, rel_status)
+                    except Exception as e:
+                        logger.warning("Could not insert relationship %s.%s -> %s.%s: %s", from_skey, from_col, to_skey, to_col, e)
 
         logger.info(f"✅ Successfully saved source ID {source_id} to schemabreakdown")
         return {"success": True, "source_id": source_id, "name": payload.get("name")}
