@@ -6,18 +6,17 @@ from app.api.database.postgres_client import get_db_cursor
 logger = logging.getLogger("route_enums")
 enums_router = APIRouter(prefix="/enums", tags=["enums"])
 
-def add_enums(cur, field_id: int, enums: List[Any]):
+def add_enums(cur, client_name: str, service_key: str, source_column: str, enums: List[Any]):
     for item in enums:
         val = item.get("value") if isinstance(item, dict) else str(item)
-        desc = item.get("description") if isinstance(item, dict) else None
-        if val:
+        if val and str(val).strip():
             cur.execute(
                 """
-                INSERT INTO schemabreakdown.enums (field_id, value, description)
-                VALUES (%s, %s, %s)
-                ON CONFLICT (field_id, value) DO NOTHING;
+                INSERT INTO schemabreakdown.enums (client_name, service_key, source_column, enum_value)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (client_name, service_key, source_column, enum_value) DO NOTHING;
                 """,
-                (field_id, str(val), desc),
+                (client_name, service_key, source_column, str(val).strip()),
             )
 
 

@@ -25,11 +25,7 @@ from app.api.database.postgres_client import get_db_cursor
 from app.api.routes.graphql_route import schema, QueryResolver
 from app.api.advance.Understanding_Agent.conversation_memory import conversation_memory
 from app.api.advance.Understanding_Agent.schemas import UnderstandingOutput
-from app.api.advance.Understanding_Agent.prompt import build_system_prompt 
-from app.api.advance.Understanding_Agent.Dynamic.prompt import (
-    build_graphql_translation_prompt,
-    build_answer_synthesis_prompt,
-)
+from app.api.advance.Understanding_Agent.prompt import build_system_prompt
 from app.api.advance.gemini_stream import stream_with_thoughts, history_to_contents
 
 logger = logging.getLogger("advance.understanding")

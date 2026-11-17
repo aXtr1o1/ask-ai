@@ -28,6 +28,8 @@ def _get_llm() -> ChatGoogleGenerativeAI:
 
 class GenerateDescriptionsRequest(BaseModel):
     modules: List[Dict[str, Any]]
+    client_name: Optional[str] = None
+    user_id: Optional[int] = None
 
 
 def format_analyze_user_prompt(
@@ -248,8 +250,12 @@ async def map_relationships(
     return formatted_relationships
 
 
-async def run_description_agent(modules: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Processes all modules through the AI description agent."""
+async def run_description_agent(
+    modules: List[Dict[str, Any]],
+    client_name: Optional[str] = None,
+    user_id: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Processes all modules through the AI description agent, scoped to client_name and user_id."""
     if not modules:
         return {"ok": True, "modules": [], "relationships": []}
 
@@ -259,12 +265,12 @@ async def run_description_agent(modules: List[Dict[str, Any]]) -> Dict[str, Any]
 
     enriched_modules: List[Dict[str, Any]] = []
 
-    # Detect cross-table candidates against existing database tables
+    # Detect cross-table candidates against existing database tables (scoped to this client & user)
     existing_db_modules: List[Dict[str, Any]] = []
     all_candidates: List[Dict[str, Any]] = []
     try:
-        existing_db_modules = fetch_existing_db_modules()
-        logger.info("Fetched %d existing DB modules for relationship mapping", len(existing_db_modules))
+        existing_db_modules = fetch_existing_db_modules(client_name=client_name, user_id=user_id)
+        logger.info("Fetched %d existing DB modules for relationship mapping (client=%s, user_id=%s)", len(existing_db_modules), client_name, user_id)
         for mod in modules:
             cands = detect_candidate_relationships(mod, existing_db_modules)
             all_candidates.extend(cands)

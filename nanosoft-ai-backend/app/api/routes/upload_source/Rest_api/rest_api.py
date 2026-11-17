@@ -322,14 +322,20 @@ async def discover_rest_api_schema(req: TestConnectionRequest):
     return await fetch_rest_api_data(req)
 
 @api_source_router.post("/generate-descriptions")
-async def generate_descriptions_endpoint(req: GenerateDescriptionsRequest):
-    """Invokes the backend AI agent to generate module and field descriptions."""
-    return await run_description_agent(req.modules)
+async def generate_descriptions_endpoint(
+    req: GenerateDescriptionsRequest,
+    client_name: Optional[str] = None,
+    user_id: Optional[int] = None,
+):
+    """Invokes the backend AI agent to generate module and field descriptions scoped to client and user."""
+    target_client = req.client_name or client_name
+    target_user_id = req.user_id or user_id
+    return await run_description_agent(req.modules, client_name=target_client, user_id=target_user_id)
 
 
 @api_source_router.get("/db-modules")
-async def get_db_modules_endpoint():
+async def get_db_modules_endpoint(client_name: Optional[str] = None, user_id: Optional[int] = None):
     """Returns active database modules and their schemas for relationship mapping."""
     from .relation_Db_fetch import fetch_existing_db_modules
-    return {"ok": True, "modules": fetch_existing_db_modules()}
+    return {"ok": True, "modules": fetch_existing_db_modules(client_name=client_name, user_id=user_id)}
 

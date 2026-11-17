@@ -14,8 +14,8 @@ from app.api.database.postgres_client import get_db_cursor
 logger = logging.getLogger("relation_db_fetch")
 
 
-def fetch_existing_db_modules() -> List[Dict[str, Any]]:
-    """Fetches all existing modules and their fields exclusively from schemabreakdown metadata tables."""
+def fetch_existing_db_modules(client_name: Optional[str] = None, user_id: Optional[int] = None) -> List[Dict[str, Any]]:
+    """Fetches all existing modules and their fields exclusively from schemabreakdown metadata tables, scoped by client and user."""
     for attempt in range(2):
         modules: List[Dict[str, Any]] = []
         try:
@@ -37,9 +37,13 @@ def fetch_existing_db_modules() -> List[Dict[str, Any]]:
                              '[]'::jsonb
                            ) AS fields
                     FROM schemabreakdown.modules m
+                    LEFT JOIN schemabreakdown.sources s ON s.client_name = m.client_name AND s.service_key = m.service_key
                     LEFT JOIN schemabreakdown.fields f ON f.service_key = m.service_key AND f.client_name = m.client_name
+                    WHERE (%s IS NULL OR m.client_name = %s)
+                      AND (%s IS NULL OR s.user_id = %s)
                     GROUP BY m.service_key, m.display_name, m.description;
-                    """
+                    """,
+                    (client_name, client_name, user_id, user_id),
                 )
                 for row in cur.fetchall():
                     s_key, d_name, desc, f_list = row
@@ -60,9 +64,12 @@ def fetch_existing_db_modules() -> List[Dict[str, Any]]:
                         SELECT service_key, data,
                                ROW_NUMBER() OVER (PARTITION BY service_key ORDER BY id ASC) as rn
                         FROM schemabreakdown.client_service_data
+                        WHERE (%s IS NULL OR client_name = %s)
+                          AND (%s IS NULL OR user_id = %s)
                     ) sub
                     WHERE rn <= 4;
-                    """
+                    """,
+                    (client_name, client_name, user_id, user_id),
                 )
                 samples_by_key: Dict[str, List[Dict[str, Any]]] = {}
                 for s_key, r_data in cur.fetchall():
@@ -87,6 +94,7 @@ def verify_value_overlap(
     parent_field_name: str,
     child_records: List[Dict[str, Any]],
     child_field_name: str,
+    client_name: Optional[str] = None,
 ) -> float:
     """Verifies what percentage of child field values exist in schemabreakdown.client_service_data."""
     child_values = {
@@ -103,11 +111,11 @@ def verify_value_overlap(
                 """
                 SELECT data->>%s
                 FROM schemabreakdown.client_service_data
-                WHERE LOWER(service_key) = LOWER(%s)
-                   OR LOWER(service_key) = LOWER(REPLACE(%s, ' ', ''))
+                WHERE (LOWER(service_key) = LOWER(%s) OR LOWER(service_key) = LOWER(REPLACE(%s, ' ', '')))
+                  AND (%s IS NULL OR client_name = %s)
                 LIMIT 500;
                 """,
-                (parent_field_name, parent_module_name, parent_module_name),
+                (parent_field_name, parent_module_name, parent_module_name, client_name, client_name),
             )
             parent_values = {str(row[0]).strip() for row in cur.fetchall() if row[0] is not None}
             if not parent_values:
