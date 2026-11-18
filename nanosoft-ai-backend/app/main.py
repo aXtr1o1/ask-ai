@@ -11,7 +11,7 @@ from app.services.chat_websocket_handler import chat_websocket_router
 from app.voiceAgent_endpoint import voice_agent_router
 from app.api.routes.asset_analytics_endpoint import asset_analytics_router
 from app.api.advance.routes.router import advance_router
-from app.api.routes.upload_source.router import source_upload_router
+from app.api.routes.upload_source.Rest_api import api_source_router as source_upload_router
 from app.api.advance_dynamic.routes.router import dynamic_advance_router
 from app.services.dynamic_chat_websocket_handler import dynamic_chat_websocket_router
 from app.api.routes.auth import auth_router
