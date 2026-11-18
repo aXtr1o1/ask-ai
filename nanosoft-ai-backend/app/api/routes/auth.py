@@ -51,7 +51,7 @@ class SignUpRequest(BaseModel):
     full_name: Optional[str] = None
     email: Optional[str] = None
     password: str
-    organization: Optional[str] = "SmartFM Core Facilities"
+    organization: str
 
 
 class LoginRequest(BaseModel):
@@ -65,7 +65,13 @@ class LoginRequest(BaseModel):
 async def signup(payload: SignUpRequest):
     name = (payload.username or payload.full_name or "").strip()
     raw_password = payload.password
-    org = payload.organization.strip() if payload.organization else "SmartFM Core Facilities"
+    org = (payload.organization or "").strip()
+
+    if not org:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Organization name is required.",
+        )
 
     if not name:
         raise HTTPException(

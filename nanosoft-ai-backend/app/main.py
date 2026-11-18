@@ -11,10 +11,11 @@ from app.services.chat_websocket_handler import chat_websocket_router
 from app.voiceAgent_endpoint import voice_agent_router
 from app.api.routes.asset_analytics_endpoint import asset_analytics_router
 from app.api.advance.routes.router import advance_router
-from app.api.routes.upload_source.Rest_api.rest_api import api_source_router
+from app.api.routes.upload_source.router import source_upload_router
+from app.api.advance_dynamic.routes.router import dynamic_advance_router
+from app.services.dynamic_chat_websocket_handler import dynamic_chat_websocket_router
 from app.api.routes.auth import auth_router
 from app.api.routes.source import source_router
-from app.api.routes.graphql_route import graphql_router
 from app.services.schemabreakdown_handler import schemabreakdown_handler_router
 from app.api.database.postgres_client import init_pool, close_pool
 
@@ -58,7 +59,9 @@ chatbot_app.include_router(app_endpoints_router, prefix="/api", tags=["api"])
 chatbot_app.include_router(voice_agent_router, prefix="/api", tags=["voice_agent"])
 chatbot_app.include_router(asset_analytics_router, prefix="/api", tags=["asset_analytics"])
 chatbot_app.include_router(advance_router, prefix="/api", tags=["advance"])
-chatbot_app.include_router(api_source_router, prefix="/api", tags=["api_source"])
+chatbot_app.include_router(source_upload_router, prefix="/api", tags=["upload_source"])
+chatbot_app.include_router(dynamic_advance_router, prefix="/api", tags=["dynamic_advance"])
+chatbot_app.include_router(dynamic_chat_websocket_router, prefix="/api", tags=["dynamic_websocket"])
 chatbot_app.include_router(auth_router, prefix="/api", tags=["auth"])
 chatbot_app.include_router(source_router, prefix="/api", tags=["source"])
 chatbot_app.include_router(schemabreakdown_handler_router, prefix="/api", tags=["schemabreakdown_handler"])

@@ -1,17 +1,17 @@
 """
 SchemaBreakdown Handler Router
 
-Exposes dedicated endpoints for Dynamic (GraphQL JSONB) and Advance (Normal static FM) pipelines
-using the unified Understanding Agent.
+Exposes dedicated WebSocket and HTTP endpoints for Dynamic Iqqra queries
+connecting directly to the Dynamic Normal Service and Schemabreakdown PostgreSQL data.
 """
 import asyncio
 import json
 import logging
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
-from app.api.advance.Understanding_Agent.agent import classify_query
+from app.services.dynamic_normal_service import dynamic_normal_service
 
 logger = logging.getLogger("schemabreakdown_handler")
 schemabreakdown_handler_router = APIRouter(prefix="/schemabreakdown", tags=["schemabreakdown_handler"])
@@ -20,13 +20,15 @@ schemabreakdown_handler_router = APIRouter(prefix="/schemabreakdown", tags=["sch
 class ChatQueryRequest(BaseModel):
     message: str = Field(..., description="User query / natural language prompt")
     session_id: Optional[str] = Field(default="default_session", description="Session ID for conversational memory")
+    client_name: str = Field(..., description="Organization / Client Name")
+    user_id: Optional[int] = Field(default=None, description="User ID for record filtering")
 
 
 @schemabreakdown_handler_router.websocket("/dynamic")
 async def schemabreakdown_ws_dynamic_endpoint(websocket: WebSocket):
     """
-    WebSocket endpoint for real-time Dynamic GraphQL retrieval.
-    Accepts incoming queries from frontend ws:// connection and streams GraphQL-backed answers.
+    WebSocket endpoint for real-time Dynamic Iqqra retrieval.
+    Accepts incoming queries from frontend ws:// connection and streams PostgreSQL-backed answers.
     """
     await websocket.accept()
     logger.info("✅ SchemaBreakdown Dynamic WebSocket connection accepted")
@@ -45,36 +47,84 @@ async def schemabreakdown_ws_dynamic_endpoint(websocket: WebSocket):
 
             user_query = str(data.get("query") or data.get("message") or "").strip()
             session_id = data.get("sessionId") or data.get("session_id") or "default_session"
+            client_name = (data.get("clientName") or data.get("userName") or "").strip()
+            user_name = data.get("subUserName") or data.get("userName") or ""
+            raw_uid = data.get("userId") or data.get("user_id")
+            user_id = int(raw_uid) if raw_uid and str(raw_uid).isdigit() else None
 
             if not user_query:
                 continue
 
+            if not client_name or client_name.lower() in ("anonymous", "null", "undefined"):
+                await websocket.send_text(json.dumps({
+                    "session_id": session_id,
+                    "type": "error",
+                    "response": "Organization is required. Please log in to your account.",
+                    "context_summary": "Missing organization authentication.",
+                }))
+                await websocket.send_text("[DONE]")
+                continue
+
+            logger.info("📩 [SchemaBreakdown WS] query='%s' | client='%s' | user_id=%s | session='%s'",
+                        user_query[:60], client_name, user_id, session_id)
+
             try:
-                result = await asyncio.to_thread(
-                    classify_query,
+                summary_text, data_payload = await dynamic_normal_service.process_dynamic_query(
                     query=user_query,
                     session_id=session_id,
-                    trigger="dynamic",
+                    client_name=client_name,
+                    user_name=user_name,
+                    user_id=user_id,
                 )
-                answer_text = result.get("general_response") or result.get("query_summary") or ""
-                records = result.get("records", [])
+
+                records = (data_payload.get("records") if data_payload else []) or []
+                total_count = (data_payload.get("total_count") if data_payload else len(records)) or len(records)
+                resp_type = (data_payload.get("type") if data_payload else "text") or "text"
+
+                # Format inner response matching frontend extraction expectations
+                if resp_type == "graph":
+                    inner_response = json.dumps({
+                        "type": "graph",
+                        "chart_type": data_payload.get("chart_type", "bar"),
+                        "title": summary_text,
+                        "data": data_payload.get("data", []),
+                    }, default=str)
+                elif records:
+                    inner_response = json.dumps({
+                        "type": "large_dataset",
+                        "context_summary": summary_text,
+                        "records": records,
+                        "total_count": total_count,
+                        "search_context": {
+                            "dataset_name": (data_payload.get("module") or "Data").title(),
+                            "total_count": total_count,
+                            "summary_line": summary_text,
+                        },
+                    }, default=str)
+                else:
+                    inner_response = summary_text
+
                 response_payload = {
                     "session_id": session_id,
-                    "type": "large_dataset" if records else "text",
-                    "context_summary": answer_text,
-                    "response": answer_text,
+                    "type": "graph" if resp_type == "graph" else ("large_dataset" if records else "text"),
+                    "context_summary": summary_text,
+                    "response": inner_response,
                     "records": records,
                     "tableData": records if records else None,
-                    "total": result.get("total", 0),
-                    "count": result.get("count", 0),
-                    "graphql_query": result.get("graphql_query", ""),
-                    "module_breakdown": result.get("module_breakdown", {}),
+                    "total": total_count,
+                    "count": len(records),
                 }
-                await websocket.send_text(json.dumps(response_payload))
+
+                await websocket.send_text(json.dumps(response_payload, default=str))
                 await websocket.send_text("[DONE]")
             except Exception as e:
                 logger.error("[schemabreakdown_handler WS] Error: %s", e, exc_info=True)
-                await websocket.send_text(json.dumps({"session_id": session_id, "type": "error", "response": f"Error: {e}"}))
+                await websocket.send_text(json.dumps({
+                    "session_id": session_id,
+                    "type": "error",
+                    "response": f"Error: {e}",
+                    "context_summary": f"Error: {e}",
+                }))
                 await websocket.send_text("[DONE]")
     except WebSocketDisconnect:
         logger.info("SchemaBreakdown Dynamic WebSocket disconnected")
