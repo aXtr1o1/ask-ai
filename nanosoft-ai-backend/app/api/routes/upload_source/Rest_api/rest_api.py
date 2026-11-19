@@ -33,115 +33,137 @@ class TestConnectionRequest(BaseModel):
     config: ApiConfigSchema
 
 
-def _normalize_url(raw_url: str) -> str:
-    url = raw_url.strip()
+def _validate_url(raw_url: str) -> Optional[str]:
+    """Validates the URL. Returns an error message if missing protocol, or None if valid."""
+    url = (raw_url or "").strip()
+    if not url:
+        return "URL is required. Please provide a valid endpoint URL."
     if not url.startswith("http://") and not url.startswith("https://"):
-        return f"https://{url}"
-    return url
+        return f"Missing protocol for '{url}'. Please add 'https://' or 'http://' before the endpoint URL (e.g. 'https://{url}')."
+    return None
 
 
 def _build_headers(cfg: ApiConfigSchema) -> Dict[str, str]:
     headers: Dict[str, str] = {
         "accept": "*/*",
-        "Content-Type": "application/json",
         "User-Agent": "Nanosoft-Data-Ingestion/2.0",
     }
+    method = (cfg.method or "GET").upper()
+    if method in ("POST", "PUT", "PATCH") and cfg.body is not None:
+        headers["Content-Type"] = "application/json"
+
+    # User-defined headers directly as entered (100% like Postman Headers tab)
     for h in cfg.headers:
         k = h.key.strip()
         if k:
             headers[k] = h.value
 
-    # Auto-normalize Bearer prefix if user enters raw JWT token in header
-    for auth_k in list(headers.keys()):
-        if auth_k.lower() in ("x-auth", "authorization"):
-            token_val = headers[auth_k].strip()
-            if token_val.startswith("eyJ") and not token_val.lower().startswith("bearer "):
-                headers[auth_k] = f"Bearer {token_val}"
-
-    # Sync Authorization and x-auth for full endpoint compatibility
-    if "x-auth" in headers and "Authorization" not in headers:
-        headers["Authorization"] = headers["x-auth"]
-    elif "Authorization" in headers and "x-auth" not in headers:
-        headers["x-auth"] = headers["Authorization"]
-
-    # For SmartFM endpoints, default userid to 1 if not explicitly provided
-    if "smartfm.cloud" in cfg.url.lower() and "userid" not in headers:
-        headers["userid"] = "1"
-
+    # Authentication ( Authorization tab)
     val = (cfg.authValue or "").strip()
-    if val:
-        bearer_val = val if val.startswith("Bearer ") else f"Bearer {val}"
-        headers["x-auth"] = bearer_val
-        headers["Authorization"] = bearer_val
-    elif cfg.authType == "bearer" and val:
-        bearer_val = val if val.startswith("Bearer ") else f"Bearer {val}"
-        headers["x-auth"] = bearer_val
-        headers["Authorization"] = bearer_val
-    elif cfg.authType == "basic" and val:
+    auth_type = (cfg.authType or "none").lower()
+
+    if auth_type == "bearer" and val:
+        headers["Authorization"] = val if val.lower().startswith("bearer ") else f"Bearer {val}"
+    elif auth_type == "basic" and val:
         encoded = base64.b64encode(val.encode("utf-8")).decode("utf-8")
         headers["Authorization"] = f"Basic {encoded}"
-    elif cfg.authType == "api_key" and val:
-        if "X-API-Key" not in headers and "x-api-key" not in headers:
-            headers["X-API-Key"] = val
+    elif auth_type == "api_key" and val:
+        headers.setdefault("X-API-Key", val)
 
     return headers
 
 
-def _resolve_nested_path(data: Any, path: Optional[str]) -> Any:
-    # If path specified by user (e.g. "Output.data" or "data")
+def _resolve_nested_path(data: Any, path: Optional[str] = None) -> Any:
+    """Dynamically resolves records array or object from any arbitrary API payload."""
+    # If path specified by user (e.g. "Output" or "data.items")
     if path and path.strip():
         parts = [p for p in path.strip().replace("[", ".").replace("]", "").split(".") if p]
         current = data
         for p in parts:
             if isinstance(current, dict):
-                current = current.get(p)
+                matched = None
+                p_lower = p.lower()
+                for k, v in current.items():
+                    if k.lower() == p_lower:
+                        matched = v
+                        break
+                current = matched
             elif isinstance(current, list) and p.isdigit():
                 idx = int(p)
                 current = current[idx] if idx < len(current) else None
             else:
-                return None
-        return current
+                return []
+        return current if current is not None else []
 
-    # Auto-detection for SmartFM and standard envelopes
+    if isinstance(data, list):
+        return data
+
     if isinstance(data, dict):
-        if "Output" in data and isinstance(data["Output"], dict):
-            output = data["Output"]
-            if "data" in output and isinstance(output["data"], (list, dict)):
-                return output["data"]
-            return output
+        # 1. Standard REST API envelope candidate keys (case-insensitive)
+        candidates = [
+            "output", "data", "result", "results", "response", "res", "items", "records", "rows",
+            "content", "values", "value", "entities", "payload", "elements",
+            "table", "tables", "list", "datalist", "dataset", "docs", "documents",
+            "entries", "objects", "array", "body", "d"
+        ]
+        for cand in candidates:
+            for k, v in data.items():
+                if k.lower() == cand:
+                    if isinstance(v, list):
+                        return v
+                    if isinstance(v, dict):
+                        nested = _resolve_nested_path(v)
+                        if isinstance(nested, list) and nested:
+                            return nested
 
-        for candidate in ["data", "result", "items", "records"]:
-            if candidate in data and isinstance(data[candidate], (list, dict)):
-                return data[candidate]
+        # 2. Any key holding a list of records 
+        list_candidates = []
+        for k, v in data.items():
+            if isinstance(v, list) and len(v) > 0 and any(isinstance(x, dict) for x in v):
+                list_candidates.append((len(v), v))
+        if list_candidates:
+            list_candidates.sort(key=lambda x: x[0], reverse=True)
+            return list_candidates[0][1]
 
-    return data
+        # 3. Check if any nested sub-dictionary contains a candidate list
+        for k, v in data.items():
+            if isinstance(v, dict):
+                nested = _resolve_nested_path(v)
+                if isinstance(nested, list) and nested and nested != [v]:
+                    return nested
+
+        # 4. Single record dictionary
+        return [data]
+
+    return []
 
 
 @api_source_router.post("/test-connection")
 async def test_rest_api_connection(req: TestConnectionRequest):
     cfg = req.config
-    if not cfg.url or not cfg.url.strip():
-        return {"ok": False, "message": "URL is required.", "latencyMs": 0}
+    err = _validate_url(cfg.url)
+    if err:
+        return {"ok": False, "message": err, "latencyMs": 0}
 
-    target_url = _normalize_url(cfg.url)
+    target_url = cfg.url.strip()
     req_headers = _build_headers(cfg)
     method = cfg.method.upper() if cfg.method else "POST"
 
     # Prepare JSON request body directly from user input
     json_body = None
-    if method == "POST":
+    if method in ("POST", "PUT", "PATCH"):
         if cfg.body is not None and str(cfg.body).strip():
-            if isinstance(cfg.body, str):
+            if isinstance(cfg.body, (dict, list)):
+                json_body = cfg.body
+            elif isinstance(cfg.body, str):
                 try:
                     json_body = json.loads(cfg.body)
                 except Exception as e:
                     logger.warning("User body is not valid JSON string: %s", e)
                     json_body = cfg.body
-            else:
-                json_body = cfg.body
 
     logger.info("📡 Outgoing API Request: %s %s", method, target_url)
-    logger.info("🔑 Headers: %s", {k: v if k not in ["x-auth", "Authorization"] else (v[:18] + "...") for k, v in req_headers.items()})
+    logger.info("🔑 Headers: %s", {k: v if k.lower() != "authorization" else (v[:18] + "...") for k, v in req_headers.items()})
     logger.info("📦 Body: %s", json.dumps(json_body, default=str))
 
     start_time = time.time()
@@ -155,8 +177,12 @@ async def test_rest_api_connection(req: TestConnectionRequest):
 
             if res.status_code >= 400:
                 hint = ""
-                if res.status_code == 403:
+                if res.status_code == 401:
+                    hint = " (401 Unauthorized: Authentication is missing or invalid. Please check your Authorization header or token)"
+                elif res.status_code == 403:
                     hint = " (403 Forbidden: Request unauthorized or insufficient privileges)"
+                elif res.status_code == 404:
+                    hint = " (404 Not Found: Endpoint does not exist. Please check the URL path)"
                 logger.warning("❌ Failed response: %s", res.text[:200])
                 return {
                     "ok": False,
@@ -176,25 +202,21 @@ async def test_rest_api_connection(req: TestConnectionRequest):
 
             resolved = _resolve_nested_path(payload, cfg.recordsPath)
 
-            # Extract top 5 records for logging and return
-            top_5_data: List[Any] = []
-            count = 0
+            records_list: List[Dict[str, Any]] = []
             if isinstance(resolved, list):
-                count = len(resolved)
-                top_5_data = resolved[:5]
+                for item in resolved:
+                    if isinstance(item, dict):
+                        records_list.append(item)
+                    else:
+                        records_list.append({"value": item})
             elif isinstance(resolved, dict):
-                count = len(resolved.keys())
-                top_5_data = [resolved]
-            else:
-                count = 1
-                top_5_data = [resolved]
+                records_list = [resolved]
+            elif resolved is not None:
+                records_list = [{"value": resolved}]
 
-            # Check if SmartFM returned an internal message
-            msg_note = ""
-            if isinstance(payload, dict) and "Output" in payload:
-                st = payload["Output"].get("status", {})
-                if isinstance(st, dict) and st.get("message"):
-                    msg_note = f" — {st['message']}"
+            count = len(records_list)
+            top_5_data = records_list[:5]
+            suggested_name = extract_entity_name_from_url(target_url)
 
             # ── PRINT TOP 5 RECORDS IN BACKEND LOGS ──
             logger.info("=================================================================")
@@ -208,42 +230,61 @@ async def test_rest_api_connection(req: TestConnectionRequest):
 
             return {
                 "ok": True,
-                "message": f"Connected to {host} (HTTP {res.status_code}){msg_note} — {count} records found.",
+                "message": f"Connected to {host} (HTTP {res.status_code}) — {count} records found.",
                 "latencyMs": latency_ms,
                 "top5": top_5_data,
+                "suggestedName": suggested_name,
+                "recordCount": count,
             }
 
+    except httpx.InvalidURL as e:
+        latency_ms = int((time.time() - start_time) * 1000)
+        logger.error("❌ Invalid URL format '%s': %s", target_url, e)
+        return {
+            "ok": False,
+            "message": f"Invalid URL format '{target_url}'. Please check the URL syntax and protocol.",
+            "latencyMs": latency_ms,
+        }
+    except httpx.ConnectError as e:
+        latency_ms = int((time.time() - start_time) * 1000)
+        logger.error("❌ Connection failed to '%s': %s", target_url, e)
+        return {
+            "ok": False,
+            "message": f"Could not connect to '{target_url}'. Please verify the host domain, port, or server status.",
+            "latencyMs": latency_ms,
+        }
     except httpx.TimeoutException:
         latency_ms = int((time.time() - start_time) * 1000)
         logger.error("❌ Connection timed out to %s", target_url)
-        return {"ok": False, "message": "Connection timed out after 15 seconds.", "latencyMs": latency_ms}
+        return {"ok": False, "message": f"Connection timed out after 15 seconds for '{target_url}'.", "latencyMs": latency_ms}
     except Exception as e:
         latency_ms = int((time.time() - start_time) * 1000)
-        logger.error("❌ Network error: %s", str(e))
-        return {"ok": False, "message": f"Network error: {str(e)}", "latencyMs": latency_ms}
+        logger.error("❌ Unexpected error: %s", str(e))
+        return {"ok": False, "message": f"Request failed: {str(e)}", "latencyMs": latency_ms}
 
 @api_source_router.post("/fetch-data")
 async def fetch_rest_api_data(req: TestConnectionRequest):
     cfg = req.config
-    if not cfg.url or not cfg.url.strip():
-        return {"ok": False, "message": "URL is required.", "records": []}
+    err = _validate_url(cfg.url)
+    if err:
+        return {"ok": False, "message": err, "records": [], "latencyMs": 0}
 
-    target_url = _normalize_url(cfg.url)
+    target_url = cfg.url.strip()
     req_headers = _build_headers(cfg)
     method = cfg.method.upper() if cfg.method else "POST"
 
     # Prepare JSON request body directly from user input
     json_body = None
-    if method == "POST":
+    if method in ("POST", "PUT", "PATCH"):
         if cfg.body is not None and str(cfg.body).strip():
-            if isinstance(cfg.body, str):
+            if isinstance(cfg.body, (dict, list)):
+                json_body = cfg.body
+            elif isinstance(cfg.body, str):
                 try:
                     json_body = json.loads(cfg.body)
                 except Exception as e:
                     logger.warning("User body is not valid JSON string: %s", e)
                     json_body = cfg.body
-            else:
-                json_body = cfg.body
 
     start_time = time.time()
     try:
@@ -253,8 +294,12 @@ async def fetch_rest_api_data(req: TestConnectionRequest):
 
             if res.status_code >= 400:
                 hint = ""
-                if res.status_code == 403:
-                    hint = " (403 Forbidden: Request unauthorized or expired x-auth token)"
+                if res.status_code == 401:
+                    hint = " (401 Unauthorized: Authentication is missing or invalid. Please check your Authorization header or token)"
+                elif res.status_code == 403:
+                    hint = " (403 Forbidden: Request unauthorized or insufficient privileges)"
+                elif res.status_code == 404:
+                    hint = " (404 Not Found: Endpoint does not exist. Please check the URL path)"
                 logger.warning("❌ Failed fetch response: %s", res.text[:200])
                 return {
                     "ok": False,
@@ -306,14 +351,42 @@ async def fetch_rest_api_data(req: TestConnectionRequest):
                 "latencyMs": latency_ms,
             }
 
+    except httpx.InvalidURL as e:
+        latency_ms = int((time.time() - start_time) * 1000)
+        logger.error("❌ Invalid URL format '%s': %s", target_url, e)
+        return {
+            "ok": False,
+            "message": f"Invalid URL format '{target_url}'. Please check the URL syntax and protocol.",
+            "records": [],
+            "latencyMs": latency_ms,
+        }
+    except httpx.ConnectError as e:
+        latency_ms = int((time.time() - start_time) * 1000)
+        logger.error("❌ Connection failed to '%s': %s", target_url, e)
+        return {
+            "ok": False,
+            "message": f"Could not connect to '{target_url}'. Please verify the host domain, port, or server status.",
+            "records": [],
+            "latencyMs": latency_ms,
+        }
     except httpx.TimeoutException:
         latency_ms = int((time.time() - start_time) * 1000)
         logger.error("❌ Connection timed out to %s", target_url)
-        return {"ok": False, "message": "Connection timed out after 30 seconds.", "records": [], "latencyMs": latency_ms}
+        return {
+            "ok": False,
+            "message": f"Connection timed out after 30 seconds for '{target_url}'.",
+            "records": [],
+            "latencyMs": latency_ms,
+        }
     except Exception as e:
         latency_ms = int((time.time() - start_time) * 1000)
-        logger.error("❌ Network error: %s", str(e))
-        return {"ok": False, "message": f"Network error: {str(e)}", "records": [], "latencyMs": latency_ms}
+        logger.error("❌ Unexpected error fetching '%s': %s", target_url, str(e))
+        return {
+            "ok": False,
+            "message": f"Request failed: {str(e)}",
+            "records": [],
+            "latencyMs": latency_ms,
+        }
 
 
 @api_source_router.post("/discover")

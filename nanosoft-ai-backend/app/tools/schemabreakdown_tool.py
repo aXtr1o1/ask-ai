@@ -43,8 +43,8 @@ def query_dynamic_records(
                 })
 
     logger.info(
-        "🔍 [dynamic_tool] Querying client='%s' service='%s' | filters=%d | limit=%s | sort=%s",
-        client_name, service_key, len(structured_filters), limit, sort_by
+        "🔍 [dynamic_tool] Querying client='%s' service='%s' | user_id=%s | filters=%d | limit=%s | sort=%s",
+        client_name, service_key, user_id, len(structured_filters), limit, sort_by
     )
 
     try:
@@ -78,7 +78,10 @@ def query_dynamic_records(
             return {"p_list": [], "p_count": 0}
 
     except Exception as e:
-        logger.error("❌ [dynamic_tool] Query failed for client='%s' service='%s': %s", client_name, service_key, e)
+        logger.error(
+            "❌ [dynamic_tool] Query failed for client='%s' service='%s' user_id=%s: %s",
+            client_name, service_key, user_id, e
+        )
         return {"p_list": [], "p_count": 0}
 
 
