@@ -50,7 +50,7 @@ def fetch_existing_db_modules(client_name: Optional[str] = None, user_id: Option
                     parsed_fields = f_list if isinstance(f_list, list) else json.loads(f_list)
                     modules.append({
                         "id": s_key,
-                        "name": s_key if (not d_name or d_name.lower().startswith("sheet")) else d_name,
+                        "name": d_name or s_key,
                         "description": desc or "",
                         "fields": parsed_fields,
                         "isExistingDb": True,

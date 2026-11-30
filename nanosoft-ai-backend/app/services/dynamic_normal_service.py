@@ -9,7 +9,7 @@ from langchain_core.messages import HumanMessage
 
 from app.config import settings
 from app.api.advance_dynamic.Understanding_Agent.agent import classify_dynamic_query
-from app.api.advance_dynamic.catalog import get_client_metadata, get_client_enum_block
+from app.api.advance_dynamic.catalog import get_client_metadata, get_client_enum_block, get_client_module_fields_map
 from app.tools.schemabreakdown_tool import query_dynamic_records
 from app.api.advance_dynamic.execution_agent.tools.tool_helpers import _safe_apply, _clean_records
 from app.prompts.dynamic_system_prompt import (
@@ -78,6 +78,56 @@ class DynamicNormalService:
                 "limit": None, "response_type": "table"
             }
 
+    def _generate_context_briefing(
+        self,
+        query: str,
+        client_name: str,
+        module: str,
+        total_count: int,
+        records: List[Dict[str, Any]],
+    ) -> str:
+        """
+        Synthesizes a concise 3 to 4 line operational briefing explaining the query results
+        grounded in the dataset purpose, field definitions, and sample retrieved records.
+        """
+        if total_count == 0 or not records:
+            return f"No matching records found in **{module}**."
+
+        catalog = get_client_module_fields_map(client_name)
+        mod_info = catalog.get(module, {})
+        module_desc = mod_info.get("description", "")
+        field_descs = mod_info.get("fields") or {}
+
+        fields_summary = "\n".join(f"  - {col}: {desc}" for col, desc in list(field_descs.items())[:15])
+        sample_json = json.dumps(records[:5], default=str)
+
+        prompt = (
+            f"You are Iqqra, an in-app data assistant.\n"
+            f"Synthesize a concise, informative, and naturally flowing operational briefing answering the user's question, "
+            f"strictly grounded in the retrieved dataset and its schema definitions.\n\n"
+            f"USER QUESTION: \"{query}\"\n"
+            f"DATASET: {module}\n"
+            f"DATASET PURPOSE: {module_desc}\n"
+            f"TOTAL MATCHING RECORDS: {total_count}\n\n"
+            f"FIELD DEFINITIONS:\n{fields_summary}\n\n"
+            f"SAMPLE RETRIEVED RECORDS:\n{sample_json}\n\n"
+            f"INSTRUCTIONS:\n"
+            f"1. Write a single, cohesive paragraph (2 to 3 sentences total).\n"
+            f"2. Begin by clearly stating the total matching records found (e.g. 'There are **{total_count}** {module} registered in the system.').\n"
+            f"3. In the same paragraph, provide 1 to 2 insightful sentences explaining what these records represent based on the dataset purpose, common statuses, categories, or key attributes visible in the retrieved records.\n"
+            f"4. Let the sentences flow naturally in one continuous paragraph—do NOT insert line breaks between sentences.\n"
+            f"5. Output text only. No markdown tables, no raw JSON, no preamble, no filler.\n"
+        )
+
+        ai_msg = self.model.invoke([HumanMessage(content=prompt)])
+        content = ai_msg.content
+        if isinstance(content, list):
+            content = " ".join(str(c.get("text", c)) if isinstance(c, dict) else str(c) for c in content)
+        return str(content).strip()
+        # Fallback hashed out to fail fast and surface real errors directly:
+        # except Exception as e:
+        #     return f"There are **{total_count}** matching records in **{module}**."
+
     async def process_dynamic_query(
         self,
         query: str,
@@ -127,13 +177,7 @@ class DynamicNormalService:
         target_mod = modules[0]
         payload = self._extract_payload(query_summary, client_name, target_mod)
         filters = payload.get("filters") or {}
-        user_limit = payload.get("limit")
-        if user_limit:
-            limit = user_limit
-        elif payload.get("aggregate") or payload.get("group_by") or payload.get("date_filters"):
-            limit = 5000
-        else:
-            limit = 200
+        limit = payload.get("limit")
 
         sort_by = payload.get("sort_by")
         sort_dir = payload.get("sort_dir") or "DESC"
@@ -210,7 +254,7 @@ class DynamicNormalService:
                     "type": "graph" if payload.get("response_type") == "graph" else "table",
                     "module": target_mod,
                     "total_count": total_count,
-                    "records": records[:100],
+                    "records": records,
                 }
                 return summary_text, data_payload
             except Exception as e:
@@ -219,7 +263,20 @@ class DynamicNormalService:
         # Case B: Total aggregation across dataset without grouping (e.g. total count, total revenue)
         if agg:
             if agg == "COUNT":
-                return f"There are **{total_count}** matching records in **{target_mod}**.", None
+                summary_text = self._generate_context_briefing(
+                    query=query,
+                    client_name=client_name,
+                    module=target_mod,
+                    total_count=total_count,
+                    records=records,
+                )
+                data_payload = {
+                    "type": "count",
+                    "module": target_mod,
+                    "total_count": total_count,
+                    "records": [],
+                }
+                return summary_text, data_payload
             if resolved_agg_field and agg in ("SUM", "AVG", "MIN", "MAX"):
                 try:
                     num_series = pd.to_numeric(df[resolved_agg_field], errors="coerce").dropna()
@@ -243,9 +300,15 @@ class DynamicNormalService:
             "type": "graph" if payload.get("response_type") == "graph" else "table",
             "module": target_mod,
             "total_count": total_count,
-            "records": records[:100],
+            "records": records,
         }
-        summary_text = f"Found **{total_count}** records in **{target_mod}**:"
+        summary_text = self._generate_context_briefing(
+            query=query,
+            client_name=client_name,
+            module=target_mod,
+            total_count=total_count,
+            records=records,
+        )
         return summary_text, data_payload
 
 

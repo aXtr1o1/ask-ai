@@ -9,9 +9,11 @@ from pydantic import BaseModel, Field
 
 from .schema_inference import infer_schema_from_records, extract_entity_name_from_url
 from .Analyze_ai import GenerateDescriptionsRequest, run_description_agent
-
+from .csv import csv_source_router
+from .Excel import excel_source_router
 logger = logging.getLogger("api_source")
-api_source_router = APIRouter(prefix="/source", tags=["upload_source"])
+api_source_router = APIRouter(prefix="/source")
+rest_api_router = APIRouter(tags=["SchemaBreakdown : rest_api"])
 
 
 class HeaderItem(BaseModel):
@@ -30,7 +32,8 @@ class ApiConfigSchema(BaseModel):
 
 
 class TestConnectionRequest(BaseModel):
-    config: ApiConfigSchema
+    config: Optional[ApiConfigSchema] = None
+    configs: Optional[List[ApiConfigSchema]] = None
 
 
 def _validate_url(raw_url: str) -> Optional[str]:
@@ -138,9 +141,27 @@ def _resolve_nested_path(data: Any, path: Optional[str] = None) -> Any:
     return []
 
 
-@api_source_router.post("/test-connection")
+@rest_api_router.post("/test-connection")
 async def test_rest_api_connection(req: TestConnectionRequest):
-    cfg = req.config
+    # If multiple endpoints provided, test each one by one using existing logic
+    if req.configs and len(req.configs) > 1:
+        results = []
+        all_ok = True
+        for c in req.configs:
+            sub_res = await test_rest_api_connection(TestConnectionRequest(config=c))
+            results.append({"url": c.url, **sub_res})
+            if not sub_res.get("ok"):
+                all_ok = False
+        return {
+            "ok": all_ok,
+            "message": "All endpoints connected successfully." if all_ok else "One or more endpoints failed to connect.",
+            "results": results,
+        }
+
+    cfg = req.config or (req.configs[0] if req.configs else None)
+    if not cfg:
+        return {"ok": False, "message": "Endpoint configuration is required.", "latencyMs": 0}
+
     err = _validate_url(cfg.url)
     if err:
         return {"ok": False, "message": err, "latencyMs": 0}
@@ -262,8 +283,10 @@ async def test_rest_api_connection(req: TestConnectionRequest):
         logger.error("❌ Unexpected error: %s", str(e))
         return {"ok": False, "message": f"Request failed: {str(e)}", "latencyMs": latency_ms}
 
-@api_source_router.post("/fetch-data")
+@rest_api_router.post("/fetch-data")
 async def fetch_rest_api_data(req: TestConnectionRequest):
+    if not req.config:
+        return {"ok": False, "message": "Endpoint configuration is required.", "records": [], "latencyMs": 0}
     cfg = req.config
     err = _validate_url(cfg.url)
     if err:
@@ -389,12 +412,12 @@ async def fetch_rest_api_data(req: TestConnectionRequest):
         }
 
 
-@api_source_router.post("/discover")
+@rest_api_router.post("/discover")
 async def discover_rest_api_schema(req: TestConnectionRequest):
     """Directly fetch records and dynamically discover schema in Python backend."""
     return await fetch_rest_api_data(req)
 
-@api_source_router.post("/generate-descriptions")
+@rest_api_router.post("/generate-descriptions")
 async def generate_descriptions_endpoint(
     req: GenerateDescriptionsRequest,
     client_name: Optional[str] = None,
@@ -406,9 +429,13 @@ async def generate_descriptions_endpoint(
     return await run_description_agent(req.modules, client_name=target_client, user_id=target_user_id)
 
 
-@api_source_router.get("/db-modules")
+@rest_api_router.get("/db-modules")
 async def get_db_modules_endpoint(client_name: Optional[str] = None, user_id: Optional[int] = None):
     """Returns active database modules and their schemas for relationship mapping."""
     from .relation_Db_fetch import fetch_existing_db_modules
     return {"ok": True, "modules": fetch_existing_db_modules(client_name=client_name, user_id=user_id)}
+
+api_source_router.include_router(rest_api_router)
+api_source_router.include_router(csv_source_router)
+api_source_router.include_router(excel_source_router)
 

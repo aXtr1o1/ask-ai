@@ -34,25 +34,58 @@ def get_client_modules(client_name: str) -> list[str]:
 # MODULE → FIELD NAMES MAP — replaces MODULE_FIELDS dict
 # =============================================================================
 
-def get_client_module_fields_map(client_name: str) -> dict[str, list[str]]:
+def get_client_module_fields_map(client_name: str) -> dict[str, dict]:
     """
-    Return { service_key: [source_column, ...] } for all modules of this client.
-    Identical shape to the static MODULE_FIELDS dict.
+    Return dataset catalog with service_key descriptions and source_column descriptions.
+    Shape:
+    {
+        service_key: {
+            "description": module_description,
+            "fields": {
+                source_column: column_description,
+                ...
+            }
+        }
+    }
     """
     try:
         with get_db_cursor() as cur:
+            # 1. Fetch service keys and their dataset descriptions (omitting display_name)
             cur.execute(
                 """
-                SELECT service_key, source_column
-                FROM schemabreakdown.fields
+                SELECT service_key, description
+                FROM schemabreakdown.modules
                 WHERE LOWER(client_name) = LOWER(%s)
-                ORDER BY service_key, source_column
+                ORDER BY service_key;
                 """,
                 (client_name,),
             )
-            result: dict[str, list[str]] = {}
-            for service_key, source_column in cur.fetchall():
-                result.setdefault(service_key, []).append(source_column)
+            module_rows = cur.fetchall()
+
+            # 2. Fetch source columns and their column descriptions
+            cur.execute(
+                """
+                SELECT service_key, source_column, description
+                FROM schemabreakdown.fields
+                WHERE LOWER(client_name) = LOWER(%s)
+                ORDER BY service_key, source_column;
+                """,
+                (client_name,),
+            )
+            field_rows = cur.fetchall()
+
+            result: dict[str, dict] = {}
+            for skey, mdesc in module_rows:
+                result[skey] = {
+                    "description": mdesc or f"Dataset for {skey}",
+                    "fields": {},
+                }
+
+            for skey, col, fdesc in field_rows:
+                if skey not in result:
+                    result[skey] = {"description": f"Dataset for {skey}", "fields": {}}
+                result[skey]["fields"][col] = fdesc or col
+
             return result
     except Exception as e:
         logger.error("[catalog] get_client_module_fields_map failed for %s: %s", client_name, e)
@@ -209,6 +242,7 @@ def get_client_relationships(client_name: str, modules: list[str] | None = None)
                 SELECT from_service_key, from_field, to_service_key, to_field, relation_type, description
                 FROM schemabreakdown.relationships
                 WHERE LOWER(client_name) = LOWER(%s)
+                  AND (status IS NULL OR LOWER(status) <> 'rejected')
             """
             params = [client_name]
             if modules:

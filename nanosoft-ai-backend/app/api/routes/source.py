@@ -72,12 +72,16 @@ def save_source_endpoint(payload: Dict[str, Any], user_id: Optional[int] = Query
             user_id = int(u_id)
 
             field_map = {}
+            module_skey_map = {}
             for mod in payload.get("modules", []):
                 if not mod.get("included", True):
                     continue
 
                 mod_name = mod.get("name", "Default Module")
                 service_key = (mod.get("service_key") or mod.get("serviceKey") or mod.get("name") or mod.get("id") or "module").lower().replace(" ", "_")
+                for mod_ref in (mod.get("id"), mod_name, mod.get("service_key"), mod.get("serviceKey"), service_key):
+                    if mod_ref:
+                        module_skey_map.setdefault(str(mod_ref).strip().lower(), service_key)
                 mod_desc = mod.get("description", "")
                 records = mod.get("records", [])
 
@@ -185,6 +189,10 @@ def save_source_endpoint(payload: Dict[str, Any], user_id: Optional[int] = Query
                     if fld.get("enums"):
                         add_enums(cur, client_name, service_key, source_col, fld.get("enums"))
 
+                    for fld_ref in (fld.get("id"), source_col, fld.get("source_column"), disp_name):
+                        if fld_ref:
+                            field_map.setdefault((service_key, str(fld_ref).strip().lower()), source_col)
+
                 if records:
                     # Clear stale records on re-upload for this client & service_key
                     try:
@@ -206,15 +214,27 @@ def save_source_endpoint(payload: Dict[str, Any], user_id: Optional[int] = Query
                                 (client_name, service_key, user_id, json.dumps(r, default=str)),
                             )
 
+            def _resolve_endpoint(mod_id: Any, mod_name: Any, fld_id: Any, fld_name: Any) -> tuple[str, str]:
+                skey = (
+                    module_skey_map.get(str(mod_id or "").strip().lower())
+                    or module_skey_map.get(str(mod_name or "").strip().lower())
+                    or str(mod_name or mod_id or "").strip().lower().replace(" ", "_")
+                )
+                col = (
+                    field_map.get((skey, str(fld_id or "").strip().lower()))
+                    or field_map.get((skey, str(fld_name or "").strip().lower()))
+                    or str(fld_name or fld_id or "").strip()
+                )
+                return skey, col
+
             # Save confirmed relationships to schemabreakdown.relationships in exact DB format
             for rel in payload.get("relationships", []):
-                from_mod = rel.get("fromModuleId") if (not rel.get("fromModuleName") or str(rel.get("fromModuleName", "")).lower().startswith("sheet")) else (rel.get("fromModuleName") or rel.get("fromModuleId") or "")
-                from_col = rel.get("fromFieldName") or rel.get("fromFieldId") or ""
-                to_mod = rel.get("toModuleId") if (not rel.get("toModuleName") or str(rel.get("toModuleName", "")).lower().startswith("sheet")) else (rel.get("toModuleName") or rel.get("toModuleId") or "")
-                to_col = rel.get("toFieldName") or rel.get("toFieldId") or ""
-
-                from_skey = str(from_mod).lower().replace(" ", "_")
-                to_skey = str(to_mod).lower().replace(" ", "_")
+                from_skey, from_col = _resolve_endpoint(
+                    rel.get("fromModuleId"), rel.get("fromModuleName"), rel.get("fromFieldId"), rel.get("fromFieldName")
+                )
+                to_skey, to_col = _resolve_endpoint(
+                    rel.get("toModuleId"), rel.get("toModuleName"), rel.get("toFieldId"), rel.get("toFieldName")
+                )
                 rel_type = str(rel.get("type", "many_to_one")).replace("-", "_")
                 if rel_type not in ("many_to_one", "one_to_many", "one_to_one"):
                     rel_type = "many_to_one"
@@ -479,19 +499,35 @@ def delete_source_endpoint(source_id: str, client_name: Optional[str] = Query(No
         c_name = client_name.strip()
         with get_db_cursor(commit=True) as cur:
             cur.execute(
-                "DELETE FROM schemabreakdown.client_service_data WHERE LOWER(client_name) = LOWER(%s) AND LOWER(service_key) = LOWER(%s);",
-                (c_name, source_id),
-            )
-            cur.execute(
                 "DELETE FROM schemabreakdown.sources WHERE LOWER(client_name) = LOWER(%s) AND LOWER(service_key) = LOWER(%s) RETURNING service_key;",
                 (c_name, source_id),
             )
-            if not cur.fetchone():
+            row = cur.fetchone()
+            if not row:
                 cur.execute(
-                    "DELETE FROM schemabreakdown.sources WHERE LOWER(client_name) = LOWER(%s) AND LOWER(name) = LOWER(%s) RETURNING service_key;",
+                    """
+                    DELETE FROM schemabreakdown.sources
+                    WHERE (client_name, service_key) = (
+                        SELECT client_name, service_key
+                        FROM schemabreakdown.sources
+                        WHERE LOWER(client_name) = LOWER(%s) AND LOWER(name) = LOWER(%s)
+                        ORDER BY updated_at DESC
+                        LIMIT 1
+                    )
+                    RETURNING service_key;
+                    """,
                     (c_name, source_id),
                 )
-        return {"success": True, "deletedId": source_id}
+                row = cur.fetchone()
+
+            target_key = row[0] if row else source_id
+            cur.execute(
+                "DELETE FROM schemabreakdown.client_service_data WHERE LOWER(client_name) = LOWER(%s) AND LOWER(service_key) = LOWER(%s);",
+                (c_name, target_key),
+            )
+            if not row and cur.rowcount == 0:
+                raise HTTPException(status_code=404, detail=f"Source '{source_id}' not found.")
+        return {"success": True, "deletedId": target_key}
     except HTTPException:
         raise
     except Exception as e:
