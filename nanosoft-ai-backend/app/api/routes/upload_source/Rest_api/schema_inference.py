@@ -1,7 +1,7 @@
 import re
 import uuid
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs
 
 from .enum_fetch import enrich_fields_with_pandas_enums
 
@@ -82,18 +82,50 @@ def to_title_case(name: str) -> str:
 
 
 def extract_entity_name_from_url(raw_url: str) -> str:
-    """Derives a clean entity/module name from an API URL endpoint."""
+    """Derives a clean, dynamic entity/module name from an API URL endpoint."""
     try:
         parsed = urlparse(raw_url)
+        # 1. Check query parameters (e.g. ?entity=Asset or ?table=Building or ?model=Customer)
+        if parsed.query:
+            qs = parse_qs(parsed.query)
+            for param in ["entity", "table", "model", "resource", "name", "type", "collection", "endpoint"]:
+                if param in qs and qs[param] and qs[param][0].strip():
+                    val = qs[param][0].strip()
+                    val = re.sub(r"[^a-zA-Z0-9]+", " ", val).title()
+                    if val:
+                        return val
+
+        # 2. Check path segments (skipping versioning & generic api prefixes)
         path_parts = [p for p in parsed.path.split("/") if p]
-        if path_parts:
-            last = path_parts[-1]
-            # Strip common action prefixes: get, list, fetch, query
-            cleaned = re.sub(r"^(get|list|fetch|query)_?", "", last, flags=re.IGNORECASE)
-            if len(cleaned) > 1:
-                return cleaned.capitalize()
-            return last.capitalize()
-        return parsed.hostname or "REST API"
+        clean_parts = []
+        for p in path_parts:
+            cleaned_p = re.sub(r"\.(json|aspx|php|html|jsp|action)$", "", p, flags=re.IGNORECASE)
+            if re.match(r"^(api|v\d+|rest|v\d+\.\d+|service|services|app)$", cleaned_p, flags=re.IGNORECASE):
+                continue
+            clean_parts.append(cleaned_p)
+
+        if not clean_parts:
+            host = parsed.hostname or "REST API"
+            return host.replace("www.", "").split(".")[0].capitalize()
+
+        # 3. Handle IDs and generic action endpoints (e.g. /buildings/101 or /buildings/get_all)
+        generic_actions = {"get", "list", "fetch", "query", "search", "all", "getall", "get_all", "listall", "list_all", "select", "export", "download", "find", "read", "index"}
+        target = clean_parts[-1]
+        is_id = bool(re.match(r"^\d+$|^[0-9a-fA-F-]{32,}$", target))
+        if (target.lower() in generic_actions or is_id) and len(clean_parts) > 1:
+            target = clean_parts[-2]
+
+        # Strip action prefixes (e.g. GetBuildingList -> BuildingList)
+        target = re.sub(r"^(get|list|fetch|query|select|export|search|find|read)_?", "", target, flags=re.IGNORECASE)
+        # Strip common trailing suffixes (e.g. BuildingList -> Building)
+        target = re.sub(r"(_?(list|all|records|data|details|table))$", "", target, flags=re.IGNORECASE)
+
+        # Convert camelCase, PascalCase, or snake_case to Title Case
+        s = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", target)
+        s = re.sub(r"[^a-zA-Z0-9]+", " ", s).strip()
+        words = [w.capitalize() for w in s.split() if w]
+        result = " ".join(words)
+        return result if result else (parsed.hostname or "REST API")
     except Exception:
         return "REST API"
 

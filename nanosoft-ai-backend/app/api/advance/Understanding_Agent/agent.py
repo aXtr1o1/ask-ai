@@ -13,6 +13,8 @@ Thought tokens are streamed in real-time via thought_callback.
 import logging
 import time
 
+import re
+from typing import Any, Dict, List, Optional
 from google import genai
 from google.genai import types
 import json as _json
@@ -20,7 +22,7 @@ import json as _json
 from app.config import settings
 from app.api.advance.Understanding_Agent.conversation_memory import conversation_memory
 from app.api.advance.Understanding_Agent.schemas import UnderstandingOutput
-from app.api.advance.Understanding_Agent.prompt import build_system_prompt
+from app.api.advance.Understanding_Agent.prompt import build_system_prompt 
 from app.api.advance.gemini_stream import stream_with_thoughts, history_to_contents
 
 logger = logging.getLogger("advance.understanding")
@@ -47,7 +49,7 @@ def classify_query(
       intent, query_summary, modules, response_format, user_specified_format,
       web_search_summary, general_response, thought, latency
     """
-    logger.info("[Understanding Agent] query    : %s", query)
+    logger.info("[Understanding Agent] query: %s", query)
     start_total = time.perf_counter()
 
     config = types.GenerateContentConfig(

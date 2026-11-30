@@ -1,6 +1,6 @@
 """
 Authentication routes for IQQRA AI and SmartFM platform.
-Handles user registration, credential verification, and sessions using public.iqqra_auth_users.
+Handles user registration, credential verification, and sessions using schemabreakdown.iqqra_auth_users.
 Supports authentication via Username or Email.
 """
 import logging
@@ -51,7 +51,7 @@ class SignUpRequest(BaseModel):
     full_name: Optional[str] = None
     email: Optional[str] = None
     password: str
-    organization: Optional[str] = "SmartFM Core Facilities"
+    organization: str
 
 
 class LoginRequest(BaseModel):
@@ -65,7 +65,13 @@ class LoginRequest(BaseModel):
 async def signup(payload: SignUpRequest):
     name = (payload.username or payload.full_name or "").strip()
     raw_password = payload.password
-    org = payload.organization.strip() if payload.organization else "SmartFM Core Facilities"
+    org = (payload.organization or "").strip()
+
+    if not org:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Organization name is required.",
+        )
 
     if not name:
         raise HTTPException(
@@ -98,7 +104,7 @@ async def signup(payload: SignUpRequest):
             # Check if username or email already exists
             cur.execute(
                 """
-                SELECT id FROM public.iqqra_auth_users 
+                SELECT id FROM schemabreakdown.iqqra_auth_users 
                 WHERE LOWER(full_name) = LOWER(%s) OR LOWER(email) = LOWER(%s) 
                 LIMIT 1;
                 """,
@@ -113,7 +119,7 @@ async def signup(payload: SignUpRequest):
             # Insert new user
             cur.execute(
                 """
-                INSERT INTO public.iqqra_auth_users (full_name, email, password_hash, organization, is_active)
+                INSERT INTO schemabreakdown.iqqra_auth_users (full_name, email, password_hash, organization, is_active)
                 VALUES (%s, %s, %s, %s, TRUE)
                 RETURNING id, full_name, email, organization, created_at;
                 """,
@@ -163,7 +169,7 @@ async def login(payload: LoginRequest):
             cur.execute(
                 """
                 SELECT id, full_name, email, password_hash, organization, is_active
-                FROM public.iqqra_auth_users
+                FROM schemabreakdown.iqqra_auth_users
                 WHERE LOWER(full_name) = LOWER(%s) OR LOWER(email) = LOWER(%s)
                 LIMIT 1;
                 """,
@@ -196,7 +202,7 @@ async def login(payload: LoginRequest):
 
             # Update last_login_at timestamp
             cur.execute(
-                "UPDATE public.iqqra_auth_users SET last_login_at = CURRENT_TIMESTAMP WHERE id = %s;",
+                "UPDATE schemabreakdown.iqqra_auth_users SET last_login_at = CURRENT_TIMESTAMP WHERE id = %s;",
                 (user_id,),
             )
 

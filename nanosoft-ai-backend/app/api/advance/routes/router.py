@@ -7,6 +7,7 @@ from fastapi.responses import StreamingResponse
 
 from app.api.advance.schemas import AdvanceAskRequest
 from app.api.advance.service.service import stream_advance_pipeline
+from app.api.advance_dynamic.service.service import stream_dynamic_advance_pipeline
 from app.services.chat_websocket_handler import MAX_AUDIO_BYTES
 from app.services.audio_service import get_audio_duration_seconds, convert_audio_to_text
 from app.services.user_profile_service import (
@@ -34,8 +35,21 @@ advance_router = APIRouter()
 async def advance_ask_ai(request: AdvanceAskRequest) -> StreamingResponse:
     query      = request.query.strip()
     session_id = request.session_id.strip()
+    c_name     = (request.client_name or "").strip()
 
-    logger.info("[advance/ask-ai] ▶ SSE REQUEST | session=%s | query=%s", session_id, query)
+    # Route to Dynamic Advance Pipeline when client_name is provided
+    if c_name and c_name.lower() not in ("null", "undefined", "none"):
+        logger.info("[advance/ask-ai] ▶ Routing to DYNAMIC advance pipeline | client=%s | session=%s", c_name, session_id)
+        return StreamingResponse(
+            stream_dynamic_advance_pipeline(query, session_id, c_name, request.user_name, request.user_id),
+            media_type = "text/event-stream",
+            headers    = {
+                "Cache-Control":     "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    logger.info("[advance/ask-ai] ▶ SSE REQUEST (Static) | session=%s | query=%s", session_id, query)
 
     return StreamingResponse(
         stream_advance_pipeline(query, session_id, request.user_name, request.user_id),
@@ -61,11 +75,13 @@ async def advance_ask_ai_audio(
     session_id: str = Form(...),
     user_name: str = Form(default=""),
     user_id: str = Form(default=""),
+    client_name: str = Form(default=""),
     audio_seconds: float | None = Form(default=None),
 ) -> StreamingResponse:
-    session_id = session_id.strip()
-    user_name  = user_name.strip()
-    user_id    = user_id.strip()
+    session_id  = session_id.strip()
+    user_name   = user_name.strip()
+    user_id     = user_id.strip()
+    client_name = client_name.strip()
 
     logger.info("[advance/ask-ai/audio] ▶ SSE REQUEST | session=%s | filename=%s", session_id, file.filename)
 
@@ -180,6 +196,17 @@ async def advance_ask_ai_audio(
         raise HTTPException(status_code=500, detail=str(exc))
 
     # Start the SSE streaming advance pipeline
+    if client_name and client_name.lower() not in ("null", "undefined", "none"):
+        logger.info("[advance/ask-ai/audio] ▶ Routing to DYNAMIC advance pipeline | client=%s | session=%s", client_name, session_id)
+        return StreamingResponse(
+            stream_dynamic_advance_pipeline(query, session_id, client_name, user_name, user_id),
+            media_type = "text/event-stream",
+            headers    = {
+                "Cache-Control":     "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
     return StreamingResponse(
         stream_advance_pipeline(query, session_id, user_name, user_id),
         media_type = "text/event-stream",

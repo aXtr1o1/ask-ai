@@ -43,6 +43,7 @@ from app.tools.facility_tools import (
     ASSETS, ASSET_WARRANTY, PPM, BDM, FA, SB, CONTRACT, EMPLOYEE, LOCATION, BUILDING, FLOOR, SPOT,
     ASSET_FREQUENCY, ASSET_SPARE_PARTS, CONTRACT_HIERARCHY, EMP_DEPLOYMENT, SUB_COMPONENT,
 )
+from app.tools.schemabreakdown_tool import schemabreakdown_tool
 from app.services.langchain_tool_paths import LangChainToolPathsMixin
 from app.services.langchain_response_builder import LangChainResponseBuilderMixin
 from app.prompts.system_prompt import get_level_check_prompt, get_payload_prompt

@@ -4,10 +4,11 @@ from typing import TypedDict, Optional
 
 # ── API Request ───────────────────────────────────────────────────────────────
 class AdvanceAskRequest(BaseModel):
-    query:      str = Field(..., description="The user's question or query")
-    session_id: str = Field(..., description="Unique session identifier")
-    user_name:  str = Field(default="", description="The user's name from frontend")
-    user_id:    str = Field(default="", description="The user's ID from frontend")
+    query:       str = Field(..., description="The user's question or query")
+    session_id:  str = Field(..., description="Unique session identifier")
+    user_name:   str = Field(default="", description="The user's name from frontend")
+    user_id:     str = Field(default="", description="The user's ID from frontend")
+    client_name: Optional[str] = Field(default=None, description="Organization / tenant client name for dynamic mode")
 
 
 # ── Internal Pipeline State ───────────────────────────────────────────────────
