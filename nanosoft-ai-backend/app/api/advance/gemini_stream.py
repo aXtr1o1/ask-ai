@@ -22,6 +22,7 @@ Usage (free text):
         thought_cb= lambda chunk: q.put(chunk),
     )
 """
+import json
 import logging
 import re
 from typing import Callable
@@ -104,11 +105,14 @@ def stream_with_thoughts(
 
     # Strip markdown fences the model sometimes wraps JSON in
     full_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", full_text.strip(), flags=re.MULTILINE)
+    result_text = full_text.strip()
+    if not result_text:
+        raise ValueError("Gemini returned an empty response.")
 
-    return "".join(thought_parts), full_text.strip(), usage
+    return "".join(thought_parts), result_text, usage
 
 
-def history_to_contents(history: list[dict]) -> list:
+def history_to_contents(history: list[dict], user_turn_prefix: str = "Query") -> list:
     """
     Convert structured ConversationTurn history to google.genai contents format
     for the Understanding Agent.
@@ -148,7 +152,7 @@ def history_to_contents(history: list[dict]) -> list:
         # ── User message: the raw query the user sent ──────────────────────
         contents.append({
             "role":  "user",
-            "parts": [{"text": f'Query: "{user_query}"'}],
+            "parts": [{"text": f"{user_turn_prefix}: {json.dumps(str(user_query or ''))}"}],
         })
 
         # ── Model message: the Understanding Agent's own prior output ──────

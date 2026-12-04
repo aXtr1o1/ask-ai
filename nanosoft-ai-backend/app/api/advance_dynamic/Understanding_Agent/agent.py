@@ -16,6 +16,11 @@ from app.api.advance.gemini_stream import stream_with_thoughts, history_to_conte
 
 logger = logging.getLogger("advance_dynamic.understanding")
 
+# Neutral enterprise-assistant framing avoids Gemini's PROHIBITED_CONTENT false positive queries.
+_USER_TURN_PREFIX = (
+    "Classify this enterprise assistant query (general, database dataset query, or web search)"
+)
+
 
 # =============================================================================
 # MAIN FUNCTION
@@ -47,8 +52,8 @@ def classify_dynamic_query(
 
     # Retrieve conversation history for this session
     history = conversation_memory.get_history(session_id)
-    contents = history_to_contents(history)
-    contents.append({"role": "user", "parts": [{"text": f'Query: "{query}"'}]})
+    contents = history_to_contents(history, user_turn_prefix=_USER_TURN_PREFIX)
+    contents.append({"role": "user", "parts": [{"text": f"{_USER_TURN_PREFIX}: {_json.dumps(query)}"}]})
 
     config = types.GenerateContentConfig(
         system_instruction=system_prompt,
@@ -83,8 +88,9 @@ def classify_dynamic_query(
         raise ValueError(f"Dynamic Understanding Agent returned unparseable JSON: {exc}") from exc
 
     # ── Log ──────────────────────────────────────────────────────────────────
-    logger.info("[Dynamic UA] intent=%s | modules=%s | summary=%s",
-                response.intent, response.modules, response.query_summary)
+    logger.info("[Dynamic UA] intent=%s | modules=%s | mode=%s | ops=%s | summary=%s",
+                response.intent, response.modules, response.execution_mode,
+                response.execution_operations, response.query_summary)
 
     # ── Web search grounding (unchanged from static) ─────────────────────────
     web_search_summary = None
@@ -92,6 +98,7 @@ def classify_dynamic_query(
     if response.intent == "web_search":
         start_ws = time.perf_counter()
         try:
+            client = genai.Client(api_key=settings.GOOGLE_API_KEY)
             search_response = client.models.generate_content(
                 model   = "gemini-2.5-flash",
                 contents= (

@@ -1,6 +1,10 @@
 # Dynamic Understanding Agent prompt — same structure as static but injects DB-driven modules/fields, zero FM terminology
 import json
 from app.api.advance_dynamic.Understanding_Agent.module_fields import get_module_fields
+from app.api.advance_dynamic.Understanding_Agent.schemas import (
+    VALID_EXECUTION_MODES,
+    VALID_EXECUTION_OPERATIONS,
+)
 
 
 # =============================================================================
@@ -98,28 +102,33 @@ Rules:
 ══════════════════════════════════════════════════
 EXECUTION MODE  (db_query only)
 ══════════════════════════════════════════════════
-Set execution_mode to one of: simple | aggregate | mixed
+Set execution_mode to one of: {valid_modes}
 
-  simple    — retrieval and display only; no math beyond counting.
-  aggregate — computation is the primary purpose (sum, average, rate, ratio, rank).
-  mixed     — both retrieval and computation are needed.
+  retrieval     — fetch/filter/count records directly for display.
+  aggregation   — compute counts, sums, averages, or grouped metrics.
+  comparison    — compare metrics, categories, thresholds, or date fields.
+  time_series   — group by month/week/quarter/year or forecast periods.
+  cross_module  — join or cross-reference records across 2 or more modules.
+  reliability   — failure intervals (MTBF) per asset.
+  threshold     — flag records crossing a numeric or date threshold.
+  distribution  — percentiles (P50-P99) or category count distribution.
+  scoring       — weighted multi-metric composite ranking.
+  ranking       — top-N / bottom-N ordering and leaderboards.
+  aging         — elapsed age from date field to today or expiry duration.
+  mixed         — spans multiple analytical categories above.
 
-Set execution_operations — a list of operation tags that apply:
+Set execution_operations — choose ONLY verbatim values from: {valid_operations}
 
-  do_math     — basic arithmetic, sum, average, min, max, count.
-  group_by    — group records by one or more fields and aggregate per group.
-  rank        — order entities by a computed metric and show top/bottom N.
-  percentage  — compute a ratio expressed as a percentage.
-  trend       — compute values across time intervals (daily/weekly/monthly/yearly).
-  compare     — compare values across two or more categories, periods, or entities.
-  cross_module — data from more than one module must be joined or referenced together.
-  filter_only  — retrieval with filtering/sorting but no computation beyond count.
-  threshold    — compare an entity's metric against a computed distribution threshold.
-  date_diff    — compute elapsed time between two date fields on the same record.
+  count / retrieve / filter                         — row counts (NEVER use do_math for "how many"), record retrieval, or filtering.
+  sum / average / aggregate / group                 — ungrouped sums/means, group metrics (SUM/AVG/MIN/MAX/COUNT), or category breakdowns.
+  calculate / do_math / percentage                  — scalar math (+, -, *, /), derived ratios, or percentage share (do_math only for math).
+  sort / rank                                       — order or top-N/bottom-N rank (pair with retrieve or group).
+  join / cross_module                               — join or cross-filter across modules (ONLY when 2+ modules are selected).
+  time_series / trend / rate_of_change / forecast   — period breakdowns, period changes, % delta, or forecasting.
+  aging / duration / date_diff / compare            — age to today, add duration, date differences, or comparisons.
+  reliability / threshold / percentile / distribution / scoring — MTBF, thresholds, P50-P99 spread, or composite scoring.
 
-Always include 'do_math' for every db_query. Use only values from this list, verbatim.
-
-Leave execution_mode and execution_operations empty for 'general' and 'web_search' intents.
+Leave execution_mode null and execution_operations empty for 'general' and 'web_search' intents.
 
 ══════════════════════════════════════════════════
 RESPONSE FORMAT  (db_query only)
@@ -160,5 +169,9 @@ def build_dynamic_system_prompt(client_name: str) -> str:
     """Build the dynamic Understanding Agent prompt with live module/field data for this client."""
     module_fields = get_module_fields(client_name)
     module_fields_block = json.dumps(module_fields, indent=2)
-    return _PROMPT_TEMPLATE.format(module_fields_block=module_fields_block)
+    return _PROMPT_TEMPLATE.format(
+        module_fields_block=module_fields_block,
+        valid_modes=" | ".join(sorted(VALID_EXECUTION_MODES)),
+        valid_operations=", ".join(sorted(VALID_EXECUTION_OPERATIONS)),
+    )
 

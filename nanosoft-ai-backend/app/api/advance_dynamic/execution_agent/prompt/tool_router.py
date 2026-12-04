@@ -67,12 +67,12 @@ OPERATIONS_TO_CAPABILITIES: dict[str, set[str]] = {
     # Aggregation & Grouping
     "sum":              {"sum"},
     "average":          {"average"},
-    "aggregate":        {"sum", "group_aggregate", "group_math"},
+    "aggregate":        {"count", "sum", "average", "group_count", "group_aggregate", "group_math"},
     "group":            {"group_count", "group_aggregate", "group_math"},
 
     # Arithmetic
     "calculate":        {"arithmetic"},
-    "percentage":       {"arithmetic", "group_math"},
+    "percentage":       {"arithmetic", "count", "group_count", "group_aggregate", "group_math"},
     "do_math":          {"arithmetic"},
 
     # Sorting / Ranking
@@ -93,29 +93,29 @@ OPERATIONS_TO_CAPABILITIES: dict[str, set[str]] = {
     "aging":            {"aging"},
     "duration":         {"duration"},
     "date_diff":        {"date_compare", "date_diff_stats"},
-    "compare":          {"date_compare", "threshold", "group_math"},
+    "compare":          {"date_compare", "threshold", "count", "group_count", "group_aggregate", "group_math"},
 
     # Specialised Intelligence
     "reliability":      {"mtbf"},
     "threshold":        {"threshold", "percentile", "average"},
     "percentile":       {"percentile"},
-    "distribution":     {"percentile"},
+    "distribution":     {"percentile", "group_count"},
     "scoring":          {"scoring"},
 }
 
 MODE_OPERATION_FALLBACK: dict[str, list[str]] = {
-    "retrieval":    ["retrieve", "filter"],
-    "aggregation":  ["aggregate", "group"],
-    "comparison":   ["compare"],
-    "time_series":  ["time_series", "group"],
-    "cross_module": ["join", "cross_module"],
+    "retrieval":    ["retrieve", "count"],
+    "aggregation":  ["aggregate"],
+    "comparison":   ["compare", "date_diff"],
+    "time_series":  ["trend", "forecast"],
+    "cross_module": ["cross_module"],
     "reliability":  ["reliability"],
     "threshold":    ["threshold"],
-    "distribution": ["percentile"],
+    "distribution": ["distribution"],
     "scoring":      ["scoring"],
-    "ranking":      ["rank", "sort"],
-    "aging":        ["aging"],
-    "forecast":     ["forecast"],
+    "ranking":      ["retrieve", "group", "rank"],
+    "aging":        ["aging", "duration"],
+    "mixed":        sorted(OPERATIONS_TO_CAPABILITIES.keys()),
 }
 
 STRUCTURAL_PRODUCERS: dict[str, str] = {
@@ -144,11 +144,6 @@ INTENT_RULES: list[dict] = [
     },
     {
         "ops_any": {"date_diff", "duration", "aging"},
-        "add_tools": {"calculate_date_difference_stats"},
-    },
-    {
-        "ops_any": {"calculate"},
-        "candidate_any": {"group_by_and_aggregate", "group_by_and_count"},
         "add_tools": {"calculate_date_difference_stats"},
     },
     {
@@ -181,38 +176,42 @@ PRUNING_RULES: list[dict] = [
     },
 ]
 
-_CROSS_MODULE_CAPABILITIES: set[str] = {
-    cap for tool in CROSS_MODULE_TOOLS for cap in TOOL_CAPABILITIES[tool]
-}
-_GENERAL_FALLBACK_CAPABILITIES: set[str] = (
-    set().union(*OPERATIONS_TO_CAPABILITIES.values()) - _CROSS_MODULE_CAPABILITIES
-)
+
+def _normalize_mode(execution_mode: Optional[str]) -> Optional[str]:
+    return execution_mode.strip().lower().replace("-", "_") if execution_mode else None
 
 
-def _resolve_capabilities(norm_mode: Optional[str], ops_set: set[str]) -> set[str]:
-    """Translate execution_operations into tool capabilities. Falls back to mode if ops absent."""
+def _resolve_ops(
+    norm_mode: Optional[str],
+    execution_operations: Optional[Iterable[str]],
+) -> set[str]:
+    """Normalize explicit operations, falling back by mode only when ops are empty."""
+    ops_set = {op.strip().lower().replace("-", "_") for op in (execution_operations or []) if op}
     if ops_set:
-        caps: set[str] = set()
-        for op in ops_set:
-            op_caps = OPERATIONS_TO_CAPABILITIES.get(op)
-            if op_caps:
-                caps.update(op_caps)
-            else:
-                logger.warning("[Tool Router] Unrecognised operation '%s' — no capability mapping.", op)
-        return caps
-
+        return ops_set
     if norm_mode and norm_mode in MODE_OPERATION_FALLBACK:
         logger.info("[Tool Router] No execution_operations — falling back to mode '%s'.", norm_mode)
-        caps: set[str] = set()
-        for op in MODE_OPERATION_FALLBACK[norm_mode]:
-            caps.update(OPERATIONS_TO_CAPABILITIES.get(op, set()))
-        return caps
+        return set(MODE_OPERATION_FALLBACK[norm_mode])
+    return set()
 
-    logger.warning(
-        "[Tool Router] Both execution_operations and execution_mode are absent or unrecognised "
-        "(mode='%s'). Using general fallback candidate set.", norm_mode,
-    )
-    return set(_GENERAL_FALLBACK_CAPABILITIES)
+
+def _resolve_capabilities(ops_set: set[str]) -> set[str]:
+    """Translate execution_operations strictly into tool capabilities (fail fast if unmapped)."""
+    if not ops_set:
+        raise ValueError("route_tools requires non-empty execution_operations.")
+    caps: set[str] = set()
+    unknown: list[str] = []
+    for op in sorted(ops_set):
+        op_caps = OPERATIONS_TO_CAPABILITIES.get(op)
+        if op_caps:
+            caps.update(op_caps)
+        else:
+            unknown.append(op)
+    if not caps:
+        raise ValueError(f"Unrecognised execution_operations {unknown!r}; no capabilities resolved.")
+    if unknown:
+        logger.warning("[Tool Router] Unrecognised operation(s) %s ignored.", unknown)
+    return caps
 
 
 def _match_tools(required_caps: set[str]) -> set[str]:
@@ -294,24 +293,23 @@ def route_tools(
     Candidate tools != selected tools != used/executed tools.
     """
     norm_modules = [m.lower().strip() for m in (modules or []) if m]
-    norm_mode = execution_mode.lower().strip() if execution_mode else None
-    ops_set = {op.lower().strip() for op in (execution_operations or []) if op}
+    norm_mode = _normalize_mode(execution_mode)
+    ops_set = _resolve_ops(norm_mode, execution_operations)
 
-    required_caps = _resolve_capabilities(norm_mode, ops_set)
+    required_caps = _resolve_capabilities(ops_set)
     candidate_tools = _match_tools(required_caps)
+    # Strip cross-module tools on single-module queries before producer/companion
+    # expansion so invalid join/cross_module ops never spawn orphaned companions.
+    candidate_tools = _apply_constraints(candidate_tools, norm_modules)
     candidate_tools = _add_structural_producers(candidate_tools)
     candidate_tools = _expand_intent_and_companions(candidate_tools, ops_set, norm_modules)
     candidate_tools = _apply_constraints(candidate_tools, norm_modules)
     candidate_tools = _apply_pruning(candidate_tools)
 
     if not candidate_tools:
-        logger.warning(
-            "[Tool Router] Capability resolution returned no matching tools for mode='%s' ops=%s. "
-            "Using general fallback. Review Understanding Agent output.",
-            norm_mode, sorted(ops_set),
+        raise ValueError(
+            f"Tool routing produced no candidate tools for ops={sorted(ops_set)} modules={norm_modules}."
         )
-        candidate_tools = _match_tools(_GENERAL_FALLBACK_CAPABILITIES)
-        candidate_tools = _apply_constraints(candidate_tools, norm_modules)
 
     candidate_tools.add("final_answer_tool")
 
@@ -332,6 +330,6 @@ def get_candidate_capabilities(
     execution_operations: Optional[Iterable[str]] = None,
 ) -> set[str]:
     """Return the resolved capability set for a given mode and operations. Useful for testing."""
-    norm_mode = execution_mode.lower().strip() if execution_mode else None
-    ops_set = {op.lower().strip() for op in (execution_operations or []) if op}
-    return _resolve_capabilities(norm_mode, ops_set)
+    norm_mode = _normalize_mode(execution_mode)
+    ops_set = _resolve_ops(norm_mode, execution_operations)
+    return _resolve_capabilities(ops_set)

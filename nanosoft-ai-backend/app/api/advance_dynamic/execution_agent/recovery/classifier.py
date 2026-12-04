@@ -110,7 +110,8 @@ def _classify_single(error_msg: str) -> dict:
         error_type = "DUPLICATE_STEP"
     elif "is not a dict" in lower or \
          "missing 'step' or 'tool' key" in lower or \
-         "missing 'step' or 'tool'" in lower:
+         "missing 'step' or 'tool'" in lower or \
+         "empty or non-list queue" in lower:
         error_type = "MALFORMED_STEP"
     elif "last step must be" in lower or \
          ("final_answer_tool" in lower and "last step" in lower):
