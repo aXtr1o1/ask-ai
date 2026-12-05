@@ -593,11 +593,53 @@ def run_execution(
 
     candidate_tools_before = len(ALL_TOOLS)
     if candidate_tools is None:
-        candidate_tools = route_tools(
-            execution_mode=execution_mode,
-            execution_operations=execution_operations,
-            modules=modules,
-        )
+        try:
+            candidate_tools = route_tools(
+                execution_mode=execution_mode,
+                execution_operations=execution_operations,
+                modules=modules,
+            )
+        except ValueError as exc:
+            logger.error("[Execution Agent] Tool routing failed: %s", exc)
+            latency = {
+                "llm_time": 0.0,
+                "execution_time": 0.0,
+                "total_time": round(time.perf_counter() - start_total, 2),
+            }
+            log_completion(
+                status="FAILED",
+                tools_called=0,
+                queue_total=1,
+                error_count=1,
+                final_value=None,
+                latency=latency,
+            )
+            return {
+                "queue": [{"step": 0, "tool": "final_answer_tool", "args": {}}],
+                "step_results": {"step_0": {"_result_type": "error", "error": str(exc)}},
+                "queue_total": 1,
+                "tools_called": 0,
+                "error_count": 1,
+                "status": "FAILED",
+                "latency": latency,
+                "token_usage": {
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "thought_tokens": 0,
+                    "total_tokens": 0,
+                },
+                "metrics": {
+                    "candidate_tools_before": candidate_tools_before,
+                    "candidate_tools_after": 0,
+                    "prompt_tool_count": 0,
+                    "execution_mode": execution_mode or "unknown",
+                    "candidate_tools": [],
+                    "selected_tools": [],
+                    "selected_tools_count": 0,
+                    "used_tools": [],
+                    "used_tools_count": 0,
+                },
+            }
     candidate_tools_after = len(candidate_tools)
 
     logger.info(

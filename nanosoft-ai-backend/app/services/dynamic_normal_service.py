@@ -78,19 +78,33 @@ class DynamicNormalService:
                 "limit": None, "response_type": "table"
             }
 
+    @staticmethod
+    def _extract_requested_limit(query: str) -> Optional[int]:
+        """Extract an explicitly requested list size without relying on model interpretation."""
+        match = re.search(
+            r"\b(?:list|show|display|return|fetch|retrieve|get)\s+"
+            r"(?:me\s+)?(?:the\s+)?(\d+)\b|\b(?:top|first)\s+(\d+)\b",
+            query,
+            re.IGNORECASE,
+        )
+        if not match:
+            return None
+        requested = next((value for value in match.groups() if value is not None), None)
+        return int(requested) if requested and int(requested) > 0 else None
+
     def _generate_context_briefing(
         self,
         query: str,
         client_name: str,
         module: str,
-        total_count: int,
+        result_summary: str,
         records: List[Dict[str, Any]],
     ) -> str:
         """
-        Synthesizes a concise 3 to 4 line operational briefing explaining the query results
-        grounded in the dataset purpose, field definitions, and sample retrieved records.
+        Synthesizes a concise operational briefing grounded in the query result,
+        dataset purpose, field definitions, and sample retrieved records.
         """
-        if total_count == 0 or not records:
+        if not records:
             return f"No matching records found in **{module}**."
 
         catalog = get_client_module_fields_map(client_name)
@@ -100,33 +114,32 @@ class DynamicNormalService:
 
         fields_summary = "\n".join(f"  - {col}: {desc}" for col, desc in list(field_descs.items())[:15])
         sample_json = json.dumps(records[:5], default=str)
+        sample_note = f"Showing {min(len(records), 5)} sample records out of {len(records)} retrieved records."
 
         prompt = (
             f"You are Iqqra, an in-app data assistant.\n"
-            f"Synthesize a concise, informative, and naturally flowing operational briefing answering the user's question, "
+            f"Write concise, informative context about the query results, "
             f"strictly grounded in the retrieved dataset and its schema definitions.\n\n"
             f"USER QUESTION: \"{query}\"\n"
             f"DATASET: {module}\n"
             f"DATASET PURPOSE: {module_desc}\n"
-            f"TOTAL MATCHING RECORDS: {total_count}\n\n"
+            f"RESULT ALREADY SHOWN TO USER: {result_summary}\n\n"
             f"FIELD DEFINITIONS:\n{fields_summary}\n\n"
+            f"SAMPLE SCOPE: {sample_note} The sample is truncated for context and is not the result count.\n"
             f"SAMPLE RETRIEVED RECORDS:\n{sample_json}\n\n"
             f"INSTRUCTIONS:\n"
-            f"1. Write a single, cohesive paragraph (2 to 3 sentences total).\n"
-            f"2. Begin by clearly stating the total matching records found (e.g. 'There are **{total_count}** {module} registered in the system.').\n"
-            f"3. In the same paragraph, provide 1 to 2 insightful sentences explaining what these records represent based on the dataset purpose, common statuses, categories, or key attributes visible in the retrieved records.\n"
-            f"4. Let the sentences flow naturally in one continuous paragraph—do NOT insert line breaks between sentences.\n"
-            f"5. Output text only. No markdown tables, no raw JSON, no preamble, no filler.\n"
+            f"1. Write 1 to 2 insightful sentences explaining what the records represent, based on the dataset purpose, statuses, categories, or key attributes visible in the sample.\n"
+            f"2. Do NOT repeat or paraphrase the result already shown above. Do not state any counts or numeric totals.\n"
+            f"3. The sample is context only; do not infer facts about records that are not shown.\n"
+            f"4. Output text only. No markdown bold (**), no markdown tables, no raw JSON, no preamble, no filler.\n"
         )
 
         ai_msg = self.model.invoke([HumanMessage(content=prompt)])
         content = ai_msg.content
         if isinstance(content, list):
             content = " ".join(str(c.get("text", c)) if isinstance(c, dict) else str(c) for c in content)
-        return str(content).strip()
-        # Fallback hashed out to fail fast and surface real errors directly:
-        # except Exception as e:
-        #     return f"There are **{total_count}** matching records in **{module}**."
+        context = str(content).strip()
+        return f"{result_summary} {context}" if context else result_summary
 
     async def process_dynamic_query(
         self,
@@ -177,7 +190,7 @@ class DynamicNormalService:
         target_mod = modules[0]
         payload = self._extract_payload(query_summary, client_name, target_mod)
         filters = payload.get("filters") or {}
-        limit = payload.get("limit")
+        limit = self._extract_requested_limit(query) or payload.get("limit")
 
         sort_by = payload.get("sort_by")
         sort_dir = payload.get("sort_dir") or "DESC"
@@ -247,9 +260,23 @@ class DynamicNormalService:
                 else:
                     grouped = df.groupby(resolved_group, dropna=False).size().reset_index(name="count")
 
-                records = grouped.to_dict(orient="records")
+                source_count = len(df)
+                records = _clean_records(grouped.to_dict(orient="records"))
                 total_count = len(records)
-                summary_text = f"Grouped **{target_mod}** by **{resolved_group}** ({total_count} groups):"
+                if agg in ("SUM", "AVG", "MIN", "MAX") and resolved_agg_field:
+                    result_summary = (
+                        f"Grouped {source_count} {target_mod} records by {resolved_group} "
+                        f"into {total_count} groups ({agg.lower()} of {resolved_agg_field})."
+                    )
+                else:
+                    result_summary = f"Grouped {source_count} {target_mod} records by {resolved_group} into {total_count} groups."
+                summary_text = self._generate_context_briefing(
+                    query=query,
+                    client_name=client_name,
+                    module=target_mod,
+                    result_summary=result_summary,
+                    records=records,
+                )
                 data_payload = {
                     "type": "graph" if payload.get("response_type") == "graph" else "table",
                     "module": target_mod,
@@ -267,7 +294,7 @@ class DynamicNormalService:
                     query=query,
                     client_name=client_name,
                     module=target_mod,
-                    total_count=total_count,
+                    result_summary=f"There are {total_count} matching {target_mod} records.",
                     records=records,
                 )
                 data_payload = {
@@ -280,22 +307,34 @@ class DynamicNormalService:
             if resolved_agg_field and agg in ("SUM", "AVG", "MIN", "MAX"):
                 try:
                     num_series = pd.to_numeric(df[resolved_agg_field], errors="coerce").dropna()
-                    if agg == "SUM":
-                        val = round(num_series.sum(), 2)
-                        return f"The total **{agg_field}** in **{target_mod}** is **{val:,.2f}**.", None
-                    elif agg == "AVG":
-                        val = round(num_series.mean(), 2)
-                        return f"The average **{agg_field}** in **{target_mod}** is **{val:,.2f}**.", None
-                    elif agg == "MIN":
-                        val = round(num_series.min(), 2)
-                        return f"The minimum **{agg_field}** in **{target_mod}** is **{val:,.2f}**.", None
-                    elif agg == "MAX":
-                        val = round(num_series.max(), 2)
-                        return f"The maximum **{agg_field}** in **{target_mod}** is **{val:,.2f}**.", None
+                    if num_series.empty:
+                        return f"No valid numeric values found in {agg_field} for {target_mod}.", None
+                    agg_ops = {
+                        "SUM": ("total", num_series.sum),
+                        "AVG": ("average", num_series.mean),
+                        "MIN": ("minimum", num_series.min),
+                        "MAX": ("maximum", num_series.max),
+                    }
+                    agg_label, agg_fn = agg_ops[agg]
+                    val = round(float(agg_fn()), 2)
+                    summary_text = self._generate_context_briefing(
+                        query=query,
+                        client_name=client_name,
+                        module=target_mod,
+                        result_summary=(
+                            f"The {agg_label} {agg_field} across {len(num_series)} "
+                            f"{target_mod} records is {val:,.2f}."
+                        ),
+                        records=records,
+                    )
+                    return summary_text, None
                 except Exception as e:
                     logger.warning("Scalar aggregate in python failed: %s", e)
 
         # Case C: Standard record list / table presentation
+        limit_int = int(limit) if limit is not None and not isinstance(limit, bool) and str(limit).strip().isdigit() and int(limit) > 0 else None
+        is_limited = limit_int is not None and len(records) < total_count
+        context_count = len(records) if is_limited else total_count
         data_payload = {
             "type": "graph" if payload.get("response_type") == "graph" else "table",
             "module": target_mod,
@@ -306,7 +345,11 @@ class DynamicNormalService:
             query=query,
             client_name=client_name,
             module=target_mod,
-            total_count=total_count,
+            result_summary=(
+                f"There are {context_count} {target_mod} records as requested."
+                if is_limited
+                else f"There are {context_count} total matching {target_mod} records."
+            ),
             records=records,
         )
         return summary_text, data_payload

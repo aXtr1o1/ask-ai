@@ -44,6 +44,8 @@ ExecutionOperation = Literal[
     "retrieve",
     "filter",
     "count",
+    "sum",
+    "average",
     "aggregate",
     "group",
     "sort",
@@ -54,10 +56,12 @@ ExecutionOperation = Literal[
     "trend",
     "time_series",
     "forecast",
+    "rate_of_change",
     "threshold",
     "distribution",
     "percentile",
     "aging",
+    "duration",
     "join",
     "cross_module",
     "reliability",
@@ -111,17 +115,12 @@ class UnderstandingOutput(BaseModel):
             "Only populate for 'db_query' intent. Leave null for 'general' and 'web_search'."
         )
     )
-
-    execution_operations: list[str] = Field(
+    execution_operations: list[ExecutionOperation] = Field(
         default_factory=list,
         description=(
             "The specific controlled semantic operations required to answer the query, "
-            "chosen only from the controlled vocabulary: retrieve, filter, count, aggregate, "
-            "group, sort, rank, compare, calculate, percentage, trend, time_series, forecast, "
-            "threshold, distribution, percentile, aging, join, cross_module, reliability, scoring, "
-            "do_math, date_diff. "
+            "chosen only from: " + ", ".join(sorted(VALID_EXECUTION_OPERATIONS)) + ". "
             "Do NOT mention concrete tool names. Only populate relevant operations for 'db_query'. "
-            "Must ALWAYS include 'do_math' for every db_query. "
             "Leave empty for 'general' and 'web_search'."
         )
     )
@@ -183,7 +182,7 @@ class UnderstandingOutput(BaseModel):
         v_norm = v.strip().lower().replace("-", "_")
         if v_norm in VALID_EXECUTION_MODES:
             return v_norm
-        return "mixed"
+        return None
 
     @field_validator("execution_operations", mode="before")
     @classmethod
@@ -195,34 +194,30 @@ class UnderstandingOutput(BaseModel):
         if not isinstance(v, (list, tuple, set)):
             return []
 
+        synonyms = {
+            "math": "do_math",
+            "filter_only": "filter",
+            "filtering": "filter",
+            "counting": "count",
+            "aggregation": "aggregate",
+            "aggregating": "aggregate",
+            "group_by": "group",
+            "grouping": "group",
+            "sorting": "sort",
+            "ranking": "rank",
+            "comparing": "compare",
+            "comparison": "compare",
+            "trending": "trend",
+            "forecasting": "forecast",
+            "avg": "average",
+            "mean": "average",
+        }
         normalized: list[str] = []
         for item in v:
             if isinstance(item, str):
-                cleaned = item.strip().lower().replace("-", "_")
-                if cleaned in ("math", "do_math"):
-                    cleaned = "do_math"
-                elif cleaned in ("filter_only", "filtering"):
-                    cleaned = "filter"
-                elif cleaned in ("counting",):
-                    cleaned = "count"
-                elif cleaned in ("aggregation", "aggregating"):
-                    cleaned = "aggregate"
-                elif cleaned in ("group_by", "grouping"):
-                    cleaned = "group"
-                elif cleaned in ("sorting",):
-                    cleaned = "sort"
-                elif cleaned in ("ranking",):
-                    cleaned = "rank"
-                elif cleaned in ("comparing", "comparison"):
-                    cleaned = "compare"
-                elif cleaned in ("trending",):
-                    cleaned = "trend"
-                elif cleaned in ("forecasting",):
-                    cleaned = "forecast"
-                
+                raw_key = item.strip().lower().replace("-", "_")
+                cleaned = synonyms.get(raw_key, raw_key)
                 if cleaned in VALID_EXECUTION_OPERATIONS and cleaned not in normalized:
-                    normalized.append(cleaned)
-                elif cleaned not in normalized:
                     normalized.append(cleaned)
         return normalized
 
@@ -249,24 +244,10 @@ class UnderstandingOutput(BaseModel):
 
     @model_validator(mode="after")
     def ensure_db_query_contract(self) -> "UnderstandingOutput":
-        """
-        Contract guarantee:
-        For every intent == 'db_query':
-          1. Default execution_mode to 'mixed' if omitted — gives the execution
-             agent the full toolset rather than the most restricted set.
-          2. Default execution_operations to ALL valid operations if empty —
-             not a hardcoded subset, the complete vocabulary, so the router
-             can select what's actually needed.
-          3. 'do_math' MUST always be present in execution_operations.
-        """
-        if self.intent == "db_query":
-            if not self.execution_mode:
-                self.execution_mode = "mixed"
-
-            if not self.execution_operations:
-                self.execution_operations = sorted(VALID_EXECUTION_OPERATIONS)
-            elif "do_math" not in self.execution_operations:
-                self.execution_operations.append("do_math")
-
+        """Validate that db_query always provides at least one supported operation."""
+        if self.intent == "db_query" and not self.execution_operations:
+            raise ValueError(
+                "db_query requires at least one valid operation in execution_operations."
+            )
         return self
 
