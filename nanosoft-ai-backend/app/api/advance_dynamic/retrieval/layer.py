@@ -1,6 +1,7 @@
 # Dynamic Retrieval Layer — calls query_dynamic_records (sp_universal_query_v2) and trims columns to filter_fields
 import logging
 from typing import Any, Dict, List, Optional
+from app.api.advance_dynamic.catalog import get_client_relationships
 from app.tools.schemabreakdown_tool import query_dynamic_records
 
 logger = logging.getLogger("advance_dynamic.retrieval")
@@ -42,6 +43,13 @@ def run_dynamic_retrieval_layer(
     retrieved_data = {}
     uid_int = int(user_id) if user_id and str(user_id).isdigit() else None
 
+    # Pre-fetch join keys per module so trimming never strips foreign keys needed by Execution Agent
+    join_keys_by_module: dict[str, set[str]] = {}
+    if len(modules) > 1:
+        for rel in get_client_relationships(client_name, modules):
+            join_keys_by_module.setdefault(rel["from_module"], set()).add(rel["from_field"])
+            join_keys_by_module.setdefault(rel["to_module"], set()).add(rel["to_field"])
+
     for module in modules:
         mod_filter_values = filter_values.get(module, {})
         mod_filter_fields = filter_fields.get(module, {})
@@ -67,9 +75,11 @@ def run_dynamic_retrieval_layer(
             logger.error("[Dynamic Retrieval] module=%s failed: %s", module, e, exc_info=True)
             p_list, p_count = [], 0
 
-        # ── Trim to filter_fields (same as static layer) ──────────────────────
+        # ── Trim to filter_fields + relationship join keys ─────────────────────
         if mod_filter_fields and p_list:
             lower_to_expected = {k.lower(): k for k in mod_filter_fields}
+            for jk in join_keys_by_module.get(module, ()):
+                lower_to_expected.setdefault(jk.lower(), jk)
             trimmed = []
             unmatched_seen: set = set()
             for row in p_list:

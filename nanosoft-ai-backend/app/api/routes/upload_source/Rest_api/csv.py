@@ -4,9 +4,8 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
-from .enum_fetch import enrich_fields_with_pandas_enums
 from .relation_Db_fetch import detect_candidate_relationships, fetch_existing_db_modules
 from .schema_inference import infer_schema_from_records, to_title_case
 
@@ -53,8 +52,13 @@ async def upload_csv_file(
             detail=f"Invalid file type for '{safe_filename}'. Only .csv files are supported.",
         )
 
-    # Read file content with size check
-    contents = await file.read()
+    # Read file content with bounded size check
+    if file.size is not None and file.size > MAX_CSV_FILE_SIZE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File exceeds maximum allowed size of 25MB ({file.size} bytes).",
+        )
+    contents = await file.read(MAX_CSV_FILE_SIZE_BYTES + 1)
     if len(contents) > MAX_CSV_FILE_SIZE_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -121,15 +125,13 @@ async def upload_csv_file(
         module_name=module_name,
     )
 
-    # Reuse common enum enrichment
-    if "fields" in discovered_module and isinstance(discovered_module["fields"], list):
-        enrich_fields_with_pandas_enums(discovered_module["fields"], records)
-
     # Reuse common DB modules fetch and candidate relationship detection
     target_client = client_name if isinstance(client_name, str) else None
     target_user_id = user_id if isinstance(user_id, int) else None
     db_modules = fetch_existing_db_modules(client_name=target_client, user_id=target_user_id)
-    candidate_relationships = detect_candidate_relationships(discovered_module, db_modules)
+    candidate_relationships = detect_candidate_relationships(
+        discovered_module, db_modules, client_name=target_client
+    )
 
     logger.info(
         "✅ CSV parsed successfully: '%s' -> %d records, %d fields, %d candidate relationships",

@@ -1,9 +1,12 @@
+import logging
 import re
 import uuid
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse, parse_qs
 
 from .enum_fetch import enrich_fields_with_pandas_enums
+
+logger = logging.getLogger("schema_inference")
 
 
 def infer_data_type(values: List[Any]) -> str:
@@ -197,9 +200,9 @@ def infer_schema_from_records(
     # 3. Enrich fields with pandas-based enum extraction and semantic profiling
     try:
         fields = enrich_fields_with_pandas_enums(fields, records)
-    except Exception:
+    except Exception as e:
         # Safe failure posture: retain core fields if pandas profiling encounters edge cases
-        pass
+        logger.warning("Pandas enum enrichment failed: %s", e)
 
     return {
         "id": f"mod_{uuid.uuid4().hex[:10]}",

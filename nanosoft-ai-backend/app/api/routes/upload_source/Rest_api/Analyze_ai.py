@@ -149,7 +149,7 @@ async def map_relationships(
     llm: Optional[ChatGoogleGenerativeAI],
 ) -> List[Dict[str, Any]]:
     """Sends 4 rows of the new table + 4 rows of each DB table directly to Gemini to discover relationships."""
-    if not new_modules or not existing_db_modules:
+    if not new_modules or (len(new_modules) < 2 and not existing_db_modules):
         return []
     if not llm:
         raise RuntimeError("LLM not available to evaluate candidate relationships")
@@ -181,7 +181,7 @@ async def map_relationships(
     logger.info("Invoking Gemini Agent to discover relationships between %d new table(s) and %d DB table(s)...", len(new_modules), len(existing_db_modules))
     response = await llm.ainvoke([
         SystemMessage(content=ANALYZE_SYSTEM_PROMPT),
-        HumanMessage(content=f"Compare the new table against each database table one-by-one using their 4 sample rows and columns. Return all verified enterprise relationships in 'relationships':\n{prompt}"),
+        HumanMessage(content=f"Compare every table in new_tables against each other AND against each table in database_tables using their 4 sample rows and columns. Return all verified enterprise relationships in 'relationships':\n{prompt}"),
     ])
     data = _clean_and_parse_json(response.content)
     raw_relationships = data.get("relationships", [])
@@ -196,20 +196,30 @@ async def map_relationships(
         norm_f = _norm(fld_val)
         m = next((mod for mod in all_mods_combined if _norm(mod.get("name")) == norm_m or _norm(mod.get("id")) == norm_m), None)
         if not m:
-            return mod_val, mod_val, fld_val, fld_val
+            return None
         m_id = str(m.get("id") or m.get("name"))
         m_name = str(m.get("name") or m.get("id"))
 
         f = next((fld for fld in m.get("fields", []) if _norm(fld.get("canonicalName")) == norm_f or _norm(fld.get("sourceName")) == norm_f or _norm(fld.get("id")) == norm_f), None)
         if not f:
-            return m_id, m_name, fld_val, fld_val
+            return None
         f_id = str(f.get("id") or f.get("sourceName") or fld_val)
         f_name = str(f.get("sourceName") or f.get("canonicalName") or fld_val)
         return m_id, m_name, f_id, f_name
 
+    MIN_RELATIONSHIP_CONFIDENCE = 0.50
+    seen_edges = set()
     formatted_relationships: List[Dict[str, Any]] = []
     for rel in raw_relationships:
         if not isinstance(rel, dict):
+            continue
+
+        raw_conf = rel.get("confidence")
+        try:
+            conf = float(raw_conf) if raw_conf is not None else 0.0
+        except (TypeError, ValueError):
+            continue
+        if conf < MIN_RELATIONSHIP_CONFIDENCE:
             continue
 
         raw_from_m = str(rel.get("from_module", ""))
@@ -217,8 +227,19 @@ async def map_relationships(
         raw_to_m = str(rel.get("to_module", ""))
         raw_to_f = str(rel.get("to_field", ""))
 
-        from_mod_id, from_mod_name, from_fld_id, from_fld_name = _resolve_mod_and_fld(raw_from_m, raw_from_f)
-        to_mod_id, to_mod_name, to_fld_id, to_fld_name = _resolve_mod_and_fld(raw_to_m, raw_to_f)
+        from_resolved = _resolve_mod_and_fld(raw_from_m, raw_from_f)
+        to_resolved = _resolve_mod_and_fld(raw_to_m, raw_to_f)
+        if not from_resolved or not to_resolved:
+            continue
+        from_mod_id, from_mod_name, from_fld_id, from_fld_name = from_resolved
+        to_mod_id, to_mod_name, to_fld_id, to_fld_name = to_resolved
+
+        if from_mod_id == to_mod_id and from_fld_id == to_fld_id:
+            continue
+        edge_key = (from_mod_id, from_fld_id, to_mod_id, to_fld_id)
+        if edge_key in seen_edges:
+            continue
+        seen_edges.add(edge_key)
 
         # Normalize type for frontend dropdown compatibility ('many-to-one')
         rel_type = str(rel.get("type", "many-to-one")).replace("_", "-")
@@ -235,7 +256,7 @@ async def map_relationships(
             "toFieldName": to_fld_name,
             "type": rel_type,
             "description": rel.get("description", ""),
-            "confidence": float(rel.get("confidence", 0.95)),
+            "confidence": conf,
             "status": str(rel.get("status", "CONFIRMED")),
             "aiSuggested": True,
         })
@@ -272,7 +293,8 @@ async def run_description_agent(
         existing_db_modules = fetch_existing_db_modules(client_name=client_name, user_id=user_id)
         logger.info("Fetched %d existing DB modules for relationship mapping (client=%s, user_id=%s)", len(existing_db_modules), client_name, user_id)
         for mod in modules:
-            cands = detect_candidate_relationships(mod, existing_db_modules)
+            other_new_mods = [m for m in modules if m.get("name") != mod.get("name")]
+            cands = detect_candidate_relationships(mod, other_new_mods + existing_db_modules, client_name=client_name)
             all_candidates.extend(cands)
     except Exception as e:
         logger.warning("Could not fetch DB modules for relationship detection: %s", e)
@@ -286,7 +308,7 @@ async def run_description_agent(
         enriched_modules.append(enriched)
 
     verified_relationships: List[Dict[str, Any]] = []
-    if existing_db_modules:
+    if len(modules) >= 2 or existing_db_modules:
         verified_relationships = await map_relationships(modules, existing_db_modules, all_candidates, llm)
 
     return {

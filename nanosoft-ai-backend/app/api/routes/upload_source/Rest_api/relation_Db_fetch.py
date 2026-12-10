@@ -16,6 +16,8 @@ logger = logging.getLogger("relation_db_fetch")
 
 def fetch_existing_db_modules(client_name: Optional[str] = None, user_id: Optional[int] = None) -> List[Dict[str, Any]]:
     """Fetches all existing modules and their fields exclusively from schemabreakdown metadata tables, scoped by client and user."""
+    if not client_name:
+        return []
     for attempt in range(2):
         modules: List[Dict[str, Any]] = []
         try:
@@ -39,11 +41,11 @@ def fetch_existing_db_modules(client_name: Optional[str] = None, user_id: Option
                     FROM schemabreakdown.modules m
                     LEFT JOIN schemabreakdown.sources s ON s.client_name = m.client_name AND s.service_key = m.service_key
                     LEFT JOIN schemabreakdown.fields f ON f.service_key = m.service_key AND f.client_name = m.client_name
-                    WHERE (%s IS NULL OR m.client_name = %s)
+                    WHERE m.client_name = %s
                       AND (%s IS NULL OR s.user_id = %s)
                     GROUP BY m.service_key, m.display_name, m.description;
                     """,
-                    (client_name, client_name, user_id, user_id),
+                    (client_name, user_id, user_id),
                 )
                 for row in cur.fetchall():
                     s_key, d_name, desc, f_list = row
@@ -64,12 +66,12 @@ def fetch_existing_db_modules(client_name: Optional[str] = None, user_id: Option
                         SELECT service_key, data,
                                ROW_NUMBER() OVER (PARTITION BY service_key ORDER BY id ASC) as rn
                         FROM schemabreakdown.client_service_data
-                        WHERE (%s IS NULL OR client_name = %s)
+                        WHERE client_name = %s
                           AND (%s IS NULL OR user_id = %s)
                     ) sub
                     WHERE rn <= 4;
                     """,
-                    (client_name, client_name, user_id, user_id),
+                    (client_name, user_id, user_id),
                 )
                 samples_by_key: Dict[str, List[Dict[str, Any]]] = {}
                 for s_key, r_data in cur.fetchall():
@@ -97,6 +99,8 @@ def verify_value_overlap(
     client_name: Optional[str] = None,
 ) -> float:
     """Verifies what percentage of child field values exist in schemabreakdown.client_service_data."""
+    if not client_name:
+        return 0.0
     child_values = {
         str(r.get(child_field_name)).strip()
         for r in child_records
@@ -112,10 +116,10 @@ def verify_value_overlap(
                 SELECT data->>%s
                 FROM schemabreakdown.client_service_data
                 WHERE (LOWER(service_key) = LOWER(%s) OR LOWER(service_key) = LOWER(REPLACE(%s, ' ', '')))
-                  AND (%s IS NULL OR client_name = %s)
+                  AND client_name = %s
                 LIMIT 500;
                 """,
-                (parent_field_name, parent_module_name, parent_module_name, client_name, client_name),
+                (parent_field_name, parent_module_name, parent_module_name, client_name),
             )
             parent_values = {str(row[0]).strip() for row in cur.fetchall() if row[0] is not None}
             if not parent_values:
@@ -183,6 +187,7 @@ def is_statistically_joinable(field: Dict[str, Any], records: List[Dict[str, Any
 def detect_candidate_relationships(
     new_module: Dict[str, Any],
     existing_modules: List[Dict[str, Any]],
+    client_name: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """Discovers matching foreign keys between incoming data and database tables."""
     candidates = []
@@ -199,12 +204,13 @@ def detect_candidate_relationships(
             if mod_b.get("name") == new_module.get("name"):
                 continue
 
+            mod_b_records = mod_b.get("records") or mod_b.get("sample_records") or []
             for f_b in mod_b.get("fields", []):
                 col_b = (f_b.get("canonicalName") or f_b.get("sourceName") or f_b.get("name") or f_b.get("id") or "").strip()
                 norm_b = re.sub(r"[^a-z0-9]", "", col_b.lower())
                 if (norm_a and norm_a == norm_b) and (
                     is_statistically_joinable(f_a, records)
-                    and is_statistically_joinable(f_b, [])
+                    and is_statistically_joinable(f_b, mod_b_records)
                 ):
                     pair_key = tuple(sorted([f"{new_module['name']}.{norm_a}", f"{mod_b['name']}.{norm_b}"]))
                     if pair_key in seen:
@@ -229,6 +235,7 @@ def detect_candidate_relationships(
                             parent_field_name=to_fld.get("sourceName") or to_fld.get("canonicalName") or to_fld.get("id"),
                             child_records=records,
                             child_field_name=from_fld.get("sourceName") or from_fld.get("canonicalName") or from_fld.get("id"),
+                            client_name=client_name,
                         )
 
                     from_col_name = from_fld.get("sourceName") or from_fld.get("canonicalName") or from_fld.get("id")

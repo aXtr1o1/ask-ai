@@ -8,7 +8,6 @@ import openpyxl
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
-from .enum_fetch import enrich_fields_with_pandas_enums
 from .relation_Db_fetch import detect_candidate_relationships, fetch_existing_db_modules
 from .schema_inference import infer_schema_from_records, to_title_case
 
@@ -92,7 +91,12 @@ async def upload_excel_file(
                 detail=f"Invalid file type for '{safe_filename}'. Only .xlsx files are supported.",
             )
 
-        contents = await item.read()
+        if item.size is not None and item.size > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"File '{safe_filename}' exceeds maximum allowed size of {effective_mb}MB ({item.size} bytes).",
+            )
+        contents = await item.read(max_bytes + 1)
         if len(contents) > max_bytes:
             raise HTTPException(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -164,9 +168,6 @@ async def upload_excel_file(
                     module_name=unique_name,
                 )
 
-                if "fields" in mod and isinstance(mod["fields"], list):
-                    enrich_fields_with_pandas_enums(mod["fields"], sheet_records)
-
                 modules.append(mod)
                 records_by_sheet[unique_name] = sheet_records
 
@@ -190,7 +191,7 @@ async def upload_excel_file(
     all_candidate_relationships = []
     for mod in modules:
         other_mods = [m for m in modules if m.get("name") != mod.get("name")] + db_modules
-        candidate_rels = detect_candidate_relationships(mod, other_mods)
+        candidate_rels = detect_candidate_relationships(mod, other_mods, client_name=target_client)
         all_candidate_relationships.extend(candidate_rels)
 
     seen_rel_keys = set()
