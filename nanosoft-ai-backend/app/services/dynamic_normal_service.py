@@ -9,8 +9,10 @@ from langchain_core.messages import HumanMessage
 
 from app.config import settings
 from app.api.advance_dynamic.Understanding_Agent.agent import classify_dynamic_query
+from app.api.advance_dynamic.Understanding_Agent.conversation_memory import conversation_memory
 from app.api.advance_dynamic.catalog import get_client_metadata, get_client_enum_block, get_client_module_fields_map
 from app.tools.schemabreakdown_tool import query_dynamic_records
+from app.services.session_service import get_chat_history_for_session
 from app.api.advance_dynamic.execution_agent.tools.tool_helpers import _safe_apply, _clean_records
 from app.prompts.dynamic_system_prompt import (
     get_dynamic_level_check_prompt,
@@ -99,6 +101,7 @@ class DynamicNormalService:
         module: str,
         result_summary: str,
         records: List[Dict[str, Any]],
+        is_graph: bool = False,
     ) -> str:
         """
         Synthesizes a concise operational briefing grounded in the query result,
@@ -116,6 +119,13 @@ class DynamicNormalService:
         sample_json = json.dumps(records[:5], default=str)
         sample_note = f"Showing {min(len(records), 5)} sample records out of {len(records)} retrieved records."
 
+        detail_rule = (
+            "1. Write 2 to 3 insightful sentences explaining what the chart represents, the dataset purpose, and notable highs, lows, or patterns visible in the sample.\n"
+            "2. Do NOT repeat the exact result_summary sentence above.\n"
+            if is_graph else
+            "1. Write 1 to 2 insightful sentences explaining what the records represent, based on the dataset purpose, statuses, categories, or key attributes visible in the sample.\n"
+            "2. Do NOT repeat or paraphrase the result already shown above. Do not state any counts or numeric totals.\n"
+        )
         prompt = (
             f"You are Iqqra, an in-app data assistant.\n"
             f"Write concise, informative context about the query results, "
@@ -128,8 +138,7 @@ class DynamicNormalService:
             f"SAMPLE SCOPE: {sample_note} The sample is truncated for context and is not the result count.\n"
             f"SAMPLE RETRIEVED RECORDS:\n{sample_json}\n\n"
             f"INSTRUCTIONS:\n"
-            f"1. Write 1 to 2 insightful sentences explaining what the records represent, based on the dataset purpose, statuses, categories, or key attributes visible in the sample.\n"
-            f"2. Do NOT repeat or paraphrase the result already shown above. Do not state any counts or numeric totals.\n"
+            f"{detail_rule}"
             f"3. The sample is context only; do not infer facts about records that are not shown.\n"
             f"4. Output text only. No markdown bold (**), no markdown tables, no raw JSON, no preamble, no filler.\n"
         )
@@ -140,6 +149,28 @@ class DynamicNormalService:
             content = " ".join(str(c.get("text", c)) if isinstance(c, dict) else str(c) for c in content)
         context = str(content).strip()
         return f"{result_summary} {context}" if context else result_summary
+
+    async def _sync_db_memory(self, session_id: str, owner: str) -> None:
+        """DBMemorySync: for old/resumed chats only — restores the last 5 persisted turns from the database when session memory is empty."""
+        if not owner or conversation_memory.get_history(session_id):
+            return
+        history = await get_chat_history_for_session(owner, session_id)
+        recent = history[-5:]
+        loaded = 0
+        for item in recent:
+            q = (item.get("query") or "").strip()
+            if not q:
+                continue
+            conversation_memory.add_turn(
+                session_id=session_id,
+                user_query=q,
+                query_summary=q,
+                intent="general",
+                general_response=item.get("assistant") or "",
+            )
+            loaded += 1
+        if loaded:
+            logger.info("🔄 [DBMemorySync] Loaded %d prior turn(s) from DB for session='%s'", loaded, session_id)
 
     async def process_dynamic_query(
         self,
@@ -159,6 +190,7 @@ class DynamicNormalService:
         """
         if not client_name or client_name.strip() in ("", "anonymous", "null", "undefined"):
             return "Organization name is required to query data. Please log in to your account.", None
+        await self._sync_db_memory(session_id, user_name or client_name)
         # 1. Understanding Agent
         ua_result = classify_dynamic_query(
             query=query,
@@ -168,7 +200,15 @@ class DynamicNormalService:
 
         intent = ua_result.get("intent", "general")
         if intent != "db_query":
-            return ua_result.get("general_response") or "I am here to help you query your uploaded data.", None
+            general_resp = ua_result.get("general_response") or "I am here to help you query your uploaded data."
+            conversation_memory.add_turn(
+                session_id=session_id,
+                user_query=query,
+                query_summary=ua_result.get("query_summary") or query,
+                intent=intent,
+                general_response=general_resp,
+            )
+            return general_resp, None
 
         modules = ua_result.get("modules") or []
         if not modules:
@@ -195,14 +235,15 @@ class DynamicNormalService:
         sort_by = payload.get("sort_by")
         sort_dir = payload.get("sort_dir") or "DESC"
 
-        # 4. Fetch records via universal SP v2
+        # 4. Fetch records via universal SP v2 (fetch full set before grouping/aggregating)
+        is_agg_or_group = bool(payload.get("group_by") or payload.get("aggregate"))
         db_res = query_dynamic_records(
             client_name=client_name,
             service_key=target_mod,
             filters=filters,
             sort_by=sort_by,
             sort_dir=sort_dir,
-            limit=limit,
+            limit=None if is_agg_or_group else limit,
             user_id=user_id,
         )
         records = db_res.get("p_list") or []
@@ -262,6 +303,8 @@ class DynamicNormalService:
 
                 source_count = len(df)
                 records = _clean_records(grouped.to_dict(orient="records"))
+                if limit and limit > 0:
+                    records = records[:limit]
                 total_count = len(records)
                 if agg in ("SUM", "AVG", "MIN", "MAX") and resolved_agg_field:
                     result_summary = (
@@ -276,6 +319,7 @@ class DynamicNormalService:
                     module=target_mod,
                     result_summary=result_summary,
                     records=records,
+                    is_graph=(payload.get("response_type") == "graph"),
                 )
                 data_payload = {
                     "type": "graph" if payload.get("response_type") == "graph" else "table",
@@ -283,6 +327,11 @@ class DynamicNormalService:
                     "total_count": total_count,
                     "records": records,
                 }
+                conversation_memory.add_turn(
+                    session_id=session_id, user_query=query, query_summary=query_summary,
+                    intent="db_query", modules=[target_mod],
+                    filter_values={target_mod: filters} if filters else {},
+                )
                 return summary_text, data_payload
             except Exception as e:
                 logger.warning("Grouping in python failed: %s", e)
@@ -303,6 +352,11 @@ class DynamicNormalService:
                     "total_count": total_count,
                     "records": [],
                 }
+                conversation_memory.add_turn(
+                    session_id=session_id, user_query=query, query_summary=query_summary,
+                    intent="db_query", modules=[target_mod],
+                    filter_values={target_mod: filters} if filters else {},
+                )
                 return summary_text, data_payload
             if resolved_agg_field and agg in ("SUM", "AVG", "MIN", "MAX"):
                 try:
@@ -327,6 +381,11 @@ class DynamicNormalService:
                         ),
                         records=records,
                     )
+                    conversation_memory.add_turn(
+                        session_id=session_id, user_query=query, query_summary=query_summary,
+                        intent="db_query", modules=[target_mod],
+                        filter_values={target_mod: filters} if filters else {},
+                    )
                     return summary_text, None
                 except Exception as e:
                     logger.warning("Scalar aggregate in python failed: %s", e)
@@ -336,7 +395,7 @@ class DynamicNormalService:
         is_limited = limit_int is not None and len(records) < total_count
         context_count = len(records) if is_limited else total_count
         data_payload = {
-            "type": "graph" if payload.get("response_type") == "graph" else "table",
+            "type": "table",
             "module": target_mod,
             "total_count": total_count,
             "records": records,
@@ -351,6 +410,11 @@ class DynamicNormalService:
                 else f"There are {context_count} total matching {target_mod} records."
             ),
             records=records,
+        )
+        conversation_memory.add_turn(
+            session_id=session_id, user_query=query, query_summary=query_summary,
+            intent="db_query", modules=[target_mod],
+            filter_values={target_mod: filters} if filters else {},
         )
         return summary_text, data_payload
 

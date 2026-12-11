@@ -244,10 +244,6 @@ async def test_rest_api_connection(req: TestConnectionRequest):
             logger.info("📋 TOP 5 DATA RECORDS FROM %s:", target_url)
             logger.info(json.dumps(top_5_data, indent=2, default=str))
             logger.info("=================================================================")
-            print("\n=================================================================")
-            print(f"📋 TOP 5 DATA RECORDS FROM {target_url}:")
-            print(json.dumps(top_5_data, indent=2, default=str))
-            print("=================================================================\n", flush=True)
 
             return {
                 "ok": True,
@@ -353,7 +349,7 @@ async def fetch_rest_api_data(req: TestConnectionRequest):
                         records.append({"value": item})
             elif isinstance(resolved, dict):
                 records = [resolved]
-            else:
+            elif resolved is not None:
                 records = [{"value": resolved}]
 
             # Dynamically infer schema (fields, data types, nullability, samples) in backend

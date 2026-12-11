@@ -1,5 +1,6 @@
 # Dynamic Understanding Agent prompt — same structure as static but injects DB-driven modules/fields, zero FM terminology
 import json
+from app.api.advance_dynamic.catalog import get_client_relationships
 from app.api.advance_dynamic.Understanding_Agent.module_fields import get_module_fields
 from app.api.advance_dynamic.Understanding_Agent.schemas import (
     VALID_EXECUTION_MODES,
@@ -11,6 +12,7 @@ from app.api.advance_dynamic.Understanding_Agent.schemas import (
 # PROMPT TEMPLATE
 # Placeholders:
 #   {module_fields_block}  → JSON of available modules and their field names
+#   {relationships_block}  → Cross-module relationships from schemabreakdown.relationships
 # Note: no MODULE_RELATIONSHIP_CONTEXT because cross-module relationships are
 # stored in schemabreakdown.relationships and are data-driven, not hardcoded.
 # =============================================================================
@@ -69,6 +71,8 @@ The following datasets are available. Use ONLY these module names and field name
 Any module or field not listed here does not exist and must not be referenced.
 
 {module_fields_block}
+
+{relationships_block}
 
 ══════════════════════════════════════════════════
 MODULE SELECTION  (db_query only)
@@ -169,8 +173,18 @@ def build_dynamic_system_prompt(client_name: str) -> str:
     """Build the dynamic Understanding Agent prompt with live module/field data for this client."""
     module_fields = get_module_fields(client_name)
     module_fields_block = json.dumps(module_fields, indent=2)
+    relationships = get_client_relationships(client_name)
+    if relationships:
+        rel_lines = [
+            f"  - {r['from_module']}.{r['from_field']} -> {r['to_module']}.{r['to_field']} ({r['relation_type']})"
+            for r in relationships
+        ]
+        relationships_block = "MODULE RELATIONSHIPS (use these links when selecting modules for joins):\n" + "\n".join(rel_lines)
+    else:
+        relationships_block = ""
     return _PROMPT_TEMPLATE.format(
         module_fields_block=module_fields_block,
+        relationships_block=relationships_block,
         valid_modes=" | ".join(sorted(VALID_EXECUTION_MODES)),
         valid_operations=", ".join(sorted(VALID_EXECUTION_OPERATIONS)),
     )

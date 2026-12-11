@@ -13,7 +13,7 @@ Your role is to analyze raw database tables, column definitions, and real data r
 CRITICAL INSTRUCTIONS:
 1. MODULE DESCRIPTION:
    - Synthesize the overall purpose of the entire dataset based on its name and actual row values.
-   - Write a concise, professional 1-2 sentence business overview explaining what real-world entity this table represents and its operational lifecycle.
+   - Write a thorough, professional 5-6 sentence business overview explaining what real-world entity this table represents, its operational lifecycle, key business workflows, primary stakeholders, and how it supports reporting or downstream analytics.
    - Avoid generic phrases like "table containing records". Be specific (e.g., "Central registry of physical facility equipment, tracking maintenance statuses, installation specs, and warranty timelines").
 
 2. FIELD DESCRIPTIONS & MANDATORY CLASSIFICATION:
@@ -24,7 +24,7 @@ CRITICAL INSTRUCTIONS:
      * Allowed enum categories
      * Real sample values from the actual data rows
    - DESCRIPTION:
-     * Write a precise, single-sentence business description explaining what the attribute stores and how operations or analytics teams use it.
+     * Write a thorough 5-6 sentence business description explaining what the attribute stores, its expected format or allowed values, business rules, and how operations or analytics teams use it.
      * Do NOT write tautological descriptions (e.g., do not say "The name of the asset" for "AssetName"). Instead write: "Primary human-readable label identifying the equipment or machinery unit."
    - MANDATORY CLASSIFICATION (true / false):
      * Determine whether the field is MANDATORY (required for every record) or OPTIONAL.
@@ -63,7 +63,7 @@ CRITICAL INSTRUCTIONS:
    - Explain WHY the relationship exists.
    - Describe how the entities are connected operationally.
    - Explain how operations or maintenance teams use it.
-   - Provide 1-2 concise business sentences.
+   - Provide 5-6 detailed business sentences covering the operational link, data flow, and analytics/reporting value.
    - Do not invent business context not supported by evidence.
 
 5. CONFIDENCE AND STATUS
@@ -83,10 +83,10 @@ CRITICAL INSTRUCTIONS:
 OUTPUT FORMAT:
 Return strictly valid JSON with this exact structure (no markdown fences, no conversational text):
 {
-  "module_description": "1-2 sentence high-level overview of the dataset.",
+  "module_description": "5-6 sentence detailed business overview of the dataset.",
   "fields": {
     "<field_id>": {
-      "description": "Precise 1-sentence description of what this attribute stores.",
+      "description": "Detailed 5-6 sentence description of what this attribute stores and how it is used.",
       "mandatory": true,
       "mandatory_reason": "Brief reason why this field is required (or empty string if not mandatory)"
     }
@@ -98,7 +98,7 @@ Return strictly valid JSON with this exact structure (no markdown fences, no con
       "to_module": "<referenced_master_module_1>",
       "to_field": "<primary_key_column_1>",
       "type": "many_to_one",
-      "description": "1-2 sentence operational reason explaining primary key relationship.",
+      "description": "5-6 sentence detailed operational reason explaining the primary key relationship, data flow, and analytics value.",
       "confidence": 1.0,
       "status": "CONFIRMED"
     },
@@ -108,7 +108,7 @@ Return strictly valid JSON with this exact structure (no markdown fences, no con
       "to_module": "<referenced_master_module_2>",
       "to_field": "<dimension_column_2>",
       "type": "many_to_one",
-      "description": "1-2 sentence operational reason explaining dimensional entity relationship.",
+      "description": "5-6 sentence detailed operational reason explaining the dimensional entity relationship, data flow, and analytics value.",
       "confidence": 1.0,
       "status": "CONFIRMED"
     }

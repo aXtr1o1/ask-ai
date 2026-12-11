@@ -54,16 +54,13 @@ def save_source_endpoint(payload: Dict[str, Any], user_id: Optional[int] = Query
             raw_uid = user_id if isinstance(user_id, int) or (isinstance(user_id, str) and user_id.isdigit()) else None
             u_id = raw_uid or payload.get("user_id") or payload.get("userId")
             if u_id is None and client_name:
-                try:
-                    cur.execute(
-                        "SELECT id FROM schemabreakdown.iqqra_auth_users WHERE LOWER(organization) = LOWER(%s) OR LOWER(full_name) = LOWER(%s) ORDER BY id ASC LIMIT 1;",
-                        (client_name, client_name),
-                    )
-                    auth_row = cur.fetchone()
-                    if auth_row:
-                        u_id = auth_row[0]
-                except Exception as e:
-                    logger.warning("Could not auto-resolve user_id for client '%s': %s", client_name, e)
+                cur.execute(
+                    "SELECT id FROM schemabreakdown.iqqra_auth_users WHERE LOWER(organization) = LOWER(%s) OR LOWER(full_name) = LOWER(%s) ORDER BY id ASC LIMIT 1;",
+                    (client_name, client_name),
+                )
+                auth_row = cur.fetchone()
+                if auth_row:
+                    u_id = auth_row[0]
             if u_id is None:
                 raise HTTPException(
                     status_code=400,
@@ -88,10 +85,14 @@ def save_source_endpoint(payload: Dict[str, Any], user_id: Optional[int] = Query
                 # Satisfy foreign key in schemabreakdown.sources
                 st = payload.get("type", "api")
                 st = st if st in ("api", "csv", "excel") else "api"
-                try:
-                    cur.execute(
-                        """
-                        INSERT INTO schemabreakdown.sources (client_name, service_key, name, source_type, connection_config, status, user_id, created_at, updated_at)
+                conn_cfg = dict(payload.get("connectionConfig") or {})
+                if payload.get("id"):
+                    conn_cfg.setdefault("sourceId", str(payload.get("id")))
+                if payload.get("name"):
+                    conn_cfg.setdefault("sourceName", str(payload.get("name")))
+                cur.execute(
+                    """
+                    INSERT INTO schemabreakdown.sources (client_name, service_key, name, source_type, connection_config, status, user_id, created_at, updated_at)
                         VALUES (%s, %s, %s, %s, %s, 'active', %s, NOW(), NOW())
                         ON CONFLICT (client_name, service_key) DO UPDATE
                         SET name = EXCLUDED.name,
@@ -101,10 +102,8 @@ def save_source_endpoint(payload: Dict[str, Any], user_id: Optional[int] = Query
                             user_id = EXCLUDED.user_id,
                             updated_at = NOW();
                         """,
-                        (client_name, service_key, mod_name, st, json.dumps(payload.get("connectionConfig") or {}), user_id),
+                        (client_name, service_key, mod_name, st, json.dumps(conn_cfg), user_id),
                     )
-                except Exception as e:
-                    logger.warning("Could not upsert into schemabreakdown.sources: %s", e)
 
                 # Sync to schemabreakdown.modules
                 cur.execute(
@@ -298,33 +297,37 @@ def list_sources_endpoint(client_name: Optional[str] = Query(None), user_id: Opt
                 (c_name, c_name, u_id, u_id),
             )
             rows = cur.fetchall()
-            return {
-                "success": True,
-                "sources": [
-                    {
-                        "id": r[0],
-                        "name": r[1],
+            grouped_sources: Dict[str, Dict[str, Any]] = {}
+            for r in rows:
+                conn_cfg = r[9] if isinstance(r[9], dict) else {}
+                group_key = str(conn_cfg.get("sourceId") or r[0])
+                mod_obj = {
+                    "id": r[0],
+                    "name": r[7],
+                    "description": "",
+                    "sourceRef": r[0],
+                    "included": True,
+                    "fields": [{} for _ in range(r[10])],
+                    "records": [],
+                    "recordCount": r[8],
+                }
+                if group_key not in grouped_sources:
+                    grouped_sources[group_key] = {
+                        "id": group_key,
+                        "name": str(conn_cfg.get("sourceName") or r[1]),
                         "type": r[2] or "api",
                         "status": r[3] or "semantic_confirmed",
-                        "connectionConfig": r[9] or {},
-                        "modules": [
-                            {
-                                "id": r[0],
-                                "name": r[7],
-                                "description": "",
-                                "sourceRef": r[0],
-                                "included": True,
-                                "fields": [{} for _ in range(r[10])],
-                                "records": [],
-                                "recordCount": r[8],
-                            }
-                        ],
+                        "connectionConfig": conn_cfg,
+                        "modules": [mod_obj],
                         "relationships": [],
                         "createdAt": str(r[5]),
                         "updatedAt": str(r[6]),
                     }
-                    for r in rows
-                ],
+                else:
+                    grouped_sources[group_key]["modules"].append(mod_obj)
+            return {
+                "success": True,
+                "sources": list(grouped_sources.values()),
             }
     except Exception as e:
         logger.error("Failed to list sources: %s", e)
@@ -343,109 +346,126 @@ def get_source_detail_endpoint(source_id: str, client_name: Optional[str] = Quer
                        s.connection_config, COALESCE(m.display_name, s.name), COALESCE(m.description, ''), COALESCE(m.record_count, 0)
                 FROM schemabreakdown.sources s
                 LEFT JOIN schemabreakdown.modules m ON m.client_name = s.client_name AND m.service_key = s.service_key
-                WHERE (LOWER(s.service_key) = LOWER(%s) OR LOWER(s.name) = LOWER(%s))
+                WHERE (LOWER(s.service_key) = LOWER(%s) OR LOWER(s.name) = LOWER(%s) OR LOWER(COALESCE(s.connection_config->>'sourceId', '')) = LOWER(%s))
                   AND (%s IS NULL OR LOWER(s.client_name) = LOWER(%s))
-                  AND (%s IS NULL OR s.user_id = %s)
-                LIMIT 1;
+                  AND (%s IS NULL OR s.user_id = %s);
                 """,
-                (source_id, source_id, c_name, c_name, u_id, u_id),
+                (source_id, source_id, source_id, c_name, c_name, u_id, u_id),
             )
-            src_row = cur.fetchone()
-            if not src_row:
+            src_rows = cur.fetchall()
+            if not src_rows:
                 raise HTTPException(status_code=404, detail=f"Source '{source_id}' not found.")
 
-            client_name_val = src_row[0]
-            service_key = src_row[1]
-            src_name = src_row[2]
-            src_type = src_row[3]
-            src_status = src_row[4]
-            src_uid = src_row[5]
-            src_created = src_row[6]
-            src_updated = src_row[7]
-            src_conn = src_row[8]
-            src_display = src_row[9]
-            src_desc = src_row[10]
-            src_count = src_row[11]
+            first_row = src_rows[0]
+            client_name_val = first_row[0]
+            first_conn_cfg = first_row[8] if isinstance(first_row[8], dict) else {}
+            resolved_source_id = str(first_conn_cfg.get("sourceId") or first_row[1])
+            src_name = str(first_conn_cfg.get("sourceName") or first_row[2])
+            src_type = first_row[3]
+            src_status = first_row[4]
+            src_created = first_row[6]
+            src_updated = first_row[7]
+            src_conn = first_conn_cfg
+            resolved_client = client_name_val or c_name or "default"
 
-            resolved_client = client_name_val
+            modules_list = []
+            all_service_keys = []
 
-            # Fetch fields
-            cur.execute(
-                """
-                SELECT source_column, display_name, data_type, semantic_type, description, is_nullable, is_mandatory, mandatory_reason
-                FROM schemabreakdown.fields
-                WHERE LOWER(client_name) = LOWER(%s) AND LOWER(service_key) = LOWER(%s);
-                """,
-                (resolved_client, service_key),
-            )
-            field_rows = cur.fetchall()
+            for src_row in src_rows:
+                service_key = src_row[1]
+                all_service_keys.append(service_key)
+                src_display = src_row[9]
+                src_desc = src_row[10]
+                src_count = src_row[11]
 
-            # Fetch enums
-            cur.execute(
-                """
-                SELECT source_column, enum_value
-                FROM schemabreakdown.enums
-                WHERE LOWER(client_name) = LOWER(%s) AND LOWER(service_key) = LOWER(%s);
-                """,
-                (resolved_client, service_key),
-            )
-            enum_map = {}
-            for er in cur.fetchall():
-                enum_map.setdefault(er[0], []).append({"id": str(er[1]), "value": str(er[1]), "description": ""})
+                # Fetch fields
+                cur.execute(
+                    """
+                    SELECT source_column, display_name, data_type, semantic_type, description, is_nullable, is_mandatory, mandatory_reason
+                    FROM schemabreakdown.fields
+                    WHERE LOWER(client_name) = LOWER(%s) AND LOWER(service_key) = LOWER(%s)
+                    ORDER BY source_column ASC;
+                    """,
+                    (resolved_client, service_key),
+                )
+                field_rows = cur.fetchall()
 
-            # Fetch actual data records (up to 500 rows)
-            cur.execute(
-                """
-                SELECT data FROM schemabreakdown.client_service_data
-                WHERE LOWER(client_name) = LOWER(%s) AND LOWER(service_key) = LOWER(%s)
-                  AND (%s IS NULL OR user_id = %s)
-                ORDER BY id ASC LIMIT 500;
-                """,
-                (resolved_client, service_key, u_id, u_id),
-            )
-            records = [r[0] for r in cur.fetchall() if isinstance(r[0], dict)]
+                # Fetch enums
+                cur.execute(
+                    """
+                    SELECT source_column, enum_value
+                    FROM schemabreakdown.enums
+                    WHERE LOWER(client_name) = LOWER(%s) AND LOWER(service_key) = LOWER(%s);
+                    """,
+                    (resolved_client, service_key),
+                )
+                enum_map: Dict[str, List[str]] = {}
+                for ef_name, ef_val in cur.fetchall():
+                    enum_map.setdefault(ef_name, []).append(ef_val)
 
-            fields = []
-            for fr in field_rows:
-                col_name = fr[0]
-                # Extract up to 4 non-empty sample strings from actual records
-                samples = []
-                for rec in records:
-                    v = rec.get(col_name)
-                    if v is not None and str(v).strip():
-                        s_str = str(v).strip()
-                        if s_str not in samples:
-                            samples.append(s_str)
-                            if len(samples) >= 4:
+                # Fetch sample records (up to 50)
+                cur.execute(
+                    """
+                    SELECT data
+                    FROM schemabreakdown.client_service_data
+                    WHERE LOWER(client_name) = LOWER(%s) AND LOWER(service_key) = LOWER(%s)
+                    LIMIT 50;
+                    """,
+                    (resolved_client, service_key),
+                )
+                records = [r[0] for r in cur.fetchall() if isinstance(r[0], dict)]
+
+                fields = []
+                for fr in field_rows:
+                    col_name = fr[0]
+                    samples = []
+                    for rec in records[:10]:
+                        if col_name in rec and rec[col_name] is not None:
+                            val = rec[col_name]
+                            if val not in samples:
+                                samples.append(val)
+                            if len(samples) >= 5:
                                 break
 
-                fields.append({
-                    "id": col_name,
-                    "sourceName": col_name,
-                    "sourcePath": None,
-                    "canonicalName": col_name.lower().replace(" ", "_"),
-                    "semanticName": fr[1] or col_name,
-                    "dataType": fr[2] or "string",
-                    "semanticType": fr[3] if fr[3] != "other" else None,
-                    "description": fr[4] or "",
-                    "isNullable": bool(fr[5]),
-                    "mandatory": bool(fr[6]),
-                    "mandatoryReason": fr[7] or "",
-                    "enums": enum_map.get(col_name, []),
-                    "samples": samples,
+                    fields.append({
+                        "id": col_name,
+                        "sourceName": col_name,
+                        "sourcePath": None,
+                        "canonicalName": col_name.lower().replace(" ", "_"),
+                        "semanticName": fr[1] or col_name,
+                        "dataType": fr[2] or "string",
+                        "semanticType": fr[3] if fr[3] != "other" else None,
+                        "description": fr[4] or "",
+                        "isNullable": bool(fr[5]),
+                        "mandatory": bool(fr[6]),
+                        "mandatoryReason": fr[7] or "",
+                        "enums": enum_map.get(col_name, []),
+                        "samples": samples,
+                        "included": True,
+                        "aiSuggested": False,
+                    })
+
+                modules_list.append({
+                    "id": service_key,
+                    "name": src_display,
+                    "description": src_desc,
+                    "sourceRef": service_key,
                     "included": True,
-                    "aiSuggested": False,
+                    "fields": fields,
+                    "records": records,
+                    "recordCount": src_count or len(records),
                 })
 
-            # Fetch relationships
+            # Fetch relationships for all modules in this source
+            lower_keys = [k.lower() for k in all_service_keys]
             cur.execute(
                 """
-                SELECT from_service_key, from_field, to_service_key, to_field, relation_type, description, status
+                SELECT DISTINCT from_service_key, from_field, to_service_key, to_field, relation_type, description, status
                 FROM schemabreakdown.relationships
                 WHERE LOWER(client_name) = LOWER(%s)
-                  AND (LOWER(from_service_key) = LOWER(%s) OR LOWER(to_service_key) = LOWER(%s));
+                  AND (LOWER(from_service_key) = ANY(%s) OR LOWER(to_service_key) = ANY(%s));
                 """,
-                (resolved_client, service_key, service_key),
+                (resolved_client, lower_keys, lower_keys),
             )
             relationships = [
                 {
@@ -463,60 +483,53 @@ def get_source_detail_endpoint(source_id: str, client_name: Optional[str] = Quer
             ]
 
             return {
-                "id": service_key,
+                "id": resolved_source_id,
                 "name": src_name,
                 "type": src_type or "api",
                 "status": src_status or "semantic_confirmed",
                 "connectionConfig": src_conn or {},
-                "modules": [
-                    {
-                        "id": service_key,
-                        "name": src_display,
-                        "description": src_desc,
-                        "sourceRef": service_key,
-                        "included": True,
-                        "fields": fields,
-                        "records": records,
-                        "recordCount": src_count or len(records),
-                    }
-                ],
+                "modules": modules_list,
                 "relationships": relationships,
                 "createdAt": str(src_created),
                 "updatedAt": str(src_updated),
             }
-    except HTTPException:
-        raise
     except Exception as e:
         logger.error("Failed to get source detail for '%s': %s", source_id, e)
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @source_router.delete("/{source_id}", summary="Delete source and cascaded children")
-def delete_source_endpoint(source_id: str, client_name: Optional[str] = Query(None)):
+def delete_source_endpoint(
+    source_id: str,
+    client_name: Optional[str] = Query(None),
+    user_id: Optional[int] = Query(None),
+):
     try:
         if not client_name or not client_name.strip():
             raise HTTPException(status_code=400, detail="client_name parameter is required to delete a source.")
         c_name = client_name.strip()
+        user_filter = " AND user_id = %s" if user_id is not None else ""
+        user_params = (user_id,) if user_id is not None else ()
         with get_db_cursor(commit=True) as cur:
             cur.execute(
-                "DELETE FROM schemabreakdown.sources WHERE LOWER(client_name) = LOWER(%s) AND LOWER(service_key) = LOWER(%s) RETURNING service_key;",
-                (c_name, source_id),
+                f"DELETE FROM schemabreakdown.sources WHERE LOWER(client_name) = LOWER(%s) AND LOWER(service_key) = LOWER(%s){user_filter} RETURNING service_key;",
+                (c_name, source_id, *user_params),
             )
             row = cur.fetchone()
             if not row:
                 cur.execute(
-                    """
+                    f"""
                     DELETE FROM schemabreakdown.sources
                     WHERE (client_name, service_key) = (
                         SELECT client_name, service_key
                         FROM schemabreakdown.sources
-                        WHERE LOWER(client_name) = LOWER(%s) AND LOWER(name) = LOWER(%s)
+                        WHERE LOWER(client_name) = LOWER(%s) AND LOWER(name) = LOWER(%s){user_filter}
                         ORDER BY updated_at DESC
                         LIMIT 1
                     )
                     RETURNING service_key;
                     """,
-                    (c_name, source_id),
+                    (c_name, source_id, *user_params),
                 )
                 row = cur.fetchone()
 

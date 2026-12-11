@@ -246,7 +246,7 @@ def get_client_relationships(client_name: str, modules: list[str] | None = None)
             """
             params = [client_name]
             if modules:
-                sql += " AND (from_service_key = ANY(%s) OR to_service_key = ANY(%s))"
+                sql += " AND (from_service_key = ANY(%s) AND to_service_key = ANY(%s))"
                 params.extend([modules, modules])
 
             cur.execute(sql, params)
